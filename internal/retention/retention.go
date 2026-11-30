@@ -5,8 +5,9 @@
 //
 // Two kinds of table are handled:
 //
-//   - Zero-value logs (webhook_deliveries, expired refresh_tokens and
-//     tracking_links, dead pending/failed video_clips rows) are deleted
+//   - Zero-value logs (webhook_deliveries, expired refresh_tokens,
+//     tracking_links and their sessions, share-link access logs, dead
+//     pending/failed video_clips rows) are deleted
 //     outright — nothing about them is worth keeping past its window.
 //   - Medium-value history (alerts, driving_events) is first written to the
 //     cold S3 bucket as gzipped NDJSON (one JSON object per row, via
@@ -134,6 +135,10 @@ func (s *Sweeper) sweepTenant(ctx context.Context, tid int64) {
 	}
 	if c.TrackingLinkDays > 0 {
 		s.pruneBatched(ctx, tid, "tracking_links", delLink, daysAgo(c.TrackingLinkDays))
+		s.pruneBatched(ctx, tid, "tracking_link_sessions", delLinkSession, daysAgo(c.TrackingLinkDays))
+	}
+	if c.TrackingLogDays > 0 {
+		s.pruneBatched(ctx, tid, "tracking_link_access_logs", delLinkLog, daysAgo(c.TrackingLogDays))
 	}
 	if c.DeadClipDays > 0 {
 		s.pruneBatched(ctx, tid, "video_clips (dead)", delDeadClip, daysAgo(c.DeadClipDays))
@@ -417,6 +422,14 @@ var (
 	delLink = fmt.Sprintf(
 		`DELETE FROM tracking_links WHERE id IN (`+
 			`SELECT id FROM tracking_links WHERE expires_at < $1 LIMIT %d)`, batchSize)
+
+	delLinkSession = fmt.Sprintf(
+		`DELETE FROM tracking_link_sessions WHERE id IN (`+
+			`SELECT id FROM tracking_link_sessions WHERE expires_at < $1 LIMIT %d)`, batchSize)
+
+	delLinkLog = fmt.Sprintf(
+		`DELETE FROM tracking_link_access_logs WHERE id IN (`+
+			`SELECT id FROM tracking_link_access_logs WHERE created_at < $1 LIMIT %d)`, batchSize)
 
 	// Only clips that never completed — 'ready' evidence is never touched here
 	// (its lifecycle is the S3 bucket's job).

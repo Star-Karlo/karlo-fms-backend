@@ -17,6 +17,7 @@ const docTemplate = `{
     "paths": {
         "/public/track/{token}": {
             "get": {
+                "description": "A link with an access code needs the session cookie set by unlock, else 401 with code_required.",
                 "produces": [
                     "application/json"
                 ],
@@ -40,6 +41,13 @@ const docTemplate = `{
                             "$ref": "#/definitions/trackinglink.PublicResponse"
                         }
                     },
+                    "401": {
+                        "description": "error, code_required",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -56,6 +64,88 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/public/track/{token}/unlock": {
+            "post": {
+                "description": "The right code sets an HttpOnly session cookie for 8 hours or until the link expires. The 3rd wrong try blocks this IP on this link for 15 minutes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tracking-links"
+                ],
+                "summary": "Enter the access code of a shared tracking link (no auth)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "link token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "code",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/trackinglink.UnlockRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/trackinglink.UnlockResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "wrong code: error, attempts_left",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "blocked: error, retry_after (seconds), attempts_left",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -5643,6 +5733,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Generates the token and a 6-character access code. Needs a name and 1 to 50 vehicles.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5669,6 +5760,15 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/trackinglink.DTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -5703,6 +5803,15 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/trackinglink.DTO"
                         }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             },
@@ -5712,6 +5821,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "The token and access code never change. With no duration and no expires_at the expiry is kept; with no vehicle_ids the vehicles are kept, and an empty list is refused. An empty note clears it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5746,6 +5856,24 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/trackinglink.DTO"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             },
@@ -5771,6 +5899,49 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/tracking-links/{id}/access-log": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The newest 500 attempts to open the link with its code; the totals count every entry.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tracking-links"
+                ],
+                "summary": "Access log of a tracking link",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/trackinglink.AccessLog"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -12915,9 +13086,53 @@ const docTemplate = `{
                 }
             }
         },
+        "trackinglink.AccessEntry": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "result": {
+                    "description": "opened|wrong_code|locked",
+                    "type": "string"
+                },
+                "user_agent": {
+                    "type": "string"
+                }
+            }
+        },
+        "trackinglink.AccessLog": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/trackinglink.AccessEntry"
+                    }
+                },
+                "opened": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "unique_ips": {
+                    "type": "integer"
+                }
+            }
+        },
         "trackinglink.DTO": {
             "type": "object",
             "properties": {
+                "access_code": {
+                    "type": "string"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -12950,6 +13165,12 @@ const docTemplate = `{
                     "items": {
                         "type": "integer"
                     }
+                },
+                "vehicles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/trackinglink.VehicleRef"
+                    }
                 }
             }
         },
@@ -12960,6 +13181,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "session_expires_at": {
                     "type": "string"
                 },
                 "vehicles": {
@@ -13008,6 +13232,33 @@ const docTemplate = `{
                 },
                 "speed": {
                     "type": "number"
+                }
+            }
+        },
+        "trackinglink.UnlockRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                }
+            }
+        },
+        "trackinglink.UnlockResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "trackinglink.VehicleRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "license_plate": {
+                    "type": "string"
                 }
             }
         },

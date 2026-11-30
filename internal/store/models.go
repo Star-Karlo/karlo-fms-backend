@@ -320,6 +320,27 @@ type TrackingLink struct {
 	VehicleIds []byte             `json:"vehicle_ids"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	AccessCode *string            `json:"access_code"`
+}
+
+type TrackingLinkAccessLog struct {
+	ID           int64              `json:"id"`
+	TenantID     int64              `json:"tenant_id"`
+	LinkID       int64              `json:"link_id"`
+	Ip           string             `json:"ip"`
+	UserAgent    string             `json:"user_agent"`
+	Result       string             `json:"result"`
+	BlockedUntil pgtype.Timestamptz `json:"blocked_until"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+type TrackingLinkSession struct {
+	ID        int64              `json:"id"`
+	TenantID  int64              `json:"tenant_id"`
+	LinkID    int64              `json:"link_id"`
+	TokenHash []byte             `json:"token_hash"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type User struct {

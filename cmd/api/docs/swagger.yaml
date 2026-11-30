@@ -4065,8 +4065,37 @@ definitions:
       status:
         type: string
     type: object
+  trackinglink.AccessEntry:
+    properties:
+      at:
+        type: string
+      id:
+        type: integer
+      ip:
+        type: string
+      result:
+        description: opened|wrong_code|locked
+        type: string
+      user_agent:
+        type: string
+    type: object
+  trackinglink.AccessLog:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/trackinglink.AccessEntry'
+        type: array
+      opened:
+        type: integer
+      total:
+        type: integer
+      unique_ips:
+        type: integer
+    type: object
   trackinglink.DTO:
     properties:
+      access_code:
+        type: string
       created_at:
         type: string
       expires_at:
@@ -4089,12 +4118,18 @@ definitions:
         items:
           type: integer
         type: array
+      vehicles:
+        items:
+          $ref: '#/definitions/trackinglink.VehicleRef'
+        type: array
     type: object
   trackinglink.PublicResponse:
     properties:
       expires_at:
         type: string
       name:
+        type: string
+      session_expires_at:
         type: string
       vehicles:
         items:
@@ -4134,6 +4169,23 @@ definitions:
         type: boolean
       speed:
         type: number
+    type: object
+  trackinglink.UnlockRequest:
+    properties:
+      code:
+        type: string
+    type: object
+  trackinglink.UnlockResponse:
+    properties:
+      expires_at:
+        type: string
+    type: object
+  trackinglink.VehicleRef:
+    properties:
+      id:
+        type: integer
+      license_plate:
+        type: string
     type: object
   trackinglink.WriteRequest:
     properties:
@@ -4414,6 +4466,8 @@ info:
 paths:
   /public/track/{token}:
     get:
+      description: A link with an access code needs the session cookie set by unlock,
+        else 401 with code_required.
       parameters:
       - description: link token
         in: path
@@ -4427,6 +4481,11 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/trackinglink.PublicResponse'
+        "401":
+          description: error, code_required
+          schema:
+            additionalProperties: true
+            type: object
         "404":
           description: Not Found
           schema:
@@ -4440,6 +4499,62 @@ paths:
               type: string
             type: object
       summary: Public live view for a shared tracking link (no auth)
+      tags:
+      - tracking-links
+  /public/track/{token}/unlock:
+    post:
+      consumes:
+      - application/json
+      description: The right code sets an HttpOnly session cookie for 8 hours or until
+        the link expires. The 3rd wrong try blocks this IP on this link for 15 minutes.
+      parameters:
+      - description: link token
+        in: path
+        name: token
+        required: true
+        type: string
+      - description: code
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/trackinglink.UnlockRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/trackinglink.UnlockResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: 'wrong code: error, attempts_left'
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "410":
+          description: Gone
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: 'blocked: error, retry_after (seconds), attempts_left'
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Enter the access code of a shared tracking link (no auth)
       tags:
       - tracking-links
   /v1/admin/restore:
@@ -8102,6 +8217,8 @@ paths:
     post:
       consumes:
       - application/json
+      description: Generates the token and a 6-character access code. Needs a name
+        and 1 to 50 vehicles.
       parameters:
       - description: link
         in: body
@@ -8116,6 +8233,12 @@ paths:
           description: Created
           schema:
             $ref: '#/definitions/trackinglink.DTO'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Create a tracking link
@@ -8151,6 +8274,12 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/trackinglink.DTO'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Get a tracking link
@@ -8159,6 +8288,9 @@ paths:
     put:
       consumes:
       - application/json
+      description: The token and access code never change. With no duration and no
+        expires_at the expiry is kept; with no vehicle_ids the vehicles are kept,
+        and an empty list is refused. An empty note clears it.
       parameters:
       - description: id
         in: path
@@ -8178,9 +8310,49 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/trackinglink.DTO'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Update a tracking link
+      tags:
+      - tracking-links
+  /v1/tracking-links/{id}/access-log:
+    get:
+      description: The newest 500 attempts to open the link with its code; the totals
+        count every entry.
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/trackinglink.AccessLog'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Access log of a tracking link
       tags:
       - tracking-links
   /v1/vehicles:

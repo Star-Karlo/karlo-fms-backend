@@ -271,7 +271,8 @@ type RetentionConfig struct {
 	// Zero-value tables — pruned outright (no archive; nothing of long-term use).
 	WebhookDays      int // webhook_deliveries, by created_at
 	RefreshTokenDays int // refresh_tokens past expiry OR revoked, by expires_at
-	TrackingLinkDays int // tracking_links past expiry, by expires_at
+	TrackingLinkDays int // tracking_links and their sessions past expiry, by expires_at
+	TrackingLogDays  int // tracking_link_access_logs, by created_at; outlives the link
 	DeadClipDays     int // video_clips still pending/failed, by created_at
 
 	// Medium-value tables — archived to ColdBucket as gzipped NDJSON, then
@@ -308,6 +309,7 @@ func Load() Config {
 			WebhookDays:      EnvInt("RETENTION_WEBHOOK_DAYS", 30),
 			RefreshTokenDays: EnvInt("RETENTION_REFRESH_TOKEN_DAYS", 30),
 			TrackingLinkDays: EnvInt("RETENTION_TRACKING_LINK_DAYS", 7),
+			TrackingLogDays:  EnvInt("RETENTION_TRACKING_LOG_DAYS", 90),
 			DeadClipDays:     EnvInt("RETENTION_DEAD_CLIP_DAYS", 7),
 			AlertDays:        EnvInt("RETENTION_ALERT_DAYS", 548),         // ~18 months
 			DrivingEventDays: EnvInt("RETENTION_DRIVING_EVENT_DAYS", 365), // 12 months

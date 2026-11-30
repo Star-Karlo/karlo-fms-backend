@@ -5,10 +5,33 @@ package httpx
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/go-chi/chi/v5/middleware"
 )
+
+// ClientIP is the client address the trusted proxy recorded
+// (middleware.ClientIPFromXFFTrustedProxies), shared by the rate limits and
+// the share-link access log so both see the same address.
+//
+// Falls back to the TCP peer when the header is absent, which happens for a
+// request that did not come through the ALB — a health check from inside the
+// VPC, or anything reaching the task directly. For those the peer IS the
+// client, so it is the right key; httprate.KeyByIP is not used for it because
+// that helper is deprecated precisely for the proxied case handled above.
+func ClientIP(r *http.Request) string {
+	if ip := middleware.GetClientIP(r.Context()); ip != "" {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
 
 // JSON writes v as a JSON response with the given status code.
 func JSON(w http.ResponseWriter, code int, v any) {
