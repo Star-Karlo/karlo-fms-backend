@@ -255,7 +255,28 @@ CREATE TABLE tracking_links (
   show_fields jsonb NOT NULL DEFAULT '{}',
   vehicle_ids jsonb NOT NULL DEFAULT '[]',
   created_at  timestamptz NOT NULL DEFAULT now(),
-  updated_at  timestamptz NOT NULL DEFAULT now()
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  access_code text
+);
+
+CREATE TABLE tracking_link_sessions (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id  bigint NOT NULL REFERENCES tenants(id),
+  link_id    bigint NOT NULL REFERENCES tracking_links(id) ON DELETE CASCADE,
+  token_hash bytea  NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE tracking_link_access_logs (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id     bigint NOT NULL REFERENCES tenants(id),
+  link_id       bigint NOT NULL,
+  ip            text NOT NULL,
+  user_agent    text NOT NULL DEFAULT '',
+  result        text NOT NULL,
+  blocked_until timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE vehicle_telemetry_state (
