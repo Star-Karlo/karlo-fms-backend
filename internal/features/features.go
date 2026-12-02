@@ -120,10 +120,41 @@ func valid(key string) bool {
 }
 
 // Handler serves the entitlement endpoints and provides the gate middleware.
-type Handler struct{ pool *db.Pool }
+type Handler struct {
+	pool            *db.Pool
+	autosaveTenants []int64 // DASHCAM_AUTOSAVE_TENANTS; answers autoSaveKey only
+}
 
 // NewHandler builds the handler.
 func NewHandler(pool *db.Pool) *Handler { return &Handler{pool: pool} }
+
+// WithAutosaveTenants sets the customers whose dashcam auto-save is on, which
+// decides the autoSaveKey answer in /v1/me/features.
+func (h *Handler) WithAutosaveTenants(t []int64) *Handler {
+	h.autosaveTenants = t
+	return h
+}
+
+// autoSaveKey tells the app which Saved Evidence screen to show. It comes from
+// config, the same list that runs the auto-save worker, so it is deliberately
+// outside Registry, fms-features.json and the shared IAM: it can't be switched
+// per account and nothing returns 403 on it. As a Registry module it would be
+// on for every FMS customer, because a missing grant reads as on there.
+const autoSaveKey = "camera.auto_save"
+
+// autoSaveOn: a customer sees the auto-save screen when it is in the list; a
+// platform admin (who has no FMS tenant of its own) when the list is not empty.
+func autoSaveOn(tenantID int64, platformAdmin bool, tenants []int64) bool {
+	if platformAdmin {
+		return len(tenants) > 0
+	}
+	return slices.Contains(tenants, tenantID)
+}
+
+func (h *Handler) autoSave(ctx context.Context) bool {
+	c, ok := auth.FromContext(ctx)
+	return autoSaveOn(auth.TenantID(ctx), ok && auth.AtLeast(c.Role, auth.RolePlatformAdmin), h.autosaveTenants)
+}
 
 // Routes mounts the entitlement endpoints inside the authenticated group.
 func (h *Handler) Routes(r chi.Router) {
@@ -261,6 +292,7 @@ func (h *Handler) getMine(w http.ResponseWriter, r *http.Request) {
 		for _, d := range Registry {
 			out[d.Key] = granted[d.Key]
 		}
+		out[autoSaveKey] = h.autoSave(r.Context())
 		httpx.JSON(w, http.StatusOK, out)
 		return
 	}
@@ -270,7 +302,9 @@ func (h *Handler) getMine(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "read features failed")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, effective(ov))
+	out := effective(ov)
+	out[autoSaveKey] = h.autoSave(r.Context())
+	httpx.JSON(w, http.StatusOK, out)
 }
 
 // registry godoc

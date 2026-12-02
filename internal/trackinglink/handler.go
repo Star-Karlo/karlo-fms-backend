@@ -271,7 +271,7 @@ func (h *Handler) unlock(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName(u.LinkID), Value: u.Token, Path: "/",
-		Expires: u.ExpiresAt, MaxAge: int(time.Until(u.ExpiresAt) / time.Second),
+		Expires: u.ExpiresAt, MaxAge: int(u.ExpiresAt.Sub(h.svc.now()) / time.Second),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	httpx.JSON(w, http.StatusOK, UnlockResponse{ExpiresAt: u.ExpiresAt})

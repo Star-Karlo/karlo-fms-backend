@@ -322,7 +322,7 @@ func main() {
 	trackingH := trackinglink.NewHandler(pool, liveSvc)
 	dashcamH := dashcam.NewHandler(ctx, pool, tel, cfg.AWSRegion).WithMasterData(mdWriter, companyDir).
 		WithTenantBuckets(cfg.DashcamAutosave.Buckets)
-	featureH := features.NewHandler(pool)
+	featureH := features.NewHandler(pool).WithAutosaveTenants(cfg.DashcamAutosave.Tenants)
 	rolesH := roles.NewHandler(pool)
 	platformH := platformadmin.NewHandler(pool, liveSvc).WithMasterData(mdWriter).WithResolver(companyDir).WithSyncWakers(syncWakers...).WithAuthUpstream(authUp).WithCatalog(cat).WithMasterDataClient(mdRead)
 	apiTokenH := apitoken.NewHandler(pool).WithIAM(iamConn).WithDirectory(apiGrantDir)

@@ -170,8 +170,34 @@ each clip by event id (never from the SD card), and records it as `pending`;
 `ReconcileClips` finishes it. One backend instance runs it at a time (advisory
 lock). Settings: `DASHCAM_TENANT_BUCKETS` (customer=bucket, manual saves too),
 `DASHCAM_AUTOSAVE_INTERVAL` (30m), `DASHCAM_AUTOSAVE_LOOKBACK` (72h),
-`DASHCAM_AUTOSAVE_MAX_INFLIGHT` (20). Saved Evidence reads
-`GET /v1/video-clips/summary`.
+`DASHCAM_AUTOSAVE_MAX_INFLIGHT` (20).
+
+The same list decides which Saved Evidence screen the app shows. Without it,
+nobody (platform admins included) sees anything from auto-save:
+
+```
+DASHCAM_AUTOSAVE_TENANTS (read once at start)
+  ├─ auto-save worker: saves clips for the listed customers only
+  └─ GET /v1/me/features adds "camera.auto_save": true/false
+       ├─ customer: true when its FMS tenant id is in the list
+       └─ platform admin: true when the list is not empty
+            ↓  (frontend caches the answer for 5 minutes)
+     Camera → Saved Evidence
+       ├─ true  → auto-save screen: summary, per event type, per truck, date
+       │          filter, pages (GET /v1/video-clips/summary + filtered list)
+       └─ false, missing or failed → previous screen: newest 500 clips
+                  (GET /v1/video-clips with no filter)
+```
+
+`camera.auto_save` is not a module in `Registry`, `fms-features.json` or the
+authentication service, and no route returns 403 on it: it only picks a screen.
+Changing the list needs a backend redeploy; browsers follow on their next page
+load or within 5 minutes. No frontend deploy.
+
+| | Listed customer | Other customer | Platform admin |
+|---|---|---|---|
+| Staging (`1000`) | auto-save screen | previous screen | auto-save screen |
+| Production (empty) | — | previous screen | previous screen |
 
 Local loop, with telemetry's fake camera platform and LocalStack running (see
 the telemetry README) and ingest started with `INGEST_API_KEY=local-dev-key`:
