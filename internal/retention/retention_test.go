@@ -17,6 +17,8 @@ func TestDeleteStatements(t *testing.T) {
 		{"webhook", delWebhook, "webhook_deliveries"},
 		{"refresh", delRefresh, "refresh_tokens"},
 		{"link", delLink, "tracking_links"},
+		{"linksession", delLinkSession, "tracking_link_sessions"},
+		{"linklog", delLinkLog, "tracking_link_access_logs"},
 		{"deadclip", delDeadClip, "video_clips"},
 	}
 	for _, c := range cases {

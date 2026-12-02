@@ -49,8 +49,8 @@ func Open(t *testing.T) *db.Pool {
 	return pool
 }
 
-// Tenant creates a tenant that is removed, with its vehicles, cameras and
-// clips, when the test ends.
+// Tenant creates a tenant that is removed, with its vehicles, cameras, clips
+// and share links, when the test ends.
 func Tenant(t *testing.T, pool *db.Pool, name string) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -63,7 +63,7 @@ func Tenant(t *testing.T, pool *db.Pool, name string) int64 {
 	}
 	t.Cleanup(func() {
 		err := db.Tx(ctx, pool, id, func(tx pgx.Tx) error {
-			for _, q := range []string{`DELETE FROM video_clips`, `DELETE FROM dashcams`, `DELETE FROM vehicles`} {
+			for _, q := range []string{`DELETE FROM tracking_link_access_logs`, `DELETE FROM tracking_links`, `DELETE FROM video_clips`, `DELETE FROM dashcams`, `DELETE FROM vehicles`} {
 				if _, err := tx.Exec(ctx, q); err != nil {
 					return err
 				}

@@ -15,7 +15,6 @@ package main
 import (
 	"context"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -284,7 +283,7 @@ func main() {
 	trackerH := tracker.NewHandler(pool).WithMasterData(mdWriter).WithResolver(companyDir).WithSyncWakers(trackerWakers...)
 	tel := telemetry.NewClient(cfg.TelemetryBaseURL, cfg.TelemetryAPIKey, cfg.TelemetryTimeout)
 	liveSvc := liveview.NewService(pool, tel)
-	liveH := liveview.NewHandler(liveSvc)
+	liveH := liveview.NewHandler(liveSvc).WithBulk(cfg.BulkBehaviorConcurrency, cfg.TelemetryHotDays)
 	// Cold storage reader/writer, shared by the alert hot+cold merge and the
 	// retention sweeper. Nil when COLD_BUCKET is unset (alerts stay hot-only).
 	cold := coldstore.New(ctx, cfg.AWSRegion, cfg.ColdBucket)
@@ -323,7 +322,7 @@ func main() {
 	trackingH := trackinglink.NewHandler(pool, liveSvc)
 	dashcamH := dashcam.NewHandler(ctx, pool, tel, cfg.AWSRegion).WithMasterData(mdWriter, companyDir).
 		WithTenantBuckets(cfg.DashcamAutosave.Buckets)
-	featureH := features.NewHandler(pool)
+	featureH := features.NewHandler(pool).WithAutosaveTenants(cfg.DashcamAutosave.Tenants)
 	rolesH := roles.NewHandler(pool)
 	platformH := platformadmin.NewHandler(pool, liveSvc).WithMasterData(mdWriter).WithResolver(companyDir).WithSyncWakers(syncWakers...).WithAuthUpstream(authUp).WithCatalog(cat).WithMasterDataClient(mdRead)
 	apiTokenH := apitoken.NewHandler(pool).WithIAM(iamConn).WithDirectory(apiGrantDir)
@@ -537,6 +536,11 @@ func main() {
 		pub.Use(httprate.LimitBy(60, time.Minute, clientIPKey))
 		trackingH.PublicRoutes(pub)
 	})
+	// Code guessing gets its own, stricter bucket on top of the per-link lockout.
+	r.Group(func(pub chi.Router) {
+		pub.Use(httprate.LimitBy(10, time.Minute, clientIPKey))
+		trackingH.UnlockRoutes(pub)
+	})
 
 	// Authenticated endpoints.
 	r.Group(func(pr chi.Router) {
@@ -643,24 +647,9 @@ func authPublicKey(path, inline string) []byte {
 	return b
 }
 
-// clientIPKey buckets a rate limit by the client address the trusted proxy
-// recorded.
-//
-// Falls back to the TCP peer when the header is absent, which happens for a
-// request that did not come through the ALB — a health check from inside the
-// VPC, or anything reaching the task directly. For those the peer IS the
-// client, so it is the right key; httprate.KeyByIP is not used for it because
-// that helper is deprecated precisely for the proxied case this function has
-// already handled above.
+// clientIPKey buckets a rate limit by httpx.ClientIP.
 func clientIPKey(r *http.Request) (string, error) {
-	if ip := middleware.GetClientIP(r.Context()); ip != "" {
-		return ip, nil
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr, nil
-	}
-	return host, nil
+	return httpx.ClientIP(r), nil
 }
 
 // orNotSet keeps a startup line readable when a URL is absent, so "not set"

@@ -130,6 +130,12 @@ type Config struct {
 	TelemetryAPIKey  string
 	TelemetryTimeout time.Duration
 	LiveCacheTTL     time.Duration
+	// TelemetryHotDays must equal telemetry's RETENTION_DAYS: history older
+	// than that is read from Athena, which the bulk behaviour endpoint refuses.
+	TelemetryHotDays int
+	// BulkBehaviorConcurrency bounds how many telemetry history fetches all
+	// bulk behaviour requests together run at once.
+	BulkBehaviorConcurrency int
 
 	// AWSRegion / BedrockModelID drive AI dashboard composition. Auth is the
 	// task's IAM role — no API key to store or rotate. Nova Pro is exposed in
@@ -265,7 +271,8 @@ type RetentionConfig struct {
 	// Zero-value tables — pruned outright (no archive; nothing of long-term use).
 	WebhookDays      int // webhook_deliveries, by created_at
 	RefreshTokenDays int // refresh_tokens past expiry OR revoked, by expires_at
-	TrackingLinkDays int // tracking_links past expiry, by expires_at
+	TrackingLinkDays int // tracking_links and their sessions past expiry, by expires_at
+	TrackingLogDays  int // tracking_link_access_logs, by created_at; outlives the link
 	DeadClipDays     int // video_clips still pending/failed, by created_at
 
 	// Medium-value tables — archived to ColdBucket as gzipped NDJSON, then
@@ -302,6 +309,7 @@ func Load() Config {
 			WebhookDays:      EnvInt("RETENTION_WEBHOOK_DAYS", 30),
 			RefreshTokenDays: EnvInt("RETENTION_REFRESH_TOKEN_DAYS", 30),
 			TrackingLinkDays: EnvInt("RETENTION_TRACKING_LINK_DAYS", 7),
+			TrackingLogDays:  EnvInt("RETENTION_TRACKING_LOG_DAYS", 90),
 			DeadClipDays:     EnvInt("RETENTION_DEAD_CLIP_DAYS", 7),
 			AlertDays:        EnvInt("RETENTION_ALERT_DAYS", 548),         // ~18 months
 			DrivingEventDays: EnvInt("RETENTION_DRIVING_EVENT_DAYS", 365), // 12 months
@@ -357,6 +365,12 @@ func Load() Config {
 		TelemetryAPIKey:  Env("TELEMETRY_API_KEY", ""),
 		TelemetryTimeout: time.Duration(EnvInt("TELEMETRY_TIMEOUT_MS", 15000)) * time.Millisecond,
 		LiveCacheTTL:     time.Duration(EnvInt("LIVE_CACHE_TTL_SEC", 8)) * time.Second,
+
+		// Production telemetry runs RETENTION_DAYS=7, and on its 0.5 vCPU task
+		// more than about 4 parallel history reads slowed every caller sharply.
+		TelemetryHotDays:        EnvInt("TELEMETRY_HOT_DAYS", 7),
+		BulkBehaviorConcurrency: EnvInt("BULK_BEHAVIOR_CONCURRENCY", 4),
+
 		CORSOrigins:      splitCSV(Env("CORS_ORIGINS", "")),
 		AuthCookieDomain: Env("AUTH_COOKIE_DOMAIN", ""),
 	}

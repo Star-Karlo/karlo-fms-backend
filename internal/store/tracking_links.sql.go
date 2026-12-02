@@ -11,6 +11,66 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const accessBlockState = `-- name: AccessBlockState :one
+SELECT
+  (SELECT max(b.blocked_until) FROM tracking_link_access_logs b
+     WHERE b.link_id = $1 AND b.ip = $2)::timestamptz AS blocked_until,
+  (SELECT count(*) FROM tracking_link_access_logs w
+     WHERE w.link_id = $1 AND w.ip = $2 AND w.result = 'wrong_code'
+       AND w.created_at > clock_timestamp() - interval '15 minutes'
+       AND w.created_at > COALESCE((
+         SELECT max(r.created_at) FROM tracking_link_access_logs r
+         WHERE r.link_id = $1 AND r.ip = $2
+           AND (r.result = 'opened' OR r.blocked_until IS NOT NULL)), '-infinity'::timestamptz))::bigint AS wrong_tries
+`
+
+type AccessBlockStateParams struct {
+	LinkID int64  `json:"link_id"`
+	Ip     string `json:"ip"`
+}
+
+type AccessBlockStateRow struct {
+	BlockedUntil pgtype.Timestamptz `json:"blocked_until"`
+	WrongTries   int64              `json:"wrong_tries"`
+}
+
+// For one link and IP: the latest block, and the wrong tries in the last 15
+// minutes since that IP's last open or block.
+func (q *Queries) AccessBlockState(ctx context.Context, arg AccessBlockStateParams) (AccessBlockStateRow, error) {
+	row := q.db.QueryRow(ctx, accessBlockState, arg.LinkID, arg.Ip)
+	var i AccessBlockStateRow
+	err := row.Scan(&i.BlockedUntil, &i.WrongTries)
+	return i, err
+}
+
+const addTrackingLinkAccess = `-- name: AddTrackingLinkAccess :exec
+INSERT INTO tracking_link_access_logs (tenant_id, link_id, ip, user_agent, result, blocked_until, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())
+`
+
+type AddTrackingLinkAccessParams struct {
+	TenantID     int64              `json:"tenant_id"`
+	LinkID       int64              `json:"link_id"`
+	Ip           string             `json:"ip"`
+	UserAgent    string             `json:"user_agent"`
+	Result       string             `json:"result"`
+	BlockedUntil pgtype.Timestamptz `json:"blocked_until"`
+}
+
+// clock_timestamp, not now(): rows must be ordered by when the link lock was
+// held, not by when their transactions began.
+func (q *Queries) AddTrackingLinkAccess(ctx context.Context, arg AddTrackingLinkAccessParams) error {
+	_, err := q.db.Exec(ctx, addTrackingLinkAccess,
+		arg.TenantID,
+		arg.LinkID,
+		arg.Ip,
+		arg.UserAgent,
+		arg.Result,
+		arg.BlockedUntil,
+	)
+	return err
+}
+
 const countTrackingLinks = `-- name: CountTrackingLinks :one
 SELECT count(*) FROM tracking_links
 WHERE ($1::text IS NULL OR name ILIKE '%' || $1 || '%')
@@ -24,10 +84,11 @@ func (q *Queries) CountTrackingLinks(ctx context.Context, q_ *string) (int64, er
 }
 
 const createTrackingLink = `-- name: CreateTrackingLink :one
-INSERT INTO tracking_links (tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids)
-VALUES ($1, $2, $3, $5, COALESCE($6,'active'), $4,
-        COALESCE($7::jsonb, '{}'::jsonb), COALESCE($8::jsonb, '[]'::jsonb))
-RETURNING id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at
+INSERT INTO tracking_links (tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, access_code)
+VALUES ($1, $2, $3, NULLIF($5::text, ''), COALESCE($6,'active'), $4,
+        COALESCE($7::jsonb, '{}'::jsonb), COALESCE($8::jsonb, '[]'::jsonb),
+        $9)
+RETURNING id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at, access_code
 `
 
 type CreateTrackingLinkParams struct {
@@ -39,6 +100,7 @@ type CreateTrackingLinkParams struct {
 	Status     interface{}        `json:"status"`
 	ShowFields []byte             `json:"show_fields"`
 	VehicleIds []byte             `json:"vehicle_ids"`
+	AccessCode *string            `json:"access_code"`
 }
 
 func (q *Queries) CreateTrackingLink(ctx context.Context, arg CreateTrackingLinkParams) (TrackingLink, error) {
@@ -51,6 +113,7 @@ func (q *Queries) CreateTrackingLink(ctx context.Context, arg CreateTrackingLink
 		arg.Status,
 		arg.ShowFields,
 		arg.VehicleIds,
+		arg.AccessCode,
 	)
 	var i TrackingLink
 	err := row.Scan(
@@ -65,8 +128,31 @@ func (q *Queries) CreateTrackingLink(ctx context.Context, arg CreateTrackingLink
 		&i.VehicleIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccessCode,
 	)
 	return i, err
+}
+
+const createTrackingLinkSession = `-- name: CreateTrackingLinkSession :exec
+INSERT INTO tracking_link_sessions (tenant_id, link_id, token_hash, expires_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type CreateTrackingLinkSessionParams struct {
+	TenantID  int64              `json:"tenant_id"`
+	LinkID    int64              `json:"link_id"`
+	TokenHash []byte             `json:"token_hash"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) CreateTrackingLinkSession(ctx context.Context, arg CreateTrackingLinkSessionParams) error {
+	_, err := q.db.Exec(ctx, createTrackingLinkSession,
+		arg.TenantID,
+		arg.LinkID,
+		arg.TokenHash,
+		arg.ExpiresAt,
+	)
+	return err
 }
 
 const deleteTrackingLink = `-- name: DeleteTrackingLink :exec
@@ -79,7 +165,7 @@ func (q *Queries) DeleteTrackingLink(ctx context.Context, id int64) error {
 }
 
 const getTrackingLink = `-- name: GetTrackingLink :one
-SELECT id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at FROM tracking_links WHERE id = $1
+SELECT id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at, access_code FROM tracking_links WHERE id = $1
 `
 
 func (q *Queries) GetTrackingLink(ctx context.Context, id int64) (TrackingLink, error) {
@@ -97,12 +183,13 @@ func (q *Queries) GetTrackingLink(ctx context.Context, id int64) (TrackingLink, 
 		&i.VehicleIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccessCode,
 	)
 	return i, err
 }
 
 const getTrackingLinkByToken = `-- name: GetTrackingLinkByToken :one
-SELECT id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at FROM tracking_links WHERE token = $1
+SELECT id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at, access_code FROM tracking_links WHERE token = $1
 `
 
 // Public lookup (no tenant scope) — used by the share endpoint.
@@ -121,12 +208,100 @@ func (q *Queries) GetTrackingLinkByToken(ctx context.Context, token string) (Tra
 		&i.VehicleIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccessCode,
 	)
 	return i, err
 }
 
+const getTrackingLinkSession = `-- name: GetTrackingLinkSession :one
+SELECT expires_at FROM tracking_link_sessions
+WHERE token_hash = $1 AND link_id = $2 AND expires_at > now()
+`
+
+type GetTrackingLinkSessionParams struct {
+	TokenHash []byte `json:"token_hash"`
+	LinkID    int64  `json:"link_id"`
+}
+
+func (q *Queries) GetTrackingLinkSession(ctx context.Context, arg GetTrackingLinkSessionParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getTrackingLinkSession, arg.TokenHash, arg.LinkID)
+	var expires_at pgtype.Timestamptz
+	err := row.Scan(&expires_at)
+	return expires_at, err
+}
+
+const listPlates = `-- name: ListPlates :many
+SELECT id, license_plate FROM vehicles WHERE id = ANY($1::bigint[])
+`
+
+type ListPlatesRow struct {
+	ID           int64  `json:"id"`
+	LicensePlate string `json:"license_plate"`
+}
+
+func (q *Queries) ListPlates(ctx context.Context, ids []int64) ([]ListPlatesRow, error) {
+	rows, err := q.db.Query(ctx, listPlates, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlatesRow{}
+	for rows.Next() {
+		var i ListPlatesRow
+		if err := rows.Scan(&i.ID, &i.LicensePlate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTrackingLinkAccess = `-- name: ListTrackingLinkAccess :many
+SELECT id, ip, user_agent, result, created_at FROM tracking_link_access_logs
+WHERE link_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT 500
+`
+
+type ListTrackingLinkAccessRow struct {
+	ID        int64              `json:"id"`
+	Ip        string             `json:"ip"`
+	UserAgent string             `json:"user_agent"`
+	Result    string             `json:"result"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListTrackingLinkAccess(ctx context.Context, linkID int64) ([]ListTrackingLinkAccessRow, error) {
+	rows, err := q.db.Query(ctx, listTrackingLinkAccess, linkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTrackingLinkAccessRow{}
+	for rows.Next() {
+		var i ListTrackingLinkAccessRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ip,
+			&i.UserAgent,
+			&i.Result,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTrackingLinks = `-- name: ListTrackingLinks :many
-SELECT id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at FROM tracking_links
+SELECT id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at, access_code FROM tracking_links
 WHERE ($1::text IS NULL OR name ILIKE '%' || $1 || '%')
 ORDER BY created_at DESC
 LIMIT $3 OFFSET $2
@@ -159,6 +334,7 @@ func (q *Queries) ListTrackingLinks(ctx context.Context, arg ListTrackingLinksPa
 			&i.VehicleIds,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AccessCode,
 		); err != nil {
 			return nil, err
 		}
@@ -170,16 +346,49 @@ func (q *Queries) ListTrackingLinks(ctx context.Context, arg ListTrackingLinksPa
 	return items, nil
 }
 
+const lockTrackingLink = `-- name: LockTrackingLink :one
+SELECT id FROM tracking_links WHERE id = $1 FOR UPDATE
+`
+
+// Serialises unlock attempts on one link so parallel guesses are counted one at a time.
+func (q *Queries) LockTrackingLink(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockTrackingLink, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const trackingLinkAccessTotals = `-- name: TrackingLinkAccessTotals :one
+SELECT count(*)::bigint AS total,
+       count(DISTINCT ip)::bigint AS unique_ips,
+       count(*) FILTER (WHERE result = 'opened')::bigint AS opened
+FROM tracking_link_access_logs
+WHERE link_id = $1
+`
+
+type TrackingLinkAccessTotalsRow struct {
+	Total     int64 `json:"total"`
+	UniqueIps int64 `json:"unique_ips"`
+	Opened    int64 `json:"opened"`
+}
+
+func (q *Queries) TrackingLinkAccessTotals(ctx context.Context, linkID int64) (TrackingLinkAccessTotalsRow, error) {
+	row := q.db.QueryRow(ctx, trackingLinkAccessTotals, linkID)
+	var i TrackingLinkAccessTotalsRow
+	err := row.Scan(&i.Total, &i.UniqueIps, &i.Opened)
+	return i, err
+}
+
 const updateTrackingLink = `-- name: UpdateTrackingLink :one
 UPDATE tracking_links
 SET name        = COALESCE($2, name),
-    note        = COALESCE($3, note),
+    note        = NULLIF(COALESCE($3, note), ''),
     status      = COALESCE($4, status),
     expires_at  = COALESCE($5, expires_at),
     show_fields = COALESCE($6::jsonb, show_fields),
     vehicle_ids = COALESCE($7::jsonb, vehicle_ids)
 WHERE id = $1
-RETURNING id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at
+RETURNING id, tenant_id, token, name, note, status, expires_at, show_fields, vehicle_ids, created_at, updated_at, access_code
 `
 
 type UpdateTrackingLinkParams struct {
@@ -192,6 +401,8 @@ type UpdateTrackingLinkParams struct {
 	VehicleIds []byte             `json:"vehicle_ids"`
 }
 
+// Never touches token or access_code: the link and its code stay the same on edit.
+// An empty note clears it; NULL keeps it.
 func (q *Queries) UpdateTrackingLink(ctx context.Context, arg UpdateTrackingLinkParams) (TrackingLink, error) {
 	row := q.db.QueryRow(ctx, updateTrackingLink,
 		arg.ID,
@@ -215,6 +426,7 @@ func (q *Queries) UpdateTrackingLink(ctx context.Context, arg UpdateTrackingLink
 		&i.VehicleIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccessCode,
 	)
 	return i, err
 }
