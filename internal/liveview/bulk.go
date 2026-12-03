@@ -122,8 +122,8 @@ type bulkSparseResponse struct {
 
 // bulkFields is what ?fields= can choose, by JSON name. hull_no and
 // license_plate are always present (and error when set): without them a row
-// cannot be told apart. Choosing fields trims the response, not the work —
-// every figure comes from the same track fetch.
+// cannot be told apart. Choosing fields trims the response; leaving out
+// events can also lighten the track fetch (see bulkHistoryFields).
 var bulkFields = map[string]func(*BehaviorResult) any{
 	"overspeed_limit":    func(b *BehaviorResult) any { return b.OverspeedLimit },
 	"idle_threshold_min": func(b *BehaviorResult) any { return b.IdleThreshold },
@@ -238,6 +238,18 @@ func parseBulkParams(q url.Values, now time.Time, hotDays int) (bulkParams, erro
 		p.fields = []string{} // only the identity fields were asked for
 	}
 	return p, nil
+}
+
+// bulkHistoryFields is what to ask telemetry for: leanHistoryFields when the
+// answer cannot depend on addresses, else historyFields. Events carry the
+// address, and classifyStop reads it only for stops of up to
+// trafficMaxDwellMin, which count only when idleThreshold is no longer.
+// fields is nil when every field was asked for.
+func bulkHistoryFields(fields []string, idleThreshold float64) []string {
+	if fields == nil || slices.Contains(fields, "events") || idleThreshold <= trafficMaxDwellMin {
+		return historyFields
+	}
+	return leanHistoryFields
 }
 
 // sparseItems keeps, for each item, its identity, its error if any, and the
@@ -473,7 +485,7 @@ func writeBulkStream(ctx context.Context, w http.ResponseWriter, p bulkParams,
 // behaviorBulk godoc
 //
 //	@Summary		Driving behaviour for many vehicles, a page at a time or the whole fleet in one response
-//	@Description	The /v1/vehicles/by-hull/{hull_number}/behavior report for many trucks in one request: each item is exactly that response. Give `hull_numbers` to ask for specific trucks (up to 100, no paging; unknown ones are listed in `not_found`, shared ones in `ambiguous`). Leave it out for every tracked vehicle in the account, up to `page_size` per page in id order: pass `next_cursor` from the previous response as `cursor` to get the next page; a response without `next_cursor` is the last page. A truck whose figures could not be computed still has a row, with `error` set to a code (telemetry_unavailable, telemetry_timeout, telemetry_misconfigured, vehicle_not_found) and `summary`, `events` and `stops` null, and is named in the page's `failed` list; the rest of the page is unaffected. Figures are computed live, so the window is limited to 7 days and to telemetry's hot history (the last 7 days by default, counted from UTC midnight, so a whole-day window can reach back about 6 days). `fields` trims each item to the named keys (hull_no and license_plate are always included, and error when set); leave it out for the full report. It makes responses smaller — events alone are most of a page — but not faster to compute. `stream=true` returns every tracked vehicle (after `cursor`, if given) in one response of the same shape, sent as it is computed; it takes as long as walking the pages (about a minute for 3,000 trucks over one day), and may carry spaces between items. Read it as follows: (1) if the body is not valid JSON or the connection failed, the stream was cut off (for example by a restart): call again; (2) if `next_cursor` is present, the stream stopped early on Karlo's side, `error` says so, and `items` holds what was sent: keep them and call again with `stream=true` and that `cursor`; (3) otherwise the response is complete. The status is 200 in cases 2 and 3.
+//	@Description	The /v1/vehicles/by-hull/{hull_number}/behavior report for many trucks in one request: each item is exactly that response. Give `hull_numbers` to ask for specific trucks (up to 100, no paging; unknown ones are listed in `not_found`, shared ones in `ambiguous`). Leave it out for every tracked vehicle in the account, up to `page_size` per page in id order: pass `next_cursor` from the previous response as `cursor` to get the next page; a response without `next_cursor` is the last page. A truck whose figures could not be computed still has a row, with `error` set to a code (telemetry_unavailable, telemetry_timeout, telemetry_misconfigured, vehicle_not_found) and `summary`, `events` and `stops` null, and is named in the page's `failed` list; the rest of the page is unaffected. Figures are computed live, so the window is limited to 7 days and to telemetry's hot history (the last 7 days by default, counted from UTC midnight, so a whole-day window can reach back about 6 days). `fields` trims each item to the named keys (hull_no and license_plate are always included, and error when set); leave it out for the full report. It makes responses smaller — events alone are most of a page — and leaving out `events` (for example `fields=summary`) also makes them much faster to compute, as long as `idle_threshold` is above 20. `stream=true` returns every tracked vehicle (after `cursor`, if given) in one response of the same shape, sent as it is computed; it takes as long as walking the pages (about a minute for 3,000 trucks over one day), and may carry spaces between items. Read it as follows: (1) if the body is not valid JSON or the connection failed, the stream was cut off (for example by a restart): call again; (2) if `next_cursor` is present, the stream stopped early on Karlo's side, `error` says so, and `items` holds what was sent: keep them and call again with `stream=true` and that `cursor`; (3) otherwise the response is complete. The status is 200 in cases 2 and 3.
 //	@Tags			live-view
 //	@Security		BearerAuth
 //	@Produce		json
@@ -504,9 +516,10 @@ func (h *Handler) behaviorBulk(w http.ResponseWriter, r *http.Request) {
 	if sem == nil {
 		sem = make(chan struct{}, 1)
 	}
+	trackFields := bulkHistoryFields(p.fields, p.idleThreshold)
 	compute := func(ids []int64) []BulkBehaviorItem {
 		return runBulk(ids, sem, func(id int64) BulkBehaviorItem {
-			res, err := h.svc.Behavior(ctx, tenantID, id, p.from, p.to, p.limit, p.idleThreshold)
+			res, err := h.svc.behavior(ctx, tenantID, id, p.from, p.to, p.limit, p.idleThreshold, trackFields)
 			if err != nil {
 				code := bulkErrorCode(err)
 				slog.WarnContext(ctx, "bulk behaviour: truck failed", "vehicle_id", id, "code", code, "error", err)
