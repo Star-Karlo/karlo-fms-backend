@@ -8889,16 +8889,17 @@ paths:
         window can reach back about 6 days). `fields` trims each item to the named
         keys (hull_no and license_plate are always included, and error when set);
         leave it out for the full report. It makes responses smaller — events alone
-        are most of a page — but not faster to compute. `stream=true` returns every
-        tracked vehicle (after `cursor`, if given) in one response of the same shape,
-        sent as it is computed; it takes as long as walking the pages (about a minute
-        for 3,000 trucks over one day), and may carry spaces between items. Read it
-        as follows: (1) if the body is not valid JSON or the connection failed, the
-        stream was cut off (for example by a restart): call again; (2) if `next_cursor`
-        is present, the stream stopped early on Karlo''s side, `error` says so, and
-        `items` holds what was sent: keep them and call again with `stream=true` and
-        that `cursor`; (3) otherwise the response is complete. The status is 200 in
-        cases 2 and 3.'
+        are most of a page — and leaving out `events` (for example `fields=summary`)
+        also makes them much faster to compute, as long as `idle_threshold` is above
+        20. `stream=true` returns every tracked vehicle (after `cursor`, if given)
+        in one response of the same shape, sent as it is computed; it takes as long
+        as walking the pages (about a minute for 3,000 trucks over one day), and may
+        carry spaces between items. Read it as follows: (1) if the body is not valid
+        JSON or the connection failed, the stream was cut off (for example by a restart):
+        call again; (2) if `next_cursor` is present, the stream stopped early on Karlo''s
+        side, `error` says so, and `items` holds what was sent: keep them and call
+        again with `stream=true` and that `cursor`; (3) otherwise the response is
+        complete. The status is 200 in cases 2 and 3.'
       parameters:
       - description: RFC3339
         in: query

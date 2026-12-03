@@ -35,6 +35,12 @@ var liveFields = []string{"lat", "lon", "speed", "bearing", "ignition", "kecamat
 // slower), which pushed the request past the telemetry client timeout.
 var historyFields = []string{"lat", "lon", "speed", "bearing", "ignition", "time", "jalan", "kecamatan", "kota", "provinsi"}
 
+// leanHistoryFields is historyFields without the address, for reads that do
+// not need it. Telemetry's idx_tel_imei_cover holds exactly these columns, so
+// it answers from the index alone: about 10 disk pages per truck-day against
+// about 700 when the address must be read from the table.
+var leanHistoryFields = []string{"lat", "lon", "speed", "bearing", "ignition", "time"}
+
 // Service composes the registry store with the telemetry client.
 type Service struct {
 	pool *db.Pool
@@ -702,6 +708,9 @@ type IdleStop struct {
 //
 // Deliberately simple and explainable; a reason a dispatcher cannot argue
 // with is worth more than a cleverer one they cannot check.
+//
+// The address is read only for traffic, so a stop longer than
+// trafficMaxDwellMin is classified the same without it.
 func classifyStop(c stopCluster, pts []TripPoint, insideGeofence string) (string, string) {
 	if insideGeofence != "" {
 		return "loading", insideGeofence
@@ -720,13 +729,17 @@ func classifyStop(c stopCluster, pts []TripPoint, insideGeofence string) (string
 	}
 	engineMostlyOn := ignN == 0 || float64(ignOn)/float64(ignN) >= 0.7
 	switch {
-	case c.DwellMin <= 20 && engineMostlyOn && road:
+	case c.DwellMin <= trafficMaxDwellMin && engineMostlyOn && road:
 		return "traffic", ""
 	case c.DwellMin >= 60 || !engineMostlyOn:
 		return "rest", ""
 	}
 	return "unknown", ""
 }
+
+// trafficMaxDwellMin is the longest stop, in minutes, classifyStop can call
+// traffic.
+const trafficMaxDwellMin = 20.0
 
 // geofenceAt names the first company geofence containing the point, or "".
 func (s *Service) geofenceAt(ctx context.Context, tenantID int64, lat, lon float64) string {
@@ -892,7 +905,14 @@ func behaviorThresholds(q url.Values) (limit, idleThreshold float64) {
 // accel/brake, idle stops, distance) for a vehicle over [from,to]. Extracted
 // from the handler so the consolidated analytics endpoint can reuse it.
 func (s *Service) Behavior(ctx context.Context, tenantID, vehicleID int64, from, to time.Time, limit, idleThreshold float64) (*BehaviorResult, error) {
-	pts, err := s.History(ctx, tenantID, vehicleID, from, to, 5000)
+	return s.behavior(ctx, tenantID, vehicleID, from, to, limit, idleThreshold, historyFields)
+}
+
+// behavior is Behavior reading the track with the given telemetry fields.
+// Without the address fields, events carry no address and a short stop on a
+// road is never traffic.
+func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from, to time.Time, limit, idleThreshold float64, fields []string) (*BehaviorResult, error) {
+	pts, err := s.historyFrom(ctx, tenantID, vehicleID, from, to, 5000, SourceAuto, fields)
 	if err != nil {
 		return nil, err
 	}
@@ -1201,6 +1221,12 @@ func (s *Service) History(ctx context.Context, tenantID, vehicleID int64, from, 
 
 // HistoryFrom is History with an explicit source.
 func (s *Service) HistoryFrom(ctx context.Context, tenantID, vehicleID int64, from, to time.Time, maxPoints int, src TrackSource) ([]TripPoint, error) {
+	return s.historyFrom(ctx, tenantID, vehicleID, from, to, maxPoints, src, historyFields)
+}
+
+// historyFrom is HistoryFrom asking telemetry for the given fields of a
+// tracker's track. A dashcam track has no such choice.
+func (s *Service) historyFrom(ctx context.Context, tenantID, vehicleID int64, from, to time.Time, maxPoints int, src TrackSource, fields []string) ([]TripPoint, error) {
 	var imei, camera string
 	err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		row, err := store.New(tx).GetLiveViewVehicle(ctx, vehicleID)
@@ -1228,7 +1254,7 @@ func (s *Service) HistoryFrom(ctx context.Context, tenantID, vehicleID int64, fr
 		// caller gets whatever came back, tagged.
 		var out []TripPoint
 		if imei != "" {
-			if t, err := s.trackerHistory(ctx, imei, from, to, maxPoints); err == nil {
+			if t, err := s.trackerHistory(ctx, imei, from, to, maxPoints, fields); err == nil {
 				out = append(out, t...)
 			} else {
 				log.Printf("liveview: tracker history for %s: %v", imei, err)
@@ -1247,7 +1273,7 @@ func (s *Service) HistoryFrom(ctx context.Context, tenantID, vehicleID int64, fr
 		if imei == "" {
 			return []TripPoint{}, nil
 		}
-		return s.trackerHistory(ctx, imei, from, to, maxPoints)
+		return s.trackerHistory(ctx, imei, from, to, maxPoints, fields)
 	}
 	// SourceAuto — the long-standing rule: a tracker's GPS wins; a vehicle with
 	// only a camera falls back to the dashcam's own GPS; a vehicle with neither
@@ -1258,13 +1284,13 @@ func (s *Service) HistoryFrom(ctx context.Context, tenantID, vehicleID int64, fr
 		}
 		return s.cameraHistory(ctx, camera, from, to, maxPoints)
 	}
-	return s.trackerHistory(ctx, imei, from, to, maxPoints)
+	return s.trackerHistory(ctx, imei, from, to, maxPoints, fields)
 }
 
 // trackerHistory is the tracker half of History, so "both" can call it beside
 // cameraHistory.
-func (s *Service) trackerHistory(ctx context.Context, imei string, from, to time.Time, maxPoints int) ([]TripPoint, error) {
-	ps, err := s.tel.History(ctx, imei, from, to, historyFields, maxPoints)
+func (s *Service) trackerHistory(ctx context.Context, imei string, from, to time.Time, maxPoints int, fields []string) ([]TripPoint, error) {
+	ps, err := s.tel.History(ctx, imei, from, to, fields, maxPoints)
 	if err != nil {
 		return nil, err
 	}
