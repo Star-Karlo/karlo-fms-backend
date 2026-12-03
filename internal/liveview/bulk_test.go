@@ -107,6 +107,30 @@ func TestParseBulkFields(t *testing.T) {
 	}
 }
 
+// The lean track is used only where the address cannot change the answer:
+// no events asked for, and no stop short enough to be traffic can count.
+func TestBulkHistoryFields(t *testing.T) {
+	cases := []struct {
+		name   string
+		fields []string
+		idle   float64
+		want   []string
+	}{
+		{"summary, default threshold", []string{"summary"}, 120, leanHistoryFields},
+		{"identity only", []string{}, 120, leanHistoryFields},
+		{"just above the traffic limit", []string{"summary", "stops"}, 20.1, leanHistoryFields},
+		{"every field", nil, 120, historyFields},
+		{"events asked for", []string{"summary", "events"}, 120, historyFields},
+		{"threshold at the traffic limit", []string{"summary"}, 20, historyFields},
+		{"threshold below the traffic limit", []string{"summary"}, 10, historyFields},
+	}
+	for _, c := range cases {
+		if got := bulkHistoryFields(c.fields, c.idle); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // A trimmed item keeps what identifies it, its error, and nothing unasked; a
 // failed one has null figures, as in the full row.
 func TestSparseItems(t *testing.T) {

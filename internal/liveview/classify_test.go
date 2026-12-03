@@ -36,3 +36,33 @@ func TestClassifyStop(t *testing.T) {
 		}
 	}
 }
+
+// The bulk report drops addresses from the track when idle_threshold is above
+// trafficMaxDwellMin (bulkHistoryFields); that is only safe while a longer
+// stop is classified the same with or without one.
+func TestClassifyStopIgnoresAddressAboveTrafficLimit(t *testing.T) {
+	on, off := true, false
+	for _, dwell := range []float64{trafficMaxDwellMin + 0.1, 35, 59, 60, 240} {
+		for _, ign := range []*bool{&on, &off, nil} {
+			c := stopCluster{0, 3, 0, 0, time.Time{}, time.Time{}, dwell}
+			pts := func(addr string) []TripPoint {
+				out := make([]TripPoint, 4)
+				for i := range out {
+					out[i] = TripPoint{Ignition: ign, Address: addr}
+				}
+				return out
+			}
+			with, _ := classifyStop(c, pts("Jl. Raya Bekasi"), "")
+			without, _ := classifyStop(c, pts(""), "")
+			if with != without {
+				t.Errorf("dwell %v min, ignition %v: %s with an address, %s without", dwell, ign, with, without)
+			}
+		}
+	}
+	// And at the limit the address still matters, so the gate must not move.
+	c := stopCluster{0, 3, 0, 0, time.Time{}, time.Time{}, trafficMaxDwellMin}
+	road, _ := classifyStop(c, []TripPoint{{Ignition: &on, Address: "Jl. Raya Bekasi"}, {Ignition: &on, Address: "Jl. Raya Bekasi"}, {Ignition: &on}, {Ignition: &on}}, "")
+	if road != "traffic" {
+		t.Errorf("at %v min on a road: got %s, want traffic", trafficMaxDwellMin, road)
+	}
+}
