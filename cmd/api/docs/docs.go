@@ -488,13 +488,13 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query"
                     }
@@ -526,13 +526,13 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query"
                     }
@@ -565,14 +565,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "RFC3339 window start",
+                        "description": "RFC3339 window start; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339 window end (default now)",
+                        "description": "RFC3339 window end (default now); no timezone is read as WIB",
                         "name": "to",
                         "in": "query"
                     }
@@ -1379,13 +1379,13 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "RFC3339 window start (default 24h ago)",
+                        "description": "RFC3339 window start (default 24h ago); no timezone is read as WIB",
                         "name": "from",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339 window end (default now)",
+                        "description": "RFC3339 window end (default now); no timezone is read as WIB",
                         "name": "to",
                         "in": "query"
                     }
@@ -2944,14 +2944,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -3744,14 +3744,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -4926,13 +4926,13 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query"
                     }
@@ -6056,14 +6056,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -6173,14 +6173,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -6287,14 +6287,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -6356,14 +6356,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -6413,14 +6413,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -6470,14 +6470,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -6896,14 +6896,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -6956,14 +6956,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -7004,14 +7004,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -7051,14 +7051,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -7117,14 +7117,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339 start",
+                        "description": "RFC3339 start; no timezone is read as WIB",
                         "name": "from",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "RFC3339 end",
+                        "description": "RFC3339 end; no timezone is read as WIB",
                         "name": "to",
                         "in": "query",
                         "required": true

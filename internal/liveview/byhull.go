@@ -109,8 +109,8 @@ func (h *Handler) resolveHull(w http.ResponseWriter, r *http.Request) (int64, bo
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			hull_number		path		string	true	"hull number (nomor lambung), e.g. S3487"
-//	@Param			from			query		string	true	"RFC3339"
-//	@Param			to				query		string	true	"RFC3339"
+//	@Param			from			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to				query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			limit			query		number	false	"overspeed limit km/h (default 60)"
 //	@Param			idle_threshold	query		number	false	"minutes a stop must exceed to count as idle (default 120)"
 //	@Success		200	{object}	liveview.BehaviorResult

@@ -852,8 +852,8 @@ func stopClusters(pts []TripPoint) []stopCluster {
 //	@Security	BearerAuth
 //	@Produce	json
 //	@Param		vehicle_id	path		int		true	"vehicle id"
-//	@Param		from		query		string	true	"RFC3339"
-//	@Param		to			query		string	true	"RFC3339"
+//	@Param		from		query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param		to			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param		limit			query	number	false	"overspeed limit km/h (default 60)"
 //	@Param		idle_threshold	query	number	false	"minutes a stop must exceed to count as idle (default 120)"
 //	@Success	200	{object}	liveview.BehaviorResult
@@ -871,10 +871,9 @@ func (h *Handler) behavior(w http.ResponseWriter, r *http.Request) {
 // route so the two cannot drift apart in their parameters or their output.
 func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) {
 	q := r.URL.Query()
-	from, err1 := time.Parse(time.RFC3339, q.Get("from"))
-	to, err2 := time.Parse(time.RFC3339, q.Get("to"))
-	if err1 != nil || err2 != nil {
-		httpx.Error(w, http.StatusBadRequest, "from/to must be RFC3339")
+	from, to, err := httpx.ParseRange(q)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	limit, idleThreshold := behaviorThresholds(q)
@@ -1341,8 +1340,8 @@ func (s *Service) cameraHistory(ctx context.Context, deviceID string, from, to t
 //	@Security	BearerAuth
 //	@Produce	json
 //	@Param		vehicle_id	path		int		true	"vehicle id"
-//	@Param		from		query		string	true	"RFC3339"
-//	@Param		to			query		string	true	"RFC3339"
+//	@Param		from		query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param		to			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param		max_points	query		int		false	"shape-preserving downsample to about this many points (default 2000). 0 returns EVERY fix, paged internally — a month of 30-second reporting is ~87,000 points."
 //	@Param		limit		query		number	false	"overspeed limit km/h for the over_limit flag (default 60)"
 //	@Param		source		query		string	false	"tracker | camera | both (default: tracker if fitted, else camera)"
@@ -1361,10 +1360,9 @@ func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 // route so the two cannot drift apart in their parameters or their output.
 func (h *Handler) historyFor(w http.ResponseWriter, r *http.Request, id int64) {
 	q := r.URL.Query()
-	from, err1 := time.Parse(time.RFC3339, q.Get("from"))
-	to, err2 := time.Parse(time.RFC3339, q.Get("to"))
-	if err1 != nil || err2 != nil {
-		httpx.Error(w, http.StatusBadRequest, "from/to must be RFC3339")
+	from, to, err := httpx.ParseRange(q)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// max_points=0 means EVERY fix, not "use the default". A caller checking

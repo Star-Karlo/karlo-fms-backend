@@ -53,17 +53,17 @@ type AlertSummary struct {
 //	@Tags			alerts
 //	@Security		BearerAuth
 //	@Produce		json
-//	@Param			from	query		string	true	"RFC3339 window start"
-//	@Param			to		query		string	false	"RFC3339 window end (default now)"
+//	@Param			from	query		string	true	"RFC3339 window start; no timezone is read as WIB"
+//	@Param			to		query		string	false	"RFC3339 window end (default now); no timezone is read as WIB"
 //	@Success		200		{object}	alert.AlertSummary
 //	@Failure		400		{object}	map[string]string
 //	@Router			/v1/alerts/summary [get]
 func (h *Handler) summary(w http.ResponseWriter, r *http.Request) {
 	to := time.Now()
 	if v := r.URL.Query().Get("to"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
+		t, err := httpx.ParseTime(v)
 		if err != nil {
-			httpx.Error(w, http.StatusBadRequest, "to must be RFC3339")
+			httpx.Error(w, http.StatusBadRequest, "to: "+err.Error())
 			return
 		}
 		to = t
@@ -73,9 +73,9 @@ func (h *Handler) summary(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "from is required (RFC3339)")
 		return
 	}
-	from, err := time.Parse(time.RFC3339, v)
+	from, err := httpx.ParseTime(v)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "from must be RFC3339")
+		httpx.Error(w, http.StatusBadRequest, "from: "+err.Error())
 		return
 	}
 	if !from.Before(to) {
