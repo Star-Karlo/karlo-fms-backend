@@ -223,17 +223,17 @@ type AlertRow struct {
 //	@Security	BearerAuth
 //	@Accept		json
 //	@Produce	json
-//	@Param		from	query	string	false	"RFC3339"
-//	@Param		to		query	string	false	"RFC3339"
+//	@Param		from	query	string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param		to		query	string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Success	200		{object}	httpx.List[report.AlertRow]
 //	@Router		/v1/reports/vehicle-alerts-history [post]
 func (h *Handler) alertsHistory(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	var from, to pgtype.Timestamptz
-	if t, err := time.Parse(time.RFC3339, q.Get("from")); err == nil {
+	if t, err := httpx.ParseTime(q.Get("from")); err == nil {
 		from = pgtype.Timestamptz{Time: t, Valid: true}
 	}
-	if t, err := time.Parse(time.RFC3339, q.Get("to")); err == nil {
+	if t, err := httpx.ParseTime(q.Get("to")); err == nil {
 		to = pgtype.Timestamptz{Time: t, Valid: true}
 	}
 	tid := auth.TenantID(r.Context())

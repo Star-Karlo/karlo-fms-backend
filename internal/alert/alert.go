@@ -168,7 +168,7 @@ func (h *Handler) taxonomy(w http.ResponseWriter, _ *http.Request) {
 
 func tsFromQuery(r *http.Request, key string) pgtype.Timestamptz {
 	if v := r.URL.Query().Get(key); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
+		if t, err := httpx.ParseTime(v); err == nil {
 			return pgtype.Timestamptz{Time: t, Valid: true}
 		}
 	}
@@ -217,8 +217,8 @@ type VehCount struct {
 //	@Tags		alerts
 //	@Security	BearerAuth
 //	@Produce	json
-//	@Param		from	query		string	false	"RFC3339"
-//	@Param		to		query		string	false	"RFC3339"
+//	@Param		from	query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param		to		query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Success	200	{object}	alert.Analytics
 //	@Router		/v1/alerts/analytics [get]
 func (h *Handler) analytics(w http.ResponseWriter, r *http.Request) {
@@ -293,8 +293,8 @@ func deref(s *string) string {
 //	@Param		severity		query		string	false	"urgent|important|info"
 //	@Param		alert_code		query		string	false	"taxonomy code"
 //	@Param		vehicle_id		query		int		false	"vehicle filter"
-//	@Param		from			query		string	false	"RFC3339"
-//	@Param		to				query		string	false	"RFC3339"
+//	@Param		from			query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param		to				query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Success	200	{object}	httpx.List[alert.DTO]
 //	@Router		/v1/alerts [get]
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {

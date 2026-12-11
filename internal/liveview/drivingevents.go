@@ -91,8 +91,8 @@ type DrivingHistory struct {
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			vehicle_id	path		int		true	"vehicle id"
-//	@Param			from		query		string	true	"RFC3339"
-//	@Param			to			query		string	true	"RFC3339"
+//	@Param			from		query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Success		200	{object}	liveview.DrivingHistory
 //	@Router			/v1/vehicles/{vehicle_id}/driving-events [get]
 func (h *Handler) drivingEvents(w http.ResponseWriter, r *http.Request) {
@@ -108,10 +108,9 @@ func (h *Handler) drivingEvents(w http.ResponseWriter, r *http.Request) {
 // two cannot drift apart in their parameters or their output.
 func (h *Handler) drivingEventsFor(w http.ResponseWriter, r *http.Request, id int64) {
 	q := r.URL.Query()
-	from, err1 := time.Parse(time.RFC3339, q.Get("from"))
-	to, err2 := time.Parse(time.RFC3339, q.Get("to"))
-	if err1 != nil || err2 != nil {
-		httpx.Error(w, http.StatusBadRequest, "from/to must be RFC3339")
+	from, to, err := httpx.ParseRange(q)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	out, err := h.svc.DrivingHistory(r.Context(), auth.EffectiveTenant(r), id, from, to)

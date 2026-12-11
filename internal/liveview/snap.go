@@ -3,7 +3,6 @@ package liveview
 import (
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -96,8 +95,8 @@ type SnappedHistory struct {
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			vehicle_id	path		int		true	"vehicle id"
-//	@Param			from		query		string	true	"RFC3339 start"
-//	@Param			to			query		string	true	"RFC3339 end"
+//	@Param			from		query		string	true	"RFC3339 start; no timezone is read as WIB"
+//	@Param			to			query		string	true	"RFC3339 end; no timezone is read as WIB"
 //	@Success		200			{object}	liveview.SnappedHistory
 //	@Failure		400			{object}	map[string]string
 //	@Failure		503			{object}	map[string]string
@@ -113,14 +112,9 @@ func (h *Handler) snapHistory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid vehicle id")
 		return
 	}
-	from, err := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+	from, to, err := httpx.ParseRange(r.URL.Query())
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "from must be an RFC3339 timestamp")
-		return
-	}
-	to, err := time.Parse(time.RFC3339, r.URL.Query().Get("to"))
-	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "to must be an RFC3339 timestamp")
+		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !to.After(from) {
