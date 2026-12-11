@@ -232,20 +232,20 @@ func (h *Handler) Routes(r chi.Router) {
 //	@Tags		control-tower
 //	@Security	BearerAuth
 //	@Produce	json
-//	@Param		from	query		string	false	"RFC3339 window start (default 24h ago)"
-//	@Param		to		query		string	false	"RFC3339 window end (default now)"
+//	@Param		from	query		string	false	"RFC3339 window start (default 24h ago); no timezone is read as WIB"
+//	@Param		to		query		string	false	"RFC3339 window end (default now); no timezone is read as WIB"
 //	@Success	200	{object}	controltower.Response
 //	@Router		/v1/control-tower [get]
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	to := time.Now()
 	from := to.Add(-24 * time.Hour)
 	if v := r.URL.Query().Get("from"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
+		if t, err := httpx.ParseTime(v); err == nil {
 			from = t
 		}
 	}
 	if v := r.URL.Query().Get("to"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
+		if t, err := httpx.ParseTime(v); err == nil {
 			to = t
 		}
 	}

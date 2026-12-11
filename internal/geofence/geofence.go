@@ -362,18 +362,17 @@ func (h *Handler) presence(w http.ResponseWriter, r *http.Request) {
 //	@Tags			geofences
 //	@Security		BearerAuth
 //	@Produce		json
-//	@Param			from			query	string	true	"RFC3339"
-//	@Param			to				query	string	true	"RFC3339"
+//	@Param			from			query	string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to				query	string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			geofence_ids	query	string	false	"comma-separated geofence ids (default: all)"
 //	@Success		200	{array}	site.Visit
 //	@Failure		400	{object}	map[string]string
 //	@Router			/v1/geofences/visits [get]
 func (h *Handler) visits(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	from, err1 := time.Parse(time.RFC3339, q.Get("from"))
-	to, err2 := time.Parse(time.RFC3339, q.Get("to"))
-	if err1 != nil || err2 != nil {
-		httpx.Error(w, http.StatusBadRequest, "from/to must be RFC3339")
+	from, to, err := httpx.ParseRange(q)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	var ids []int64
@@ -385,7 +384,7 @@ func (h *Handler) visits(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var out []site.Visit
-	err := db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
+	err = db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
 		var e error
 		out, e = site.Window(r.Context(), tx, site.Geofence, ids, from, to)
 		return e

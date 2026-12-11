@@ -4774,11 +4774,13 @@ paths:
         in: query
         name: vehicle_id
         type: integer
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         type: string
@@ -4856,11 +4858,13 @@ paths:
   /v1/alerts/analytics:
     get:
       parameters:
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         type: string
@@ -4887,12 +4891,12 @@ paths:
         exactly as /v1/alerts is. Covers alerts still in the database; anything aged
         out to cold storage must be restored first.'
       parameters:
-      - description: RFC3339 window start
+      - description: RFC3339 window start; no timezone is read as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339 window end (default now)
+      - description: RFC3339 window end (default now); no timezone is read as WIB
         in: query
         name: to
         type: string
@@ -5360,11 +5364,12 @@ paths:
   /v1/control-tower:
     get:
       parameters:
-      - description: RFC3339 window start (default 24h ago)
+      - description: RFC3339 window start (default 24h ago); no timezone is read as
+          WIB
         in: query
         name: from
         type: string
-      - description: RFC3339 window end (default now)
+      - description: RFC3339 window end (default now); no timezone is read as WIB
         in: query
         name: to
         type: string
@@ -6538,12 +6543,14 @@ paths:
         `geofence_ids` for all of them. A visit still open has a null `exited_at`
         and a `dwell_min` counted up to now.
       parameters:
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -6903,12 +6910,14 @@ paths:
         name: imei
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -7700,11 +7709,13 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         type: string
@@ -8595,12 +8606,14 @@ paths:
         name: vehicle_id
         required: true
         type: integer
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -8635,12 +8648,14 @@ paths:
         name: vehicle_id
         required: true
         type: integer
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -8668,12 +8683,14 @@ paths:
         name: vehicle_id
         required: true
         type: integer
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -8698,12 +8715,14 @@ paths:
         name: vehicle_id
         required: true
         type: integer
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -8756,12 +8775,12 @@ paths:
         name: vehicle_id
         required: true
         type: integer
-      - description: RFC3339 start
+      - description: RFC3339 start; no timezone is read as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339 end
+      - description: RFC3339 end; no timezone is read as WIB
         in: query
         name: to
         required: true
@@ -8901,12 +8920,14 @@ paths:
         again with `stream=true` and that `cursor`; (3) otherwise the response is
         complete. The status is 200 in cases 2 and 3.'
       parameters:
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -8987,12 +9008,14 @@ paths:
         name: hull_number
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -9066,12 +9089,14 @@ paths:
         name: plate
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -9114,12 +9139,14 @@ paths:
         name: plate
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -9154,12 +9181,14 @@ paths:
         name: plate
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true
@@ -9193,12 +9222,14 @@ paths:
         name: plate
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: from
         required: true
         type: string
-      - description: RFC3339
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
         in: query
         name: to
         required: true

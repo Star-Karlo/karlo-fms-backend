@@ -98,8 +98,8 @@ func (h *Handler) resolvePlate(w http.ResponseWriter, r *http.Request) (int64, b
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			plate		path		string	true	"nomor polisi, e.g. B 9012 UBC"
-//	@Param			from		query		string	true	"RFC3339"
-//	@Param			to			query		string	true	"RFC3339"
+//	@Param			from		query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			max_points	query		int		false	"downsample to about this many points (default 2000). 0 returns EVERY fix."
 //	@Param			limit		query		number	false	"overspeed limit km/h for the over_limit flag (default 60)"
 //	@Param			source		query		string	false	"tracker | camera | both"
@@ -145,8 +145,8 @@ func (h *Handler) liveByPlate(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			plate			path		string	true	"nomor polisi, e.g. B 9012 UBC"
-//	@Param			from			query		string	true	"RFC3339"
-//	@Param			to				query		string	true	"RFC3339"
+//	@Param			from			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to				query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			limit			query		number	false	"overspeed limit km/h (default 60)"
 //	@Param			idle_threshold	query		number	false	"minutes a stop must exceed to count as idle (default 120)"
 //	@Success		200	{object}	liveview.BehaviorResult
@@ -168,8 +168,8 @@ func (h *Handler) behaviorByPlate(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			plate	path		string	true	"nomor polisi"
-//	@Param			from	query		string	true	"RFC3339"
-//	@Param			to		query		string	true	"RFC3339"
+//	@Param			from	query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to		query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Success		200	{object}	liveview.FuelTrip
 //	@Failure		404	{object}	map[string]string
 //	@Router			/v1/vehicles/by-plate/{plate}/fuel-trip [get]
@@ -189,8 +189,8 @@ func (h *Handler) fuelTripByPlate(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			plate	path		string	true	"nomor polisi"
-//	@Param			from	query		string	true	"RFC3339"
-//	@Param			to		query		string	true	"RFC3339"
+//	@Param			from	query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to		query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Success		200	{object}	liveview.DrivingHistory
 //	@Failure		404	{object}	map[string]string
 //	@Router			/v1/vehicles/by-plate/{plate}/driving-events [get]

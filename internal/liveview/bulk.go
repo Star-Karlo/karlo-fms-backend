@@ -154,10 +154,9 @@ type bulkParams struct {
 // hotDays fix telemetry's hot-tier boundary, mirroring its coldBoundary.
 func parseBulkParams(q url.Values, now time.Time, hotDays int) (bulkParams, error) {
 	var p bulkParams
-	from, err1 := time.Parse(time.RFC3339, q.Get("from"))
-	to, err2 := time.Parse(time.RFC3339, q.Get("to"))
-	if err1 != nil || err2 != nil {
-		return p, errors.New("from/to must be RFC3339")
+	from, to, err := httpx.ParseRange(q)
+	if err != nil {
+		return p, err
 	}
 	if !to.After(from) {
 		return p, errors.New("to must be after from")
@@ -489,8 +488,8 @@ func writeBulkStream(ctx context.Context, w http.ResponseWriter, p bulkParams,
 //	@Tags			live-view
 //	@Security		BearerAuth
 //	@Produce		json
-//	@Param			from			query		string	true	"RFC3339"
-//	@Param			to				query		string	true	"RFC3339"
+//	@Param			from			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to				query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			hull_numbers	query		string	false	"comma-separated hull numbers, e.g. S3487,S3490; omit for every tracked vehicle"
 //	@Param			limit			query		number	false	"overspeed limit km/h (default 60)"
 //	@Param			idle_threshold	query		number	false	"minutes a stop must exceed to count as idle (default 120)"

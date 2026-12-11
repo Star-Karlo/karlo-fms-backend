@@ -37,6 +37,7 @@ func TestParseBulkParams(t *testing.T) {
 		{"to before from", "from=2026-11-24T00:00:00Z&to=2026-11-23T00:00:00Z", "after from"},
 		{"window over 7 days", "from=2026-11-15T00:00:00Z&to=2026-11-22T00:00:01Z", "7 days"},
 		{"exactly 7 days", "from=2026-11-15T00:00:00Z&to=2026-11-22T00:00:00Z", ""},
+		{"unencoded plus in the offset", "from=2026-11-20T00:00:00+07:00&to=2026-11-21T00:00:00+07:00", ""},
 		{"from in the archive", "from=2026-11-09T23:59:59Z&to=2026-11-10T12:00:00Z", "archived"},
 		{"from at the hot boundary", "from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z", ""},
 		{"page_size zero", day + "&page_size=0", "page_size"},
