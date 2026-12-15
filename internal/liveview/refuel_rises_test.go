@@ -465,8 +465,8 @@ func TestTheThreeRealDecemberFillsAreFound(t *testing.T) {
 		wib    string
 	}{
 		{72, "13 Dec 02:36"},
-		{96, "13 Dec 22:00"},
-		{114, "14 Dec 13:00"},
+		{96, "13 Dec 22:04"}, // pulled in at 22:00, rolled 15 m forward to the pump
+		{114, "14 Dec 12:01"},
 	}
 	for i, w := range want {
 		if math.Abs(refuels[i].Liters-w.liters) > 6 {
@@ -479,64 +479,27 @@ func TestTheThreeRealDecemberFillsAreFound(t *testing.T) {
 	}
 }
 
-// The sender railed to full scale for ninety minutes, and the real fill was
-// hiding behind it.
+// The climb back from a false dip is not a refuel, however big it is.
 //
-// 14 December: 62 -> 100 in one 90-second reading (76 L/min), flat at exactly
-// 100 for an hour and a half, then 100 -> 61 in one reading (78 L/min). Fuel
-// moves neither way that fast — theftMaxLitresPerMin is 60 because a pump
-// manages about 40 — so both edges are the sender, and the level between them
-// is not a measurement. The real fill is the staircase that follows at 06:51Z,
-// 61 -> 81 -> 91 -> 95 -> 98 -> 100, which is the gauge catching up after a
-// stop, exactly like the October one at Rest Area Km 754.
-//
-// Before this was handled the panel showed the rail as a 114 L refuel at
-// 12:21 WIB and showed nothing at all for the fill the driver actually paid
-// for. Right count, wrong event.
-func TestTheFullScaleRailIsNotTheRefuel(t *testing.T) {
+// 14 December. The truck stopped at Rest Area KM 13 from 12:00 to 12:20 WIB at
+// 62% and pulled away at 100: the fill. Then it parked in Lamongan from 13:00,
+// where the gauge fell to 61 and climbed back to 100 over the first eight
+// minutes of driving. Nothing was bought there, but 61 -> 100 is the same size
+// as the fill, and the panel once booked it INSTEAD of the fill.
+func TestTheClimbBackFromAFalseDipIsNotARefuel(t *testing.T) {
 	tank := 300.0
 	ps := loadDecember(t)
-	refuels := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank))
-	for _, r := range refuels {
-		wib := r.Time.In(time.FixedZone("WIB", 7*3600)).Format("02 Jan 15:04")
-		if wib == "14 Dec 12:21" || wib == "14 Dec 11:06" {
-			t.Errorf("the sensor rail was booked as a %.0f L refuel at %s WIB", r.Liters, wib)
+	var day []RefuelEvent
+	for _, r := range dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank)) {
+		if r.Time.In(time.FixedZone("WIB", 7*3600)).Day() == 14 {
+			day = append(day, r)
 		}
 	}
-}
-
-// A level the sender held between two impossible steps is dropped outright.
-//
-// This is what the median cannot do: the plateau lasts ninety minutes, and a
-// window wide enough to swallow that would swallow refuels too.
-func TestDropSensorPlateausRemovesTheRail(t *testing.T) {
-	tank := 300.0
-	ps := loadDecember(t)
-	tr := trustedLevels(ps)
-	kept := dropSensorPlateaus(tr, &tank)
-	if len(kept) >= len(tr) {
-		t.Fatalf("nothing dropped: %d readings in, %d out", len(tr), len(kept))
+	if len(day) != 1 {
+		t.Fatalf("want the one fill on 14 December, got %d: %+v", len(day), day)
 	}
-	lo := time.Date(2026, 12, 14, 5, 22, 0, 0, time.UTC)
-	hi := time.Date(2026, 12, 14, 6, 50, 0, 0, time.UTC)
-	for _, p := range kept {
-		if p.p.Time.After(lo) && p.p.Time.Before(hi) {
-			t.Errorf("reading inside the rail survived: %s = %.0f%%", p.p.Time.Format("15:04:05"), p.lvl)
-		}
-	}
-	// And the readings on either side of it must still be there, or the fill
-	// after it has nothing to be measured against.
-	var before, after bool
-	for _, p := range kept {
-		if p.p.Time.Equal(time.Date(2026, 12, 14, 5, 20, 15, 0, time.UTC)) {
-			before = true
-		}
-		if p.p.Time.Equal(time.Date(2026, 12, 14, 6, 51, 6, 0, time.UTC)) {
-			after = true
-		}
-	}
-	if !before || !after {
-		t.Errorf("the rail's own edges were dropped too (before=%v after=%v)", before, after)
+	if haversine(*day[0].Lat, *day[0].Lon, -7.1829, 112.6138) > 0.5 {
+		t.Errorf("fill placed at %.4f,%.4f, want the rest area at -7.1829,112.6138", *day[0].Lat, *day[0].Lon)
 	}
 }
 

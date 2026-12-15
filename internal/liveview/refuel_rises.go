@@ -22,6 +22,8 @@ const (
 	// again, so the first RISING reading is routinely on the road rather than
 	// at the pump.
 	riseStopLookbackMin = 20.0
+	// The shortest stop a truck can be filled in.
+	fillStopMin = 3.0
 
 	// The smallest climb worth considering at all. The sender's own step is
 	// 1%, so three of them is the floor below which a "rise" is the gauge
@@ -34,9 +36,9 @@ const (
 	// sender wobbles on the way up. But "a dip within noise" says nothing about
 	// TIME, so a run could bridge hours of a flat level and anchor a refuel on
 	// a one-point blip long before the fuel went in. K-9467-BF, 14 December: a
-	// 62 -> 63 flicker at 04:52 absorbed ninety minutes of flat 62 and then the
-	// real fill at 06:51, and the refuel was reported at 11:06 WIB instead of
-	// 13:51 — right litres, wrong place, two and three-quarter hours early.
+	// 62 -> 63 flicker before noon absorbed the flat 62 after it and then the
+	// fill the gauge showed at 12:21 WIB, and the refuel was reported at 11:06,
+	// at the stop before the right one.
 	//
 	// Fuel goes in over minutes. Twenty of them without the level reaching a
 	// new high is not a slow fill, it is a fill that already finished.
@@ -158,6 +160,10 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []r
 		// reaches, and j walks to the end of the run.
 		floor := trusted[i-1].lvl
 		peak, peakIdx := trusted[i].lvl, i
+		// Where the climb clears the sender's wobble. The refuel is placed
+		// from here, not from the first point of it: on 3 December a 48 -> 49
+		// flicker on the road pulled a fill back to the stop before it.
+		clear := -1
 		j := i
 		for j+1 < len(trusted) {
 			next := trusted[j+1].lvl
@@ -174,9 +180,15 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []r
 			break
 		}
 
+		for k := i; k <= peakIdx && clear < 0; k++ {
+			if trusted[k].lvl > floor+riseNoisePct {
+				clear = k
+			}
+		}
+
 		rise := peak - floor
 		if rise >= riseMinPct && risenAndHeld(trusted, peakIdx, floor, rise) {
-			ev, dwell := riseEvent(ps, stops, trusted[i], rise, tank)
+			ev, dwell := riseEvent(ps, stops, trusted[clear], rise, tank)
 			out = append(out, riseCandidate{
 				event: ev, rise: rise, dwellMin: dwell,
 				accepted: rise >= refuelMinPct,
@@ -213,17 +225,34 @@ func risenAndHeld(trusted []fuelPt, peakIdx int, floor, rise float64) bool {
 	return true
 }
 
+// fillStop is the stop a climb seen at t belongs to: the one the truck is
+// standing in, or else the latest one that ended within riseStopLookbackMin
+// and was long enough to fill in. A shorter one (a traffic light after the
+// pump) is used only when there is nothing better.
+func fillStop(stops []stopRun, t time.Time) (stopRun, bool) {
+	var best stopRun
+	found, longEnough := false, false
+	for _, s := range stops { // in time order, so a later match is a nearer one
+		if s.begin.After(t) {
+			break
+		}
+		if !t.After(s.finish) {
+			return s, true
+		}
+		long := s.finish.Sub(s.begin).Minutes() >= fillStopMin
+		if t.Sub(s.finish).Minutes() <= riseStopLookbackMin && (long || !longEnough) {
+			best, found, longEnough = s, true, long
+		}
+	}
+	return best, found
+}
+
 // riseEvent builds the refuel, placed at the stop the climb belongs to.
 func riseEvent(ps []telemetry.Position, stops []stopRun, first fuelPt, rise float64, tank *float64) (RefuelEvent, float64) {
 	at, when := first.p, first.p.Time
 	var dwell float64
-	for _, s := range stops {
-		switch {
-		case !when.Before(s.begin) && !when.After(s.finish):
-			at, when, dwell = s.at, s.begin, s.finish.Sub(s.begin).Minutes() // began while standing here
-		case when.After(s.finish) && when.Sub(s.finish).Minutes() <= riseStopLookbackMin:
-			at, when, dwell = s.at, s.begin, s.finish.Sub(s.begin).Minutes() // gauge caught up after pulling away
-		}
+	if s, ok := fillStop(stops, first.p.Time); ok {
+		at, when, dwell = s.at, s.begin, s.finish.Sub(s.begin).Minutes()
 	}
 
 	re := RefuelEvent{

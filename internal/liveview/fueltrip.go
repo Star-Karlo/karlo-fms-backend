@@ -86,6 +86,14 @@ const (
 	// less. A drop faster than this is the sender changing its mind, whatever
 	// else it might be — nothing was siphoned.
 	theftMaxLitresPerMin = 60.0
+
+	// How much is read before the window, so that a window opening in the
+	// middle of a false dip can see the level it fell from. Overnight parking
+	// is the long case.
+	fuelLookback = 12 * time.Hour
+	// Farther than this from the last reading before the window, the truck
+	// drove without reporting, and what it burned is not this window's.
+	fuelLookbackMaxKm = 2.0
 )
 
 // Demo fuel-theft: one clearly-flagged sample event for a specific truck +
@@ -365,98 +373,64 @@ func smoothLevels(tr []fuelPt) []fuelPt {
 		sort.Float64s(win)
 		// The position is the reading's own, not the median's: a refuel is
 		// still placed where the truck was when the level moved.
-		out[i] = fuelPt{lvl: medianOf(win), p: p.p}
+		out[i] = fuelPt{lvl: medianOf(win, p.lvl), p: p.p}
 	}
 	return out
 }
 
-// dropSensorPlateaus removes a stretch of readings the sender was not actually
-// measuring the tank during.
+// levelSeries is the fuel series everything in this package is judged on: the
+// readings the gauge can be believed on, without its false dips, smoothed.
 //
-// The median catches an excursion shorter than half its window. It cannot
-// catch a long one, and K-9467-BF produced exactly that on 14 December: the
-// level jumped 62 -> 100 in a single 90-second reading, sat at exactly 100 —
-// the top of the sender's range — for ninety minutes, then dropped back to 61
-// in another single reading. Widening the median to swallow ninety minutes
-// would start swallowing refuels too, so that is the wrong lever.
-//
-// What gives it away is the two edges. 38 points of a 300-litre tank in 90
-// seconds is 76 litres a minute, and the drop back is 78. Fuel cannot move
-// that fast in either direction — theftMaxLitresPerMin is 60 for precisely
-// this reason, "a forecourt pump manages about 40" — so neither edge can be
-// the tank doing something. They are the sender changing its mind, and the
-// level between them is not a measurement.
-//
-// The real refuels never come close. Measured across the same 65 hours, their
-// fastest single reading is 48 litres a minute (the 72-litre fill, 24 points
-// in one 90-second step), then 40 and 32. Every other engine-on step in the
-// window is under 28. So 60 sits in open ground between what a tank does and
-// what this sender does, and it is already in the file.
-//
-// The closing edge has to be impossible TOO, and has to land back where the
-// opening edge left. A tank that genuinely gained fuel also returns to that
-// level eventually — by burning it, over hours, one point at a time. It never
-// gets back there in a single reading.
-func dropSensorPlateaus(tr []fuelPt, tank *float64) []fuelPt {
-	if tank == nil || *tank <= 0 || len(tr) < 3 {
-		return tr
-	}
-	jumped := func(i int) bool {
-		mins := tr[i].p.Time.Sub(tr[i-1].p.Time).Minutes()
-		if mins <= 0 {
-			return true // two readings at one instant disagreeing is not the tank
-		}
-		return math.Abs(tr[i].lvl-tr[i-1].lvl)/100**tank/mins > theftMaxLitresPerMin
-	}
-	keep := make([]bool, len(tr))
-	for i := range keep {
-		keep[i] = true
-	}
-	for i := 1; i < len(tr); i++ {
-		if !jumped(i) {
-			continue
-		}
-		left := tr[i-1].lvl
-		for j := i + 1; j < len(tr); j++ {
-			if !jumped(j) || math.Abs(tr[j].lvl-left) > riseNoisePct {
-				continue
-			}
-			for k := i; k < j; k++ {
-				keep[k] = false
-			}
-			i = j - 1
-			break
-		}
-	}
-	out := tr[:0:0]
-	for i, p := range tr {
-		if keep[i] {
-			out = append(out, p)
-		}
-	}
-	if len(out) < 2 {
-		return tr // nothing left to reason about: better the raw series than none
-	}
-	return out
-}
-
-// levelSeries is the fuel series everything in this package is judged on:
-// the readings the gauge can be believed on, smoothed so that an excursion
-// shorter than levelMedianWindow cannot be mistaken for the tank changing.
+// The median removes an excursion shorter than half its window, whichever way
+// it goes. falseDips removes the ones that last longer, by where the level
+// settles afterwards.
 func levelSeries(ps []telemetry.Position, tank *float64) []fuelPt {
-	return smoothLevels(dropSensorPlateaus(trustedLevels(ps), tank))
+	tr := trustedLevels(ps)
+	skip := falseDips(smoothLevels(tr), tank)
+	kept := make([]fuelPt, 0, len(tr))
+	for i, p := range tr {
+		if !skip[i] {
+			kept = append(kept, p)
+		}
+	}
+	return smoothLevels(kept)
 }
 
-func medianOf(sorted []float64) float64 {
-	n := len(sorted)
-	switch {
-	case n == 0:
-		return 0
-	case n%2 == 1:
-		return sorted[n/2]
-	default:
-		return (sorted[n/2-1] + sorted[n/2]) / 2
+// levelsFrom cuts the series to the window asked for, keeping the reading just
+// before it when the truck has not been somewhere else in between.
+//
+// That reading is the level the window opens on. Without it a fill that shows
+// up on the first reading after midnight belongs to neither day: yesterday
+// ends before it and today starts on it.
+func levelsFrom(tr []fuelPt, from time.Time) []fuelPt {
+	k := sort.Search(len(tr), func(i int) bool { return !tr[i].p.Time.Before(from) })
+	if k == 0 || k == len(tr) {
+		return tr[k:]
 	}
+	a, b := tr[k-1].p, tr[k].p
+	if a.Lat == nil || a.Lon == nil || b.Lat == nil || b.Lon == nil ||
+		haversine(*a.Lat, *a.Lon, *b.Lat, *b.Lon) > fuelLookbackMaxKm {
+		return tr[k:]
+	}
+	return tr[k-1:]
+}
+
+// medianOf is the middle of the sorted readings. With an even count there are
+// two middles, and it takes the one nearer own, the reading being smoothed.
+//
+// Never their average: at the edge of a dip the two middles are 30 and 5, and
+// 17 is a level no sensor reported and no tank held. It then becomes the level
+// the rest of the dip is measured against.
+func medianOf(sorted []float64, own float64) float64 {
+	n := len(sorted)
+	if n == 0 {
+		return 0
+	}
+	lo, hi := sorted[(n-1)/2], sorted[n/2]
+	if math.Abs(own-lo) <= math.Abs(hi-own) {
+		return lo
+	}
+	return hi
 }
 
 // nearestFixCoords finds the fix closest in time to t that actually has a GPS
@@ -607,7 +581,7 @@ type FuelTrip struct {
 // fuelTrip godoc
 //
 //	@Summary		Actual fuel used over a trip (from the fuel-level sensor)
-//	@Description	Distance travelled (GPS) + fuel-level sensor drops → litres used, refuels, and REAL km/L for the window. Falls back to a note when the vehicle has no fuel sensor or the level did not move.
+//	@Description	Distance travelled (GPS) + fuel-level sensor drops → litres used, refuels, and REAL km/L for the window. A fall in the gauge that climbs back once the truck drives is a sensor fault: it is neither a theft nor, on the way up, a refuel. A suspected theft is therefore listed only after the truck has driven again. Falls back to a note when the vehicle has no fuel sensor or the level did not move.
 //	@Tags			live-view
 //	@Security		BearerAuth
 //	@Produce		json
@@ -655,11 +629,13 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		return nil, err
 	}
 
-	ps, err := s.tel.History(ctx, imei, from, to, fuelTripFields, 5000)
+	all, err := s.tel.History(ctx, imei, from.Add(-fuelLookback), to, fuelTripFields, 5000)
 	if err != nil {
 		return nil, err
 	}
-	ps = telemetry.FilterTeleports(ps)
+	all = telemetry.FilterTeleports(all)
+	// Everything but the fuel series is about the window alone.
+	ps := all[sort.Search(len(all), func(i int) bool { return !all[i].Time.Before(from) }):]
 
 	out := &FuelTrip{Points: len(ps), TankLiters: tank, FuelRatioKmpl: ratio, KmplConfigured: ratio, Refuels: []RefuelEvent{}}
 
@@ -793,13 +769,14 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	// Smoothed, so that one bad reading cannot be the start or the end of the
 	// balance either: a window that opens or closes on a dropout would report
 	// a tank that gained or lost forty points it never had.
-	trusted := levelSeries(ps, tank)
+	trusted := levelsFrom(levelSeries(all, tank), from)
+	out.Thefts = confirmThefts(out.Thefts, trusted)
 	if len(trusted) < 2 {
 		// The engine was off, or only just started, for the whole window. Falling
 		// back to the raw readings would bring back exactly the level the tank
 		// never had, so say plainly that the gauge could not be read.
 		out.Note = "The engine was off for almost all of this period, and the fuel gauge cannot be " +
-			"read with the engine off. Distance and any suspected losses are shown; fuel used and refuels are not."
+			"read with the engine off. Distance is shown; fuel used, refuels and suspected losses are not."
 		finish()
 		return out, nil
 	}
@@ -810,9 +787,15 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	// refuelsFromRises for why this is no longer judged across stops.
 	// A known SPBU under the truck vouches for a fill too small for the
 	// sensor's own floor — it never invents one. See promoteAtStations.
-	out.Refuels = s.promoteAtStations(ctx, tenantID, risesInSeries(ps, trusted, tank))
+	out.Refuels = s.promoteAtStations(ctx, tenantID, risesInSeries(all, trusted, tank))
 	// Two stops at the same pump (the truck pulled forward) are one fill.
 	out.Refuels = dedupRefuels(out.Refuels)
+	for i := range out.Refuels {
+		// A stop that began before the window is reported from its start.
+		if out.Refuels[i].Time.Before(from) {
+			out.Refuels[i].Time = from
+		}
+	}
 	out.RefuelEvents = len(out.Refuels)
 	var refuelPct float64
 	for _, re := range out.Refuels {
