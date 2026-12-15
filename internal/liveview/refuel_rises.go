@@ -28,6 +28,19 @@ const (
 	// talking to itself. Candidates between here and refuelMinPct are only
 	// believed with a filling station under the truck — see stationRadiusM.
 	riseMinPct = 3.0
+	// How long a climb may stall before it is over.
+	//
+	// riseNoisePct holds a climb together across a dip, which it must: a damped
+	// sender wobbles on the way up. But "a dip within noise" says nothing about
+	// TIME, so a run could bridge hours of a flat level and anchor a refuel on
+	// a one-point blip long before the fuel went in. K-9467-BF, 14 December: a
+	// 62 -> 63 flicker at 04:52 absorbed ninety minutes of flat 62 and then the
+	// real fill at 06:51, and the refuel was reported at 11:06 WIB instead of
+	// 13:51 — right litres, wrong place, two and three-quarter hours early.
+	//
+	// Fuel goes in over minutes. Twenty of them without the level reaching a
+	// new high is not a slow fill, it is a fill that already finished.
+	riseStallMin = 20.0
 
 	// A truck standing this close to a known SPBU, for this long, is evidence
 	// a fill happened that does not come from the sensor at all. Where it
@@ -153,8 +166,9 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []r
 				j++
 				continue
 			}
-			if peak-next <= riseNoisePct {
-				j++ // a dip within noise: the climb continues
+			if peak-next <= riseNoisePct &&
+				trusted[j+1].p.Time.Sub(trusted[peakIdx].p.Time).Minutes() <= riseStallMin {
+				j++ // a dip within noise, and the climb is still moving
 				continue
 			}
 			break
