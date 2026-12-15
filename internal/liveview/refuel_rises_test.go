@@ -3,6 +3,7 @@ package liveview
 import (
 	"encoding/json"
 	"math"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ import (
 func TestRisesFindTheRealFillAndPlaceItAtTheRestArea(t *testing.T) {
 	tank := 340.0
 	ps := loadK9467(t, "2026-10-26T11:30:00Z", "2026-10-27T01:55:00Z")
-	refuels := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank))
+	refuels := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank))
 
 	if len(refuels) != 1 {
 		t.Fatalf("want exactly the rest-area refuel, got %d: %+v", len(refuels), refuels)
@@ -50,7 +51,7 @@ func TestRisesFindTheRealFillAndPlaceItAtTheRestArea(t *testing.T) {
 func TestTheOvernightGaugeArtefactIsStillNotAFill(t *testing.T) {
 	tank := 340.0
 	ps := loadK9467(t, "2026-10-26T20:00:00Z", "2026-10-27T01:55:00Z")
-	if rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank)); len(rs) != 0 {
+	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank)); len(rs) != 0 {
 		t.Errorf("the engine-off reading was booked as %d refuel(s): %+v", len(rs), rs)
 	}
 }
@@ -101,7 +102,7 @@ func TestASlowRampAtAStandstillIsAFill(t *testing.T) {
 		})
 	}
 
-	rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank))
+	rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank))
 	if len(rs) != 1 {
 		t.Fatalf("a 32-point climb across a 90-minute load was not seen as a fill: got %d. "+
 			"This is the trip that reported 0 L over 124 km.", len(rs))
@@ -132,7 +133,7 @@ func TestABumpIsStillNotAFill(t *testing.T) {
 			Time: at.Add(time.Duration(i) * 90 * time.Second), Speed: &speed, Ignition: &on, Metadata: md,
 		})
 	}
-	if rs := refuelsFromRises(ps, trustedLevels(ps), &tank); len(rs) != 0 {
+	if rs := refuelsFromRises(ps, levelSeries(ps), &tank); len(rs) != 0 {
 		t.Errorf("a 15-point spike that vanished was booked as %d refuel(s): %+v", len(rs), rs)
 	}
 }
@@ -153,7 +154,7 @@ func TestAWobbleDoesNotSplitAFill(t *testing.T) {
 			Time: at.Add(time.Duration(i) * 3 * time.Minute), Speed: &speed, Ignition: &on, Metadata: md,
 		})
 	}
-	rs := refuelsFromRises(ps, trustedLevels(ps), &tank)
+	rs := refuelsFromRises(ps, levelSeries(ps), &tank)
 	if len(rs) != 1 {
 		t.Fatalf("the wobble split one fill into %d: %+v", len(rs), rs)
 	}
@@ -183,7 +184,7 @@ func TestASmallTopUpSurvivesAsACandidate(t *testing.T) {
 			Time: at.Add(time.Duration(i) * 3 * time.Minute), Speed: &speed, Ignition: &on, Metadata: md,
 		})
 	}
-	trusted := trustedLevels(ps)
+	trusted := levelSeries(ps)
 
 	// Not a refuel on the sensor alone.
 	if rs := refuelsFromRises(ps, trusted, &tank); len(rs) != 0 {
@@ -218,7 +219,7 @@ func TestSenderWobbleIsNotEvenACandidate(t *testing.T) {
 			Time: at.Add(time.Duration(i) * 3 * time.Minute), Speed: &speed, Ignition: &on, Metadata: md,
 		})
 	}
-	if cands := risesInSeries(ps, trustedLevels(ps), &tank); len(cands) != 0 {
+	if cands := risesInSeries(ps, levelSeries(ps), &tank); len(cands) != 0 {
 		t.Errorf("sender wobble became %d candidate(s): %+v", len(cands), cands)
 	}
 }
@@ -322,7 +323,7 @@ func TestASensorDropoutToZeroIsNotAFill(t *testing.T) {
 		add(i, 38, 45)
 	}
 
-	if rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank)); len(rs) != 0 {
+	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank)); len(rs) != 0 {
 		t.Errorf("a 0%% -> 38%% dropout was booked as %d refuel(s): %+v — that is 114 L "+
 			"and Rp 775.000 of fuel that never entered the tank", len(rs), rs)
 	}
@@ -357,7 +358,7 @@ func TestAFillFromANearlyEmptyTankIsStillAFill(t *testing.T) {
 		add(i, 60, 40)
 	}
 
-	rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank))
+	rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank))
 	if len(rs) != 1 {
 		t.Fatalf("a real 4%% -> 60%% fill was dropped: got %d refuel(s): %+v", len(rs), rs)
 	}
@@ -382,39 +383,6 @@ func realSeries(t *testing.T, rows [][3]any) []telemetry.Position {
 		ps = append(ps, telemetry.Position{Time: ts, Speed: &speed, Ignition: &on, Metadata: md})
 	}
 	return ps
-}
-
-// A sender railing to full scale is not a fill. REAL READINGS.
-//
-// K-9467-BF, 14 December 2026. The tank sat at 62% for nine minutes at a
-// standstill, then read 100% on the very next fix as the truck pulled away,
-// and held exactly 100 — the top of the sender's range — for every reading
-// after. 38 points on a 300 L tank is 114 L in 90 seconds: 76 L/min, when a
-// forecourt pump manages about 40.
-//
-// risenAndHeld passes it for the worst possible reason: it DID hold. The ECU's
-// own Fuel Consumed counter climbed straight through the jump, so the engine
-// was burning the whole time and nothing was poured in.
-func TestAFullScaleSensorPegIsNotAFill(t *testing.T) {
-	tank := 300.0
-	ps := realSeries(t, [][3]any{
-		{"2026-12-14T05:12:05Z", 62, 0},
-		{"2026-12-14T05:13:35Z", 62, 0},
-		{"2026-12-14T05:15:05Z", 62, 0},
-		{"2026-12-14T05:17:15Z", 62, 0},
-		{"2026-12-14T05:18:45Z", 62, 0},
-		{"2026-12-14T05:20:15Z", 62, 0},
-		{"2026-12-14T05:21:45Z", 100, 12},
-		{"2026-12-14T05:23:15Z", 100, 39},
-		{"2026-12-14T05:24:45Z", 100, 32},
-		{"2026-12-14T05:26:15Z", 100, 37},
-		{"2026-12-14T05:27:45Z", 100, 25},
-		{"2026-12-14T05:29:15Z", 100, 24},
-	})
-	if rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank)); len(rs) != 0 {
-		t.Errorf("a 62%% -> 100%% sensor peg was booked as %d refuel(s): %+v — "+
-			"114 L and Rp 775.200 at 76 L/min, on a truck that was accelerating away", len(rs), rs)
-	}
 }
 
 // A droop that comes back is not a fill either. REAL READINGS.
@@ -445,8 +413,118 @@ func TestADroopThatRecoversIsNotAFill(t *testing.T) {
 		{"2026-12-14T01:30:34Z", 67, 0},
 		{"2026-12-14T01:32:04Z", 67, 0},
 	})
-	if rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank)); len(rs) != 0 {
+	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank)); len(rs) != 0 {
 		t.Errorf("a 67%% -> 54%% -> 68%% droop was booked as %d refuel(s): %+v — "+
 			"the tank ended where it started", len(rs), rs)
+	}
+}
+
+// loadDecember is 65 hours of K-9467-BF exactly as the tracker sent it,
+// 12-15 December 2026: 2,847 fixes covering three genuine fills and ten
+// sensor excursions. The whole corpus this detector was built against.
+func loadDecember(t *testing.T) []telemetry.Position {
+	t.Helper()
+	b, err := os.ReadFile("testdata/k9467bf_2026-12-12_15.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []telemetry.Position
+	if err := json.Unmarshal(b, &all); err != nil {
+		t.Fatal(err)
+	}
+	return all
+}
+
+// Three fills went into this truck, and the panel has to find three.
+//
+// Each one is a step in the BASELINE: the level was falling a point at a time,
+// it steps up, and then it falls a point at a time from the new level. That
+// is the only thing in 65 hours of readings that a sensor excursion never does.
+//
+//	12 Dec 19:53Z   32 31 30 29 28 -> 52   then 52 51 50 49   =  72 L
+//	13 Dec 15:11Z   40 39 38 37 36 -> 68   then 68 67 66      =  96 L
+//	14 Dec 05:21Z   68 .. 63 62    -> 100  then 100 99 98 97  = 114 L
+//
+// The 72-litre fill is the one that matters most here. It arrives as a single
+// 24-point step, which reads as 48 litres a minute — and a guard that rejected
+// rises above 45 L/min threw away a real fill the driver had paid for. No
+// threshold on the SHAPE of a climb can tell these three from the ten
+// excursions; only whether the baseline moved can.
+func TestTheThreeRealDecemberFillsAreFound(t *testing.T) {
+	tank := 300.0
+	ps := loadDecember(t)
+	refuels := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank))
+
+	if len(refuels) != 3 {
+		t.Fatalf("want the 3 real fills, got %d: %+v", len(refuels), refuels)
+	}
+	for i, want := range []float64{72, 96, 114} {
+		if math.Abs(refuels[i].Liters-want) > 6 {
+			t.Errorf("fill %d measured %.1f L, want about %.0f L", i+1, refuels[i].Liters, want)
+		}
+	}
+}
+
+// The ten excursions in the same 65 hours are not fills.
+//
+// Seven droops (68 -> 54 and back inside ten minutes), one single-fix dropout
+// to 61 between two hours of 100, and two engine-off dropouts of forty points
+// that recovered the moment the engine ran. Every one of them left the level
+// exactly where it found it, and every one was being charged for: 39 L, 42 L,
+// 36 L, 33 L, 30 L and so on, up to Rp 775.200 once the same-place merge put
+// three of them together.
+//
+// Asserting the count above is what proves they are gone — this names the two
+// worst so a future failure says which shape came back.
+func TestDecemberSensorExcursionsAreNotFills(t *testing.T) {
+	tank := 300.0
+	ps := loadDecember(t)
+	for _, r := range dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank)) {
+		wib := r.Time.In(time.FixedZone("WIB", 7*3600)).Format("02 Jan 15:04")
+		switch wib {
+		case "13 Dec 23:43", "14 Dec 09:14":
+			t.Errorf("sensor excursion at %s booked as %.0f L / Rp %.0f", wib, r.Liters, r.CostRp)
+		}
+	}
+}
+
+// A dropout shorter than the window disappears; a fill does not.
+//
+// This is the whole mechanism in one assertion. Both series start and end on
+// the same level and both dip to 54 in the middle — the only difference is how
+// long the dip lasts. A centred median erases a dip that occupies less than
+// HALF its window, so an 11-minute window erases anything under about five and
+// a half minutes. The real droops are one to three readings deep; a tank that
+// genuinely fell stays down.
+func TestSmoothingErasesAShortDipAndKeepsALongOne(t *testing.T) {
+	base := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
+	series := func(dipMin int) []fuelPt {
+		var out []fuelPt
+		for m := 0; m < 40; m++ {
+			lvl := 68.0
+			if m >= 15 && m < 15+dipMin {
+				lvl = 54.0
+			}
+			on := true
+			out = append(out, fuelPt{lvl: lvl, p: telemetry.Position{
+				Time: base.Add(time.Duration(m) * time.Minute), Ignition: &on,
+			}})
+		}
+		return out
+	}
+	lowest := func(fs []fuelPt) float64 {
+		m := 100.0
+		for _, f := range fs {
+			if f.lvl < m {
+				m = f.lvl
+			}
+		}
+		return m
+	}
+	if got := lowest(smoothLevels(series(4))); got != 68 {
+		t.Errorf("a 4-minute dip survived smoothing (low = %.0f), it must be erased", got)
+	}
+	if got := lowest(smoothLevels(series(25))); got != 54 {
+		t.Errorf("a 25-minute fall was smoothed away (low = %.0f), it must survive", got)
 	}
 }

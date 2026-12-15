@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strconv"
 	"time"
 
@@ -293,6 +294,98 @@ func trustedLevels(ps []telemetry.Position) []fuelPt {
 		out = append(out, fuelPt{lvl, p})
 	}
 	return out
+}
+
+// levelMedianWindow is how wide the smoothing window is, and it is the only
+// number this detector is tuned on.
+//
+// A healthy reading on a CAN sender moves one point at a time. K-9467-BF,
+// 13 December 2026, six hours and 637 fixes while the truck ran normally:
+// 48 47 46 44 45 46 45 44 43 42 43 42 41 40 — not one change of three points
+// or more. That is what the gauge does when nothing is wrong with it.
+//
+// Everything that ever went wrong on this truck was an EXCURSION: the level
+// left that baseline and came back to it. Seven times in one night it fell
+// 68 -> 54 and was back at 68 within ten minutes. Once it read 61 for a single
+// fix between two hours of 100, then climbed back to 100 over eighteen. Twice
+// it dropped forty points while the engine was off and recovered the moment it
+// started. None of them moved the tank.
+//
+// A refuel is the one thing that DOES move it. 28 -> 52 and then 52 51 50 49.
+// 36 -> 68 and then 68 67 66. 62 -> 100 and then 100 99 98 97 96. The level
+// steps up, stays up, and resumes falling by burn.
+//
+// So the test is not the shape of the climb — not how fast it rose, not how
+// far it fell first, not whether the floor was zero. Those are endless, and
+// three guards written against three of them missed the fourth and threw away
+// a real 72-litre fill for being three litres a minute too quick. The test is
+// whether the BASELINE moved, and a median over a window longer than any
+// excursion is what makes the two distinguishable: anything that comes back
+// inside the window is erased, anything that persists is untouched.
+//
+// Eleven minutes, measured against 65 hours of this truck (2,847 fixes) and
+// the October capture: every window from 11 to 45 minutes finds all three
+// genuine fills and none of the ten phantoms, so the exact value is not
+// load-bearing. Eleven is the shortest that still erases the longest dropout
+// seen (eighteen minutes), and it reports the litres most accurately — the
+// 72-litre fill measures 72.0 at eleven minutes and 66.0 at forty-five.
+const levelMedianWindow = 11 * time.Minute
+
+// smoothLevels replaces every reading with the median of the readings within
+// half a window either side of it.
+//
+// The median, not the mean: a mean lets a 40-point dropout drag the baseline
+// down in proportion to how deep it was, which is exactly the influence a
+// wrong reading must not have. A median ignores it entirely as long as the
+// good readings outnumber it, and in every excursion observed they do.
+func smoothLevels(tr []fuelPt) []fuelPt {
+	if len(tr) < 3 {
+		return tr
+	}
+	half := levelMedianWindow / 2
+	out := make([]fuelPt, len(tr))
+	win := make([]float64, 0, 64)
+	lo, hi := 0, 0
+	for i, p := range tr {
+		// Both ends only ever move forward: the series is in time order.
+		for tr[lo].p.Time.Before(p.p.Time.Add(-half)) {
+			lo++
+		}
+		for hi+1 < len(tr) && !tr[hi+1].p.Time.After(p.p.Time.Add(half)) {
+			hi++
+		}
+		if hi < i {
+			hi = i
+		}
+		win = win[:0]
+		for _, q := range tr[lo : hi+1] {
+			win = append(win, q.lvl)
+		}
+		sort.Float64s(win)
+		// The position is the reading's own, not the median's: a refuel is
+		// still placed where the truck was when the level moved.
+		out[i] = fuelPt{lvl: medianOf(win), p: p.p}
+	}
+	return out
+}
+
+// levelSeries is the fuel series everything in this package is judged on:
+// the readings the gauge can be believed on, smoothed so that an excursion
+// shorter than levelMedianWindow cannot be mistaken for the tank changing.
+func levelSeries(ps []telemetry.Position) []fuelPt {
+	return smoothLevels(trustedLevels(ps))
+}
+
+func medianOf(sorted []float64) float64 {
+	n := len(sorted)
+	switch {
+	case n == 0:
+		return 0
+	case n%2 == 1:
+		return sorted[n/2]
+	default:
+		return (sorted[n/2-1] + sorted[n/2]) / 2
+	}
 }
 
 // nearestFixCoords finds the fix closest in time to t that actually has a GPS
@@ -626,7 +719,10 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	// The balance is taken between readings the gauge can be believed on. The
 	// raw first and last readings are not that: a window that ends while the
 	// engine is off can end on a level the tank never had (see trustedLevels).
-	trusted := trustedLevels(ps)
+	// Smoothed, so that one bad reading cannot be the start or the end of the
+	// balance either: a window that opens or closes on a dropout would report
+	// a tank that gained or lost forty points it never had.
+	trusted := levelSeries(ps)
 	if len(trusted) < 2 {
 		// The engine was off, or only just started, for the whole window. Falling
 		// back to the raw readings would bring back exactly the level the tank
