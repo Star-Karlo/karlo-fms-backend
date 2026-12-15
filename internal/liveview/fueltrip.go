@@ -740,6 +740,23 @@ func fuelLevelPct(md json.RawMessage) (float64, bool) {
 	for _, k := range []string{"Fuel Level (CAN)", "Fuel Level", "fuel_level"} {
 		if v, ok := m[k]; ok {
 			if f, ok := ioNum(v); ok {
+				// Zero is the gauge saying nothing, not a tank saying empty.
+				//
+				// A CAN sender reports 0 when it has no answer — a frame the
+				// bus never carried, a sender that has not woken. A truck at a
+				// genuine 0% is stranded on the shoulder, not driving 374 km,
+				// so nothing real is lost by refusing it.
+				//
+				// K-9467-BF, 13-15 December 2026: the level fell to 0 and came
+				// back on the level the tank had never left. Each climb out of
+				// that hole cleared refuelMinPct and was booked as a fill —
+				// 39 L once and 114 L twice, Rp 1.815.000 of fuel nobody
+				// bought. risenAndHeld cannot catch it, because the level it
+				// climbs to is the true one and therefore holds. The floor is
+				// the lie, so the floor is what has to go.
+				if f <= 0 {
+					return 0, false
+				}
 				return f, true
 			}
 		}
