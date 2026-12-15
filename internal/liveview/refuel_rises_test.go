@@ -284,3 +284,84 @@ func TestTheSamePumpTomorrowIsANewFill(t *testing.T) {
 		t.Errorf("two visits a day apart merged into %d: %+v", len(rs), rs)
 	}
 }
+
+// A sensor dropout to 0 is not a fill.
+//
+// K-9467-BF, 13-15 December 2026. The sender fell to 0 while the ignition flag
+// still read on — so trustedLevels kept the reading — and returned to the level
+// the tank had never left. The climb out of that hole is big, sustained and
+// sits at a stop, so every guard this file owns passes it: riseNoisePct sees no
+// dip, risenAndHeld sees a level that holds because it is the TRUE level, and
+// refuelMinPct is cleared three times over.
+//
+// It was booked as 39 L once and 114 L twice. Worse than the phantom litres is
+// where they land: usedPct = start - end + refuelPct, so every invented litre
+// was also charged as burned, and the panel reported 288 L and 1.3 km/L for a
+// truck that had done 374 km.
+func TestASensorDropoutToZeroIsNotAFill(t *testing.T) {
+	tank := 300.0
+	on := true
+	at := time.Date(2026, 12, 14, 3, 0, 0, 0, time.UTC)
+
+	var ps []telemetry.Position
+	add := func(i int, lvl, speed float64) {
+		md, _ := json.Marshal(map[string]any{"Fuel Level (CAN)": lvl})
+		ps = append(ps, telemetry.Position{
+			Time:  at.Add(time.Duration(i) * 3 * time.Minute),
+			Speed: &speed, Ignition: &on, Metadata: md,
+		})
+	}
+	i := 0
+	for ; i < 6; i++ { // running, the tank really at 38%
+		add(i, 38, 45)
+	}
+	for ; i < 18; i++ { // the sender drops out for half an hour, truck standing
+		add(i, 0, 0)
+	}
+	for ; i < 34; i++ { // and comes back on the level it never left
+		add(i, 38, 45)
+	}
+
+	if rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank)); len(rs) != 0 {
+		t.Errorf("a 0%% -> 38%% dropout was booked as %d refuel(s): %+v — that is 114 L "+
+			"and Rp 775.000 of fuel that never entered the tank", len(rs), rs)
+	}
+}
+
+// ...and the guard must not swallow a genuine fill of a nearly-empty tank.
+//
+// The floor that matters is 0, which the sender cannot mean literally. A truck
+// that comes in on its last few percent and fills to the top is the case this
+// panel exists for, and it has to survive.
+func TestAFillFromANearlyEmptyTankIsStillAFill(t *testing.T) {
+	tank := 300.0
+	on := true
+	at := time.Date(2026, 12, 14, 3, 0, 0, 0, time.UTC)
+
+	var ps []telemetry.Position
+	add := func(i int, lvl, speed float64) {
+		md, _ := json.Marshal(map[string]any{"Fuel Level (CAN)": lvl})
+		ps = append(ps, telemetry.Position{
+			Time:  at.Add(time.Duration(i) * 3 * time.Minute),
+			Speed: &speed, Ignition: &on, Metadata: md,
+		})
+	}
+	i := 0
+	for ; i < 6; i++ { // limping in on 4%
+		add(i, 4, 40)
+	}
+	for ; i < 10; i++ { // standing at the pump, the gauge climbing
+		add(i, 4+float64(i-5)*14, 0)
+	}
+	for ; i < 26; i++ { // away again, full and holding
+		add(i, 60, 40)
+	}
+
+	rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank))
+	if len(rs) != 1 {
+		t.Fatalf("a real 4%% -> 60%% fill was dropped: got %d refuel(s): %+v", len(rs), rs)
+	}
+	if math.Abs(rs[0].Pct-56) > 2 {
+		t.Errorf("fill measured at %.1f%%, want about 56%% (4%% -> 60%%)", rs[0].Pct)
+	}
+}
