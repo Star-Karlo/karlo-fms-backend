@@ -3,6 +3,7 @@ package liveview
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -369,11 +370,81 @@ func smoothLevels(tr []fuelPt) []fuelPt {
 	return out
 }
 
+// dropSensorPlateaus removes a stretch of readings the sender was not actually
+// measuring the tank during.
+//
+// The median catches an excursion shorter than half its window. It cannot
+// catch a long one, and K-9467-BF produced exactly that on 14 December: the
+// level jumped 62 -> 100 in a single 90-second reading, sat at exactly 100 —
+// the top of the sender's range — for ninety minutes, then dropped back to 61
+// in another single reading. Widening the median to swallow ninety minutes
+// would start swallowing refuels too, so that is the wrong lever.
+//
+// What gives it away is the two edges. 38 points of a 300-litre tank in 90
+// seconds is 76 litres a minute, and the drop back is 78. Fuel cannot move
+// that fast in either direction — theftMaxLitresPerMin is 60 for precisely
+// this reason, "a forecourt pump manages about 40" — so neither edge can be
+// the tank doing something. They are the sender changing its mind, and the
+// level between them is not a measurement.
+//
+// The real refuels never come close. Measured across the same 65 hours, their
+// fastest single reading is 48 litres a minute (the 72-litre fill, 24 points
+// in one 90-second step), then 40 and 32. Every other engine-on step in the
+// window is under 28. So 60 sits in open ground between what a tank does and
+// what this sender does, and it is already in the file.
+//
+// The closing edge has to be impossible TOO, and has to land back where the
+// opening edge left. A tank that genuinely gained fuel also returns to that
+// level eventually — by burning it, over hours, one point at a time. It never
+// gets back there in a single reading.
+func dropSensorPlateaus(tr []fuelPt, tank *float64) []fuelPt {
+	if tank == nil || *tank <= 0 || len(tr) < 3 {
+		return tr
+	}
+	jumped := func(i int) bool {
+		mins := tr[i].p.Time.Sub(tr[i-1].p.Time).Minutes()
+		if mins <= 0 {
+			return true // two readings at one instant disagreeing is not the tank
+		}
+		return math.Abs(tr[i].lvl-tr[i-1].lvl)/100**tank/mins > theftMaxLitresPerMin
+	}
+	keep := make([]bool, len(tr))
+	for i := range keep {
+		keep[i] = true
+	}
+	for i := 1; i < len(tr); i++ {
+		if !jumped(i) {
+			continue
+		}
+		left := tr[i-1].lvl
+		for j := i + 1; j < len(tr); j++ {
+			if !jumped(j) || math.Abs(tr[j].lvl-left) > riseNoisePct {
+				continue
+			}
+			for k := i; k < j; k++ {
+				keep[k] = false
+			}
+			i = j - 1
+			break
+		}
+	}
+	out := tr[:0:0]
+	for i, p := range tr {
+		if keep[i] {
+			out = append(out, p)
+		}
+	}
+	if len(out) < 2 {
+		return tr // nothing left to reason about: better the raw series than none
+	}
+	return out
+}
+
 // levelSeries is the fuel series everything in this package is judged on:
 // the readings the gauge can be believed on, smoothed so that an excursion
 // shorter than levelMedianWindow cannot be mistaken for the tank changing.
-func levelSeries(ps []telemetry.Position) []fuelPt {
-	return smoothLevels(trustedLevels(ps))
+func levelSeries(ps []telemetry.Position, tank *float64) []fuelPt {
+	return smoothLevels(dropSensorPlateaus(trustedLevels(ps), tank))
 }
 
 func medianOf(sorted []float64) float64 {
@@ -722,7 +793,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	// Smoothed, so that one bad reading cannot be the start or the end of the
 	// balance either: a window that opens or closes on a dropout would report
 	// a tank that gained or lost forty points it never had.
-	trusted := levelSeries(ps)
+	trusted := levelSeries(ps, tank)
 	if len(trusted) < 2 {
 		// The engine was off, or only just started, for the whole window. Falling
 		// back to the raw readings would bring back exactly the level the tank
