@@ -21,7 +21,7 @@ import (
 func TestRisesFindTheRealFillAndPlaceItAtTheRestArea(t *testing.T) {
 	tank := 340.0
 	ps := loadK9467(t, "2026-10-26T11:30:00Z", "2026-10-27T01:55:00Z")
-	refuels := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank))
+	refuels := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank))
 
 	if len(refuels) != 1 {
 		t.Fatalf("want exactly the rest-area refuel, got %d: %+v", len(refuels), refuels)
@@ -51,7 +51,7 @@ func TestRisesFindTheRealFillAndPlaceItAtTheRestArea(t *testing.T) {
 func TestTheOvernightGaugeArtefactIsStillNotAFill(t *testing.T) {
 	tank := 340.0
 	ps := loadK9467(t, "2026-10-26T20:00:00Z", "2026-10-27T01:55:00Z")
-	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank)); len(rs) != 0 {
+	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank)); len(rs) != 0 {
 		t.Errorf("the engine-off reading was booked as %d refuel(s): %+v", len(rs), rs)
 	}
 }
@@ -102,7 +102,7 @@ func TestASlowRampAtAStandstillIsAFill(t *testing.T) {
 		})
 	}
 
-	rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank))
+	rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank))
 	if len(rs) != 1 {
 		t.Fatalf("a 32-point climb across a 90-minute load was not seen as a fill: got %d. "+
 			"This is the trip that reported 0 L over 124 km.", len(rs))
@@ -133,7 +133,7 @@ func TestABumpIsStillNotAFill(t *testing.T) {
 			Time: at.Add(time.Duration(i) * 90 * time.Second), Speed: &speed, Ignition: &on, Metadata: md,
 		})
 	}
-	if rs := refuelsFromRises(ps, levelSeries(ps), &tank); len(rs) != 0 {
+	if rs := refuelsFromRises(ps, levelSeries(ps, &tank), &tank); len(rs) != 0 {
 		t.Errorf("a 15-point spike that vanished was booked as %d refuel(s): %+v", len(rs), rs)
 	}
 }
@@ -154,7 +154,7 @@ func TestAWobbleDoesNotSplitAFill(t *testing.T) {
 			Time: at.Add(time.Duration(i) * 3 * time.Minute), Speed: &speed, Ignition: &on, Metadata: md,
 		})
 	}
-	rs := refuelsFromRises(ps, levelSeries(ps), &tank)
+	rs := refuelsFromRises(ps, levelSeries(ps, &tank), &tank)
 	if len(rs) != 1 {
 		t.Fatalf("the wobble split one fill into %d: %+v", len(rs), rs)
 	}
@@ -184,7 +184,7 @@ func TestASmallTopUpSurvivesAsACandidate(t *testing.T) {
 			Time: at.Add(time.Duration(i) * 3 * time.Minute), Speed: &speed, Ignition: &on, Metadata: md,
 		})
 	}
-	trusted := levelSeries(ps)
+	trusted := levelSeries(ps, &tank)
 
 	// Not a refuel on the sensor alone.
 	if rs := refuelsFromRises(ps, trusted, &tank); len(rs) != 0 {
@@ -219,7 +219,7 @@ func TestSenderWobbleIsNotEvenACandidate(t *testing.T) {
 			Time: at.Add(time.Duration(i) * 3 * time.Minute), Speed: &speed, Ignition: &on, Metadata: md,
 		})
 	}
-	if cands := risesInSeries(ps, levelSeries(ps), &tank); len(cands) != 0 {
+	if cands := risesInSeries(ps, levelSeries(ps, &tank), &tank); len(cands) != 0 {
 		t.Errorf("sender wobble became %d candidate(s): %+v", len(cands), cands)
 	}
 }
@@ -323,7 +323,7 @@ func TestASensorDropoutToZeroIsNotAFill(t *testing.T) {
 		add(i, 38, 45)
 	}
 
-	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank)); len(rs) != 0 {
+	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank)); len(rs) != 0 {
 		t.Errorf("a 0%% -> 38%% dropout was booked as %d refuel(s): %+v — that is 114 L "+
 			"and Rp 775.000 of fuel that never entered the tank", len(rs), rs)
 	}
@@ -358,7 +358,7 @@ func TestAFillFromANearlyEmptyTankIsStillAFill(t *testing.T) {
 		add(i, 60, 40)
 	}
 
-	rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank))
+	rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank))
 	if len(rs) != 1 {
 		t.Fatalf("a real 4%% -> 60%% fill was dropped: got %d refuel(s): %+v", len(rs), rs)
 	}
@@ -413,7 +413,7 @@ func TestADroopThatRecoversIsNotAFill(t *testing.T) {
 		{"2026-12-14T01:30:34Z", 67, 0},
 		{"2026-12-14T01:32:04Z", 67, 0},
 	})
-	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank)); len(rs) != 0 {
+	if rs := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank)); len(rs) != 0 {
 		t.Errorf("a 67%% -> 54%% -> 68%% droop was booked as %d refuel(s): %+v — "+
 			"the tank ended where it started", len(rs), rs)
 	}
@@ -453,15 +453,90 @@ func loadDecember(t *testing.T) []telemetry.Position {
 func TestTheThreeRealDecemberFillsAreFound(t *testing.T) {
 	tank := 300.0
 	ps := loadDecember(t)
-	refuels := dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank))
+	refuels := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank))
 
 	if len(refuels) != 3 {
 		t.Fatalf("want the 3 real fills, got %d: %+v", len(refuels), refuels)
 	}
-	for i, want := range []float64{72, 96, 114} {
-		if math.Abs(refuels[i].Liters-want) > 6 {
-			t.Errorf("fill %d measured %.1f L, want about %.0f L", i+1, refuels[i].Liters, want)
+	// Litres AND place. A refuel reported at the wrong hour sends somebody to
+	// the wrong SPBU to check the receipt, so the time is part of being right.
+	want := []struct {
+		liters float64
+		wib    string
+	}{
+		{72, "13 Dec 02:36"},
+		{96, "13 Dec 22:00"},
+		{114, "14 Dec 13:00"},
+	}
+	for i, w := range want {
+		if math.Abs(refuels[i].Liters-w.liters) > 6 {
+			t.Errorf("fill %d measured %.1f L, want about %.0f L", i+1, refuels[i].Liters, w.liters)
 		}
+		got := refuels[i].Time.In(time.FixedZone("WIB", 7*3600)).Format("02 Jan 15:04")
+		if got != w.wib {
+			t.Errorf("fill %d placed at %s WIB, want %s", i+1, got, w.wib)
+		}
+	}
+}
+
+// The sender railed to full scale for ninety minutes, and the real fill was
+// hiding behind it.
+//
+// 14 December: 62 -> 100 in one 90-second reading (76 L/min), flat at exactly
+// 100 for an hour and a half, then 100 -> 61 in one reading (78 L/min). Fuel
+// moves neither way that fast — theftMaxLitresPerMin is 60 because a pump
+// manages about 40 — so both edges are the sender, and the level between them
+// is not a measurement. The real fill is the staircase that follows at 06:51Z,
+// 61 -> 81 -> 91 -> 95 -> 98 -> 100, which is the gauge catching up after a
+// stop, exactly like the October one at Rest Area Km 754.
+//
+// Before this was handled the panel showed the rail as a 114 L refuel at
+// 12:21 WIB and showed nothing at all for the fill the driver actually paid
+// for. Right count, wrong event.
+func TestTheFullScaleRailIsNotTheRefuel(t *testing.T) {
+	tank := 300.0
+	ps := loadDecember(t)
+	refuels := dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank))
+	for _, r := range refuels {
+		wib := r.Time.In(time.FixedZone("WIB", 7*3600)).Format("02 Jan 15:04")
+		if wib == "14 Dec 12:21" || wib == "14 Dec 11:06" {
+			t.Errorf("the sensor rail was booked as a %.0f L refuel at %s WIB", r.Liters, wib)
+		}
+	}
+}
+
+// A level the sender held between two impossible steps is dropped outright.
+//
+// This is what the median cannot do: the plateau lasts ninety minutes, and a
+// window wide enough to swallow that would swallow refuels too.
+func TestDropSensorPlateausRemovesTheRail(t *testing.T) {
+	tank := 300.0
+	ps := loadDecember(t)
+	tr := trustedLevels(ps)
+	kept := dropSensorPlateaus(tr, &tank)
+	if len(kept) >= len(tr) {
+		t.Fatalf("nothing dropped: %d readings in, %d out", len(tr), len(kept))
+	}
+	lo := time.Date(2026, 12, 14, 5, 22, 0, 0, time.UTC)
+	hi := time.Date(2026, 12, 14, 6, 50, 0, 0, time.UTC)
+	for _, p := range kept {
+		if p.p.Time.After(lo) && p.p.Time.Before(hi) {
+			t.Errorf("reading inside the rail survived: %s = %.0f%%", p.p.Time.Format("15:04:05"), p.lvl)
+		}
+	}
+	// And the readings on either side of it must still be there, or the fill
+	// after it has nothing to be measured against.
+	var before, after bool
+	for _, p := range kept {
+		if p.p.Time.Equal(time.Date(2026, 12, 14, 5, 20, 15, 0, time.UTC)) {
+			before = true
+		}
+		if p.p.Time.Equal(time.Date(2026, 12, 14, 6, 51, 6, 0, time.UTC)) {
+			after = true
+		}
+	}
+	if !before || !after {
+		t.Errorf("the rail's own edges were dropped too (before=%v after=%v)", before, after)
 	}
 }
 
@@ -479,7 +554,7 @@ func TestTheThreeRealDecemberFillsAreFound(t *testing.T) {
 func TestDecemberSensorExcursionsAreNotFills(t *testing.T) {
 	tank := 300.0
 	ps := loadDecember(t)
-	for _, r := range dedupRefuels(refuelsFromRises(ps, levelSeries(ps), &tank)) {
+	for _, r := range dedupRefuels(refuelsFromRises(ps, levelSeries(ps, &tank), &tank)) {
 		wib := r.Time.In(time.FixedZone("WIB", 7*3600)).Format("02 Jan 15:04")
 		switch wib {
 		case "13 Dec 23:43", "14 Dec 09:14":
