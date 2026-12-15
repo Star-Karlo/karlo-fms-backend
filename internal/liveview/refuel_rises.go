@@ -209,17 +209,23 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []r
 // riseHoldMin after the peak, and any reading that gives back most of the
 // climb disqualifies it.
 //
+// The first reading after that time counts too: silence does not confirm a
+// fill. Telemetry nulls a CAN level while the engine is off or just started,
+// so a truck shunting in a yard leaves holes. 354002392596845 on 12 December
+// 2026 read 50, then 62 for five minutes, then nothing usable until it read 50
+// again, just after the ten minutes were up.
+//
 // A climb at the very end of the window has nothing to check against and is
 // ACCEPTED. The alternative is dropping a fill because the trip ended shortly
 // after it, which is the failure this whole function exists to stop.
 func risenAndHeld(trusted []fuelPt, peakIdx int, floor, rise float64) bool {
 	deadline := trusted[peakIdx].p.Time.Add(time.Duration(riseHoldMin * float64(time.Minute)))
 	for k := peakIdx + 1; k < len(trusted); k++ {
-		if trusted[k].p.Time.After(deadline) {
-			break
-		}
 		if trusted[k].lvl < floor+rise/2 {
 			return false
+		}
+		if trusted[k].p.Time.After(deadline) {
+			break
 		}
 	}
 	return true
