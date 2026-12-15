@@ -365,3 +365,88 @@ func TestAFillFromANearlyEmptyTankIsStillAFill(t *testing.T) {
 		t.Errorf("fill measured at %.1f%%, want about 56%% (4%% -> 60%%)", rs[0].Pct)
 	}
 }
+
+// realSeries builds positions from readings as the tracker actually sent them.
+func realSeries(t *testing.T, rows [][3]any) []telemetry.Position {
+	t.Helper()
+	on := true
+	var ps []telemetry.Position
+	for _, r := range rows {
+		ts, err := time.Parse(time.RFC3339, r[0].(string))
+		if err != nil {
+			t.Fatalf("bad timestamp %v: %v", r[0], err)
+		}
+		lvl := float64(r[1].(int))
+		speed := float64(r[2].(int))
+		md, _ := json.Marshal(map[string]any{"Fuel Level (CAN)": lvl})
+		ps = append(ps, telemetry.Position{Time: ts, Speed: &speed, Ignition: &on, Metadata: md})
+	}
+	return ps
+}
+
+// A sender railing to full scale is not a fill. REAL READINGS.
+//
+// K-9467-BF, 14 December 2026. The tank sat at 62% for nine minutes at a
+// standstill, then read 100% on the very next fix as the truck pulled away,
+// and held exactly 100 — the top of the sender's range — for every reading
+// after. 38 points on a 300 L tank is 114 L in 90 seconds: 76 L/min, when a
+// forecourt pump manages about 40.
+//
+// risenAndHeld passes it for the worst possible reason: it DID hold. The ECU's
+// own Fuel Consumed counter climbed straight through the jump, so the engine
+// was burning the whole time and nothing was poured in.
+func TestAFullScaleSensorPegIsNotAFill(t *testing.T) {
+	tank := 300.0
+	ps := realSeries(t, [][3]any{
+		{"2026-12-14T05:12:05Z", 62, 0},
+		{"2026-12-14T05:13:35Z", 62, 0},
+		{"2026-12-14T05:15:05Z", 62, 0},
+		{"2026-12-14T05:17:15Z", 62, 0},
+		{"2026-12-14T05:18:45Z", 62, 0},
+		{"2026-12-14T05:20:15Z", 62, 0},
+		{"2026-12-14T05:21:45Z", 100, 12},
+		{"2026-12-14T05:23:15Z", 100, 39},
+		{"2026-12-14T05:24:45Z", 100, 32},
+		{"2026-12-14T05:26:15Z", 100, 37},
+		{"2026-12-14T05:27:45Z", 100, 25},
+		{"2026-12-14T05:29:15Z", 100, 24},
+	})
+	if rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank)); len(rs) != 0 {
+		t.Errorf("a 62%% -> 100%% sensor peg was booked as %d refuel(s): %+v — "+
+			"114 L and Rp 775.200 at 76 L/min, on a truck that was accelerating away", len(rs), rs)
+	}
+}
+
+// A droop that comes back is not a fill either. REAL READINGS.
+//
+// Same truck, five hours earlier: 67% falls to 54% in THIRTEEN SECONDS and is
+// back at 68% three minutes later. The fall is 180 L/min, which the theft
+// detector correctly refuses to believe (theftMaxLitresPerMin is 60) — and
+// then the climb out of it was booked as 39 L of fuel. Falls were judged on
+// physics; rises were not.
+//
+// Too slow for the rate guard (13 points across a 90-second cadence is only
+// 26 L/min), and riseHoldMin cannot see it because the level it returns to is
+// the real one. The round trip is the only tell.
+func TestADroopThatRecoversIsNotAFill(t *testing.T) {
+	tank := 300.0
+	ps := realSeries(t, [][3]any{
+		{"2026-12-14T01:12:17Z", 67, 0},
+		{"2026-12-14T01:15:17Z", 67, 0},
+		{"2026-12-14T01:18:17Z", 67, 0},
+		{"2026-12-14T01:19:12Z", 67, 0},
+		{"2026-12-14T01:19:25Z", 54, 0},
+		{"2026-12-14T01:20:44Z", 54, 0},
+		{"2026-12-14T01:22:14Z", 68, 0},
+		{"2026-12-14T01:23:44Z", 68, 0},
+		{"2026-12-14T01:25:14Z", 67, 0},
+		{"2026-12-14T01:27:34Z", 67, 0},
+		{"2026-12-14T01:29:04Z", 67, 0},
+		{"2026-12-14T01:30:34Z", 67, 0},
+		{"2026-12-14T01:32:04Z", 67, 0},
+	})
+	if rs := dedupRefuels(refuelsFromRises(ps, trustedLevels(ps), &tank)); len(rs) != 0 {
+		t.Errorf("a 67%% -> 54%% -> 68%% droop was booked as %d refuel(s): %+v — "+
+			"the tank ended where it started", len(rs), rs)
+	}
+}

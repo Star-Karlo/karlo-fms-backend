@@ -28,6 +28,40 @@ const (
 	// talking to itself. Candidates between here and refuelMinPct are only
 	// believed with a filling station under the truck — see stationRadiusM.
 	riseMinPct = 3.0
+
+	// The fastest fuel can actually ENTER a tank.
+	//
+	// The fall side of this has been judged on physics since the theft
+	// detector was written — theftMaxLitresPerMin is 60 because "a forecourt
+	// pump manages about 40". The rise side was judged only on whether it
+	// STUCK, and a sender that rails to full scale sticks perfectly.
+	//
+	// K-9467-BF, 14 December 2026 05:21:45Z: 62% -> 100% in one 90-second
+	// step, on a truck pulling away from a standstill to 39 km/h, and it held
+	// at exactly 100 — the top of the sender's range — for every reading
+	// afterwards. That is 114 L at 76 L/min, booked as a fill. Meanwhile the
+	// ECU's own Fuel Consumed counter climbed straight through it: the engine
+	// was burning, nothing was poured in.
+	//
+	// 45 leaves room on both sides: the real Rest Area Km 754 fill in
+	// testdata arrives at about 21 L/min (24% -> 61% of 340 L over six
+	// minutes), and a pump tops out around 40.
+	maxFillLitresPerMin = 45.0
+
+	// How far back to look for the level an excursion fell FROM.
+	//
+	// Fuel in a tank does not leave and come back. When the level returns to
+	// where it was minutes earlier, the dip was the sender losing its footing,
+	// and the climb out of it is not a delivery. Same truck, same night: 67%
+	// dips to 54% and is back at 68% ten minutes later, five times in thirteen
+	// hours, each one booked as 36-39 L. The tank went from 68% to 67% across
+	// the whole period.
+	//
+	// riseHoldMin cannot see these: the level they climb back to is the REAL
+	// one, so of course it holds. And they are too slow for the rate test —
+	// 13 points across a 90-second cadence is only 26 L/min. The round trip is
+	// the only thing that gives them away.
+	excursionLookbackMin = 20.0
 	// A truck standing this close to a known SPBU, for this long, is evidence
 	// a fill happened that does not come from the sensor at all. Where it
 	// holds, a climb is believed at riseMinPct instead of refuelMinPct: a
@@ -160,7 +194,9 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []r
 		}
 
 		rise := peak - floor
-		if rise >= riseMinPct && risenAndHeld(trusted, peakIdx, floor, rise) {
+		if rise >= riseMinPct && risenAndHeld(trusted, peakIdx, floor, rise) &&
+			!tooFastToBeAFill(trusted, i-1, peakIdx, rise, tank) &&
+			!restoresAPriorLevel(trusted, i-1, peak, floor) {
 			ev, dwell := riseEvent(ps, stops, trusted[i], rise, tank)
 			out = append(out, riseCandidate{
 				event: ev, rise: rise, dwellMin: dwell,
@@ -173,6 +209,45 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []r
 		i = j
 	}
 	return out
+}
+
+// tooFastToBeAFill reports whether a climb put fuel in faster than a pump can.
+//
+// The mirror of the test the theft detector already applies to falls. A sender
+// that rails to full scale does it between one reading and the next; a hose
+// cannot.
+func tooFastToBeAFill(trusted []fuelPt, floorIdx, peakIdx int, rise float64, tank *float64) bool {
+	if tank == nil || *tank <= 0 {
+		return false // no tank size, no litres to reason about
+	}
+	mins := trusted[peakIdx].p.Time.Sub(trusted[floorIdx].p.Time).Minutes()
+	if mins <= 0 {
+		return true // the whole climb inside a single reading
+	}
+	litres := rise / 100 * (*tank)
+	return litres/mins > maxFillLitresPerMin
+}
+
+// restoresAPriorLevel reports whether a climb merely puts the level back where
+// it was shortly before, which makes it the recovery half of a sensor
+// excursion rather than a delivery.
+//
+// Two conditions, and both matter. The climb has to REACH a level the tank
+// held within the lookback — otherwise it is a genuine fill taking the tank
+// higher than it has been. And the floor it climbs from has to sit clearly
+// BELOW that earlier level — otherwise this is ordinary consumption being
+// topped back up, which is exactly what a refuel is.
+func restoresAPriorLevel(trusted []fuelPt, floorIdx int, peak, floor float64) bool {
+	cutoff := trusted[floorIdx].p.Time.Add(-time.Duration(excursionLookbackMin * float64(time.Minute)))
+	for j := floorIdx - 1; j >= 0; j-- {
+		if trusted[j].p.Time.Before(cutoff) {
+			break
+		}
+		if trusted[j].lvl >= peak-riseNoisePct && floor <= trusted[j].lvl-riseNoisePct {
+			return true
+		}
+	}
+	return false
 }
 
 // risenAndHeld reports whether the level stayed up after the climb.
