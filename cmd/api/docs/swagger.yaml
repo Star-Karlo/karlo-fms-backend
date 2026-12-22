@@ -1972,6 +1972,90 @@ definitions:
       unused:
         type: integer
     type: object
+  liveview.DeviceSnapped:
+    properties:
+      chunks_matched:
+        type: integer
+      chunks_total:
+        description: |-
+          ChunksMatched below ChunksTotal means part of the journey could not be
+          matched — typically an unmapped yard or plantation track. Surfaced so the
+          UI can say the line is incomplete rather than presenting a gap as fact.
+        type: integer
+      distance_km:
+        description: |-
+          DistanceKm is measured along roads. Verified against a day whose distance
+          was known independently from the daily rollup: 489 km matched vs 461.5 km
+          recorded, i.e. ~6% over, which is what following real road geometry
+          instead of straight lines between fixes should produce.
+        type: number
+      gaps_bridged:
+        description: |-
+          GapsBridged counts holes in the match that were closed by routing between
+          two matched segments.
+
+          The matcher restarts wherever it cannot join two consecutive fixes,
+          leaving a short hole — usually a couple of kilometres around an
+          interchange. Both ends are already snapped to the road network, so
+          routing across is reliable, but it is an inference about a stretch that
+          was never observed. Surfaced so the caption can say so.
+        type: integer
+      geometry:
+        items:
+          items:
+            format: float64
+            type: number
+          type: array
+        type: array
+      gps_off_km:
+        type: number
+      gps_off_longest_s:
+        type: integer
+      gps_off_total_s:
+        type: integer
+      partial:
+        description: |-
+          Partial is set when the matched path is implausibly short against
+          StraightLineKm. Roads cannot be shorter than the straight lines between
+          their own points, so a matched distance well below it is arithmetically
+          impossible for a complete path — which makes this detectable rather than
+          something a reader has to notice.
+
+          When true the line is a fragment: show it as incomplete, and do not use
+          DistanceKm as a distance.
+        type: boolean
+      piece_starts:
+        description: |-
+          PieceStarts are the indexes in geometry where a matched piece starts: the
+          line from the point before it (a GPS silence, or a stretch with no road
+          match) was not driven.
+        items:
+          type: integer
+        type: array
+      points_in:
+        type: integer
+      provider:
+        type: string
+      straight_line_km:
+        description: |-
+          StraightLineKm is the great-circle distance through the raw fixes: the
+          shortest the journey could possibly have been.
+
+          It exists because ChunksMatched == ChunksTotal does NOT mean the whole
+          path was found. A chunk can come back SHORT and still report complete
+          success: no error, one plausible line, a distance that is simply too
+          small. This number is the floor that makes that detectable.
+
+          It earned its place by catching a real one. trace_route reports a
+          discontinuous match as several trips, and this client read only the
+          first — so a 99 km stretch that matched as 37,7 + 10,3 + 46,5 km was
+          reported as 37,7 km with every appearance of success. Figures once
+          quoted here about matching degrading with fix spacing came from the same
+          blind spot and should not be reused.
+        type: number
+      vehicle_id:
+        type: integer
+    type: object
   liveview.DispatchTarget:
     properties:
       component:
@@ -5688,6 +5772,70 @@ paths:
       summary: Poll a save-to-S3 job
       tags:
       - dashcams
+  /v1/devices/{imei}/history/snapped:
+    get:
+      description: For business-service measuring a route leg. The GPS points of the
+        tracker IMEI are matched as in /v1/vehicles/{vehicle_id}/history/snapped.
+        Each silence over 10 minutes with a GPS point on both sides is crossed by
+        a route between those two points and added to `distance_km`; `gps_off_km`
+        is that added part. The routed road is not in `geometry`; `piece_starts` lists
+        the indexes in it where a matched piece starts, so the line from the point
+        before each one was not driven. `gps_off_total_s` and `gps_off_longest_s`
+        count every silence over 10 minutes in the window, its two edges included.
+        A window with no usable GPS point answers 200 with 0 km. Needs a platform
+        service token as Bearer.
+      parameters:
+      - description: tracker IMEI
+        in: path
+        name: imei
+        required: true
+        type: string
+      - description: RFC3339 start; no timezone is read as WIB
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC3339 end; no timezone is read as WIB
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/liveview.DeviceSnapped'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: A tracker's path over a window, snapped to roads, GPS silences filled
+      tags:
+      - live-view
   /v1/documents:
     get:
       parameters:
