@@ -2,8 +2,10 @@ package auth
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/karlo/fms-backend/internal/platform/httpx"
 )
@@ -67,6 +69,44 @@ func EffectiveTenant(r *http.Request) int64 {
 		return aid
 	}
 	return tid
+}
+
+// Allowed reports whether the caller has an FMS role at minRole or above, or
+// holds the TMS permission tmsKey.
+func Allowed(ctx context.Context, minRole, tmsKey string) bool {
+	c, ok := FromContext(ctx)
+	if !ok {
+		return false
+	}
+	return (!c.FallbackRank && AtLeast(c.Role, minRole)) || c.HasTMSPerm(tmsKey)
+}
+
+// Names looks up a person's display name in the shared IAM.
+type Names interface {
+	UserName(ctx context.Context, platformUserID string) (string, error)
+}
+
+const nameTimeout = 2 * time.Second
+
+// CallerName is the caller's display name, to be stored beside what they
+// change. Nil when it cannot be known: names is not configured, the token was
+// minted locally, or the shared IAM did not answer. A write never fails for it.
+func CallerName(ctx context.Context, names Names) *string {
+	c, ok := FromContext(ctx)
+	if !ok || names == nil || c.PlatformUserID == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, nameTimeout)
+	defer cancel()
+	name, err := names.UserName(ctx, c.PlatformUserID)
+	if err != nil {
+		log.Printf("auth: name of user %s unavailable, stored empty: %v", c.PlatformUserID, err)
+		return nil
+	}
+	if name == "" {
+		return nil
+	}
+	return &name
 }
 
 // RequireRole rejects requests whose user does not meet the minimum role.

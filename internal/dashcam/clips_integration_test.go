@@ -58,6 +58,8 @@ RETURNING id`, f.tenant, f.vehicle, f.device, channel, start, status, size, orde
 func request(t *testing.T, h *Handler, tenant int64, method, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := chi.NewRouter()
+	h.ReadRoutes(r)
+	h.ReadRoutes(r)
 	h.Routes(r)
 	req := httptest.NewRequest(method, target, nil)
 	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{TenantID: tenant, Role: auth.RoleManager}))
@@ -295,6 +297,8 @@ func TestDownloadLinkedToAlarmIntegration(t *testing.T) {
 	camID := dbtest.QueryID(t, pool, a.tenant, `SELECT id FROM dashcams WHERE vss_device_id = $1`, a.device)
 	pull := func(body string) *httptest.ResponseRecorder {
 		r := chi.NewRouter()
+		h.ReadRoutes(r)
+		h.ReadRoutes(r)
 		h.Routes(r)
 		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/v1/dashcams/%d/download", camID), strings.NewReader(body))
 		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{TenantID: a.tenant, Role: auth.RoleManager}))

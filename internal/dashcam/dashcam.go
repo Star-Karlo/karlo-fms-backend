@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/karlo/fms-backend/internal/auth"
+	"github.com/karlo/fms-backend/internal/platform/conv"
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/platform/httpx"
 	"github.com/karlo/fms-backend/internal/platform/mdwrite"
@@ -149,20 +150,25 @@ func NewHandler(ctx context.Context, pool *db.Pool, tel *telemetry.Client, regio
 	return h
 }
 
-// Routes mounts the endpoints.
-func (h *Handler) Routes(r chi.Router) {
+// ReadRoutes mounts the reads that TMS screens need as well as the FMS console:
+// the camera list, the live view and an event's evidence video.
+func (h *Handler) ReadRoutes(r chi.Router) {
 	r.Get("/v1/dashcams", h.list)
+	r.Get("/v1/dashcams/{id}/live", h.live)
+	r.Get("/v1/video-clips", h.listClips)
+	r.Get("/v1/video-clips/{id}/url", h.clipURL)
+}
+
+// Routes mounts the other endpoints, for the FMS console only.
+func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/dashcams/available", h.available)
 	r.Get("/v1/dashcams/{id}/videos", h.videos)
 	r.Get("/v1/dashcams/{id}/evidence", h.evidence)
-	r.Get("/v1/dashcams/{id}/live", h.live)
 	r.Post("/v1/dashcams/{id}/download", h.download)
 	r.Get("/v1/dashcams/{id}/clip", h.findClip)
 	r.Get("/v1/dashcams/downloads/{jobId}", h.downloadStatus)
-	r.Get("/v1/video-clips", h.listClips)
 	r.Get("/v1/video-clips/summary", h.clipSummary)
 	r.Get("/v1/video-clips/summary/export", h.clipSummaryExport)
-	r.Get("/v1/video-clips/{id}/url", h.clipURL)
 	r.Group(func(ar chi.Router) {
 		ar.Use(auth.RequireRole(auth.RoleManager))
 		ar.Post("/v1/dashcams", h.attach)
@@ -570,8 +576,10 @@ func (h *Handler) evidence(w http.ResponseWriter, r *http.Request) {
 //	@Tags		dashcams
 //	@Security	BearerAuth
 //	@Produce	json
-//	@Param		id	path	int	true	"dashcam id"
-//	@Success	200	{object}	map[string]string
+//	@Param		id		path	int		true	"dashcam id"
+//	@Param		channel	query	int		false	"camera channel: 1 = road, 2 = cabin"
+//	@Param		stream	query	string	false	"main or sub (default sub)"
+//	@Success	200		{object}	map[string]string
 //	@Router		/v1/dashcams/{id}/live [get]
 func (h *Handler) live(w http.ResponseWriter, r *http.Request) {
 	dc, ok := h.resolve(w, r)
@@ -776,22 +784,24 @@ func (h *Handler) downloadStatus(w http.ResponseWriter, r *http.Request) {
 //	@Param			from		query	string	false	"first day, YYYY-MM-DD"
 //	@Param			to			query	string	false	"last day, YYYY-MM-DD"
 //	@Param			status		query	string	false	"pending | ready | failed | no_clip | deleted"
+//	@Param			alarm_id	query	string	false	"clips of one camera alarm, as an alert's alarm_id"
 //	@Param			limit		query	int		false	"page size (max 500)"
 //	@Param			offset		query	int		false	"rows to skip"
 //	@Success		200	{object}	httpx.List[dashcam.ClipDTO]
 //	@Failure		400	{object}	map[string]string
+//	@Failure		403	{object}	map[string]string
+//	@Failure		500	{object}	map[string]string
 //	@Router			/v1/video-clips [get]
 func (h *Handler) listClips(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	var vehicleFilter *int64
-	if v := q.Get("vehicle_id"); v != "" {
-		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
-			vehicleFilter = &id
-		}
+	vehicleFilter, err := httpx.QueryID(q, "vehicle_id")
+	if err != nil {
+		httpx.InvalidQuery(w, err)
+		return
 	}
 	from, to, err := dayWindow(q.Get("from"), q.Get("to"))
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, err.Error())
+		httpx.InvalidQuery(w, err)
 		return
 	}
 	p := httpx.ParseList(r)
@@ -810,21 +820,24 @@ WHERE ($1::bigint IS NULL OR c.vehicle_id = $1)
   AND ($4::text IS NOT NULL OR c.status NOT IN ('no_clip', 'failed') OR c.alarm_id IS NULL OR NOT EXISTS (
         SELECT 1 FROM video_clips s
         WHERE s.vss_device_id = c.vss_device_id AND s.alarm_id = c.alarm_id
-          AND s.status IN ('ready', 'pending') AND (c.status = 'no_clip' OR s.channel = c.channel)))`
+          AND s.status IN ('ready', 'pending') AND (c.status = 'no_clip' OR s.channel = c.channel)))
+  AND ($5::text IS NULL OR c.alarm_id = $5)`
+	alarmID := conv.StrPtr(q.Get("alarm_id"))
 	var items []ClipDTO
 	var total int64
 	err = db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM video_clips c`+where,
-			vehicleFilter, from, to, status).Scan(&total); err != nil {
+			vehicleFilter, from, to, status, alarmID).Scan(&total); err != nil {
 			return err
 		}
 		rows, err := tx.Query(r.Context(), `
 SELECT c.id, c.vehicle_id, v.license_plate, c.vss_device_id, c.channel,
        to_char(c.clip_start, 'YYYY-MM-DD"T"HH24:MI:SSOF:00'),
        c.status, c.error, c.s3_bucket, c.s3_key, c.size_bytes, c.lat, c.lon, c.reason, c.note,
-       to_char(c.created_at, 'YYYY-MM-DD"T"HH24:MI:SSOF:00'), c.alarm_id
+       to_char(c.created_at, 'YYYY-MM-DD"T"HH24:MI:SSOF:00'), c.alarm_id,
+       to_char(c.clip_stop, 'YYYY-MM-DD"T"HH24:MI:SSOF:00'), extract(epoch FROM c.clip_stop - c.clip_start)::int
 FROM video_clips c LEFT JOIN vehicles v ON v.id = c.vehicle_id`+where+`
-ORDER BY c.created_at DESC, c.id DESC LIMIT $5 OFFSET $6`, vehicleFilter, from, to, status, p.Limit, p.Offset)
+ORDER BY c.created_at DESC, c.id DESC LIMIT $6 OFFSET $7`, vehicleFilter, from, to, status, alarmID, p.Limit, p.Offset)
 		if err != nil {
 			return err
 		}
@@ -833,7 +846,7 @@ ORDER BY c.created_at DESC, c.id DESC LIMIT $5 OFFSET $6`, vehicleFilter, from, 
 		for rows.Next() {
 			var c ClipDTO
 			if err := rows.Scan(&c.ID, &c.VehicleID, &c.LicensePlate, &c.VSSDeviceID, &c.Channel,
-				&c.ClipStart, &c.Status, &c.Error, &c.S3Bucket, &c.S3Key, &c.SizeBytes, &c.Lat, &c.Lon, &c.Reason, &c.Note, &c.CreatedAt, &c.AlarmID); err != nil {
+				&c.ClipStart, &c.Status, &c.Error, &c.S3Bucket, &c.S3Key, &c.SizeBytes, &c.Lat, &c.Lon, &c.Reason, &c.Note, &c.CreatedAt, &c.AlarmID, &c.ClipStop, &c.DurationS); err != nil {
 				return err
 			}
 			c.EventCode, c.EventName = eventOf(c.Reason)
@@ -842,7 +855,7 @@ ORDER BY c.created_at DESC, c.id DESC LIMIT $5 OFFSET $6`, vehicleFilter, from, 
 		return rows.Err()
 	})
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "list clips failed")
+		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", "list clips failed")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, httpx.List[ClipDTO]{Items: items, Total: total})
@@ -865,14 +878,14 @@ func dayWindow(fromDay, toDay string) (from, to *time.Time, err error) {
 	if fromDay != "" {
 		t, e := time.Parse("2006-01-02", fromDay)
 		if e != nil {
-			return nil, nil, errors.New("from must be YYYY-MM-DD")
+			return nil, nil, &httpx.ParamError{Param: "from", Msg: "from must be YYYY-MM-DD"}
 		}
 		from = &t
 	}
 	if toDay != "" {
 		t, e := time.Parse("2006-01-02", toDay)
 		if e != nil {
-			return nil, nil, errors.New("to must be YYYY-MM-DD")
+			return nil, nil, &httpx.ParamError{Param: "to", Msg: "to must be YYYY-MM-DD"}
 		}
 		end := t.AddDate(0, 0, 1)
 		to = &end
@@ -888,6 +901,9 @@ type ClipDTO struct {
 	VSSDeviceID  string  `json:"vss_device_id"`
 	Channel      int     `json:"channel"`
 	ClipStart    string  `json:"clip_start"`
+	// ClipStop is the clip's end on the same clock; nil when it was never stored.
+	ClipStop  *string `json:"clip_stop"`
+	DurationS *int32  `json:"duration_s"`
 	// pending | ready | failed | no_clip | deleted. s3_key/bucket are null until ready.
 	Status    string   `json:"status"`
 	Error     *string  `json:"error"`

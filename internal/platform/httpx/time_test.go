@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseTime(t *testing.T) {
-	nov1WIB := time.Date(2026, 11, 1, 0, 0, 0, 0, wib)
+	nov1WIB := time.Date(2026, 11, 1, 0, 0, 0, 0, WIB)
 	cases := []struct {
 		name string
 		in   string

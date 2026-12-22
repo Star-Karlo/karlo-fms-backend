@@ -57,7 +57,7 @@ func TestDetectTheftRejectsSensorNoise(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		if _, ok := detectTheft(c.dropPct, c.gapMin, c.prev, c.cur, &tank, false); ok {
+		if _, ok := detectTheft(c.dropPct, c.gapMin, c.prev, c.cur, &tank, 5, false); ok {
 			t.Errorf("%s: flagged as theft, should not be", c.name)
 		}
 	}
@@ -73,7 +73,7 @@ func TestDetectTheftKeepsASmallButRealLoss(t *testing.T) {
 	still := []byte(`{"Movement":0}`)
 	prev := telemetry.Position{Time: now.Add(-90 * time.Second), Speed: &stopped, Metadata: still}
 	cur := telemetry.Position{Time: now, Speed: &stopped, Metadata: still}
-	if _, ok := detectTheft(3, 1.5, prev, cur, &tank, false); !ok {
+	if _, ok := detectTheft(3, 1.5, prev, cur, &tank, 5, false); !ok {
 		t.Error("10 L off a stationary truck in 90s should still be flagged")
 	}
 }
@@ -86,7 +86,7 @@ func TestDetectTheftStillCatchesARealSiphon(t *testing.T) {
 	prev := telemetry.Position{Time: time.Now().Add(-8 * time.Minute), Speed: &stopped}
 
 	// 60 L (17.6%) drawn off over 8 minutes — 7.5 L/min, a hose and a drum.
-	te, ok := detectTheft(17.6, 8, prev, pt, &tank, false)
+	te, ok := detectTheft(17.6, 8, prev, pt, &tank, 5, false)
 	if !ok {
 		t.Fatal("60 L over 8 minutes at a stop is exactly what this is for")
 	}
@@ -102,10 +102,10 @@ func TestDetectTheftWithoutATankSize(t *testing.T) {
 	pt := telemetry.Position{Time: time.Now(), Speed: &stopped}
 	prev := telemetry.Position{Time: time.Now().Add(-90 * time.Second), Speed: &stopped}
 
-	if _, ok := detectTheft(4, 1.5, prev, pt, nil, false); ok {
+	if _, ok := detectTheft(4, 1.5, prev, pt, nil, 5, false); ok {
 		t.Error("a 4% drop is under the 15% fallback threshold")
 	}
-	if _, ok := detectTheft(20, 5, prev, pt, nil, false); !ok {
+	if _, ok := detectTheft(20, 5, prev, pt, nil, 5, false); !ok {
 		t.Error("a 20% drop at a stop should still be flagged when no tank is set")
 	}
 }
@@ -120,16 +120,16 @@ func TestDetectTheftIgnoresShuntingAndIgnitionChange(t *testing.T) {
 	moving := telemetry.Position{Time: now, Speed: &stopped, Metadata: []byte(`{"Movement":1}`)}
 	still := telemetry.Position{Time: now.Add(-90 * time.Second), Speed: &stopped, Metadata: []byte(`{"Movement":0}`)}
 
-	if _, ok := detectTheft(17.6, 1.5, still, moving, &tank, false); ok {
+	if _, ok := detectTheft(17.6, 1.5, still, moving, &tank, 5, false); ok {
 		t.Error("speed 0 with Movement 1 is a truck being shunted — the tank sloshes, nothing is stolen")
 	}
-	if _, ok := detectTheft(17.6, 1.5, moving, still, &tank, false); ok {
+	if _, ok := detectTheft(17.6, 1.5, moving, still, &tank, 5, false); ok {
 		t.Error("movement on either side of the drop is enough to explain it")
 	}
 
 	wasOn := telemetry.Position{Time: now.Add(-3 * time.Second), Speed: &stopped, Ignition: &on}
 	nowOff := telemetry.Position{Time: now, Speed: &stopped, Ignition: &off}
-	if _, ok := detectTheft(17.6, 0.05, wasOn, nowOff, &tank, false); ok {
+	if _, ok := detectTheft(17.6, 0.05, wasOn, nowOff, &tank, 5, false); ok {
 		t.Error("the level the sender reports shifts when the engine stops; the fuel does not")
 	}
 }
@@ -140,13 +140,13 @@ func TestDetectTheftIgnoresMovingAndLongGaps(t *testing.T) {
 	moving := 40.0
 	pt := telemetry.Position{Time: time.Now(), Speed: &moving}
 	prev := telemetry.Position{Time: time.Now().Add(-8 * time.Minute), Speed: &moving}
-	if _, ok := detectTheft(17.6, 8, prev, pt, &tank, false); ok {
+	if _, ok := detectTheft(17.6, 8, prev, pt, &tank, 5, false); ok {
 		t.Error("you cannot siphon a moving truck")
 	}
 	stopped := 0.0
 	pt.Speed = &stopped
 	prev.Speed = &stopped
-	if _, ok := detectTheft(17.6, 45, prev, pt, &tank, false); ok {
+	if _, ok := detectTheft(17.6, 45, prev, pt, &tank, 5, false); ok {
 		t.Error("a drop spread over 45 minutes of silence is consumption, not a siphon")
 	}
 }

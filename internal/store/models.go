@@ -9,30 +9,31 @@ import (
 )
 
 type Alert struct {
-	ID           int64              `json:"id"`
-	TenantID     int64              `json:"tenant_id"`
-	VehicleID    *int64             `json:"vehicle_id"`
-	TrackerID    *int64             `json:"tracker_id"`
-	DriverID     *int64             `json:"driver_id"`
-	Source       *string            `json:"source"`
-	DeviceSource *string            `json:"device_source"`
-	AlertCode    *string            `json:"alert_code"`
-	AlertName    *string            `json:"alert_name"`
-	Severity     *string            `json:"severity"`
-	OccurredAt   pgtype.Timestamptz `json:"occurred_at"`
-	ActualValue  pgtype.Numeric     `json:"actual_value"`
-	LimitValue   pgtype.Numeric     `json:"limit_value"`
-	Lat          *float64           `json:"lat"`
-	Lon          *float64           `json:"lon"`
-	MediaUrl     *string            `json:"media_url"`
-	Address      *string            `json:"address"`
-	CheckStatus  string             `json:"check_status"`
-	Note         *string            `json:"note"`
-	ReadAt       pgtype.Timestamptz `json:"read_at"`
-	CheckedAt    pgtype.Timestamptz `json:"checked_at"`
-	CheckedBy    *int64             `json:"checked_by"`
-	Payload      []byte             `json:"payload"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	VehicleID     *int64             `json:"vehicle_id"`
+	TrackerID     *int64             `json:"tracker_id"`
+	DriverID      *int64             `json:"driver_id"`
+	Source        *string            `json:"source"`
+	DeviceSource  *string            `json:"device_source"`
+	AlertCode     *string            `json:"alert_code"`
+	AlertName     *string            `json:"alert_name"`
+	Severity      *string            `json:"severity"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+	ActualValue   pgtype.Numeric     `json:"actual_value"`
+	LimitValue    pgtype.Numeric     `json:"limit_value"`
+	Lat           *float64           `json:"lat"`
+	Lon           *float64           `json:"lon"`
+	MediaUrl      *string            `json:"media_url"`
+	Address       *string            `json:"address"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	ReadAt        pgtype.Timestamptz `json:"read_at"`
+	CheckedAt     pgtype.Timestamptz `json:"checked_at"`
+	CheckedBy     *int64             `json:"checked_by"`
+	Payload       []byte             `json:"payload"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	CheckedByName *string            `json:"checked_by_name"`
 }
 
 type ApiToken struct {
@@ -46,6 +47,20 @@ type ApiToken struct {
 	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
 	LocalAuth   bool               `json:"local_auth"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type CompanyEventSetting struct {
+	TenantID        int64              `json:"tenant_id"`
+	EventKey        string             `json:"event_key"`
+	Active          bool               `json:"active"`
+	Scored          bool               `json:"scored"`
+	Weight          pgtype.Numeric     `json:"weight"`
+	RecordingS      *int32             `json:"recording_s"`
+	ScopeGroups     []string           `json:"scope_groups"`
+	ScopeTruckTypes []string           `json:"scope_truck_types"`
+	ScopeCargoTypes []string           `json:"scope_cargo_types"`
+	UpdatedBy       *int64             `json:"updated_by"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
 type CompanySopSetting struct {
@@ -62,6 +77,20 @@ type CompanySopSetting struct {
 	IdleLph           pgtype.Numeric     `json:"idle_lph"`
 	UpdatedBy         *int64             `json:"updated_by"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	DrivingLimitMin   int32              `json:"driving_limit_min"`
+	RestResetMin      int32              `json:"rest_reset_min"`
+	FuelTheftMinL     pgtype.Numeric     `json:"fuel_theft_min_l"`
+	DoorMinMin        int32              `json:"door_min_min"`
+	TempMaxC          pgtype.Numeric     `json:"temp_max_c"`
+	RefuelOn          bool               `json:"refuel_on"`
+	FuelTheftOn       bool               `json:"fuel_theft_on"`
+	DoorOn            bool               `json:"door_on"`
+	TempOn            bool               `json:"temp_on"`
+	ScorePeriod       string             `json:"score_period"`
+	RecordingJobIds   []string           `json:"recording_job_ids"`
+	TmsRulesAt        pgtype.Timestamptz `json:"tms_rules_at"`
+	UpdatedByName     *string            `json:"updated_by_name"`
+	SavedAt           pgtype.Timestamptz `json:"saved_at"`
 }
 
 type DashboardLayout struct {
@@ -237,6 +266,7 @@ type SopRun struct {
 	VehicleID int64              `json:"vehicle_id"`
 	Code      string             `json:"code"`
 	Since     pgtype.Timestamptz `json:"since"`
+	Raised    bool               `json:"raised"`
 }
 
 type Tenant struct {
@@ -389,6 +419,8 @@ type Vehicle struct {
 	MasterDataID     *string            `json:"master_data_id"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	MdTruckTypeID    *string            `json:"md_truck_type_id"`
+	MdCargoTypeIds   []string           `json:"md_cargo_type_ids"`
 }
 
 type VehicleTelemetryState struct {

@@ -167,9 +167,18 @@ func (s *SSO) Claims(token string) (*Claims, error) {
 	// What the company is entitled to right now, not at issue time.
 	access = s.liveAccess(token, p, access)
 
+	var tms *authctx.ProductAccess
+	if a, ok := p.Access[authctx.ProductTMS]; ok {
+		tms = &a
+	}
+	role, known := roleFor(p, access)
+
 	return &Claims{
-		TenantID: p.FMSTenantID,
-		Role:     roleFor(p, access),
+		TenantID:       p.FMSTenantID,
+		Role:           role,
+		PlatformUserID: p.UserID,
+		TMS:            tms,
+		FallbackRank:   !known && len(access.Permissions) == 0,
 		// Email is not in the token. Nothing in this service authorises on it —
 		// it is display and audit only — so it stays empty rather than being
 		// fetched per request to fill a field nobody checks.
@@ -207,21 +216,24 @@ func (s *SSO) Claims(token string) (*Claims, error) {
 // hierarchy is what they mean. What changes is where the rank comes from: a
 // role that grants everything its company holds IS this service's `admin`, and
 // a Karlo employee is platform_admin regardless of any company's roles.
-func roleFor(p authctx.Principal, access authctx.ProductAccess) string {
+//
+// known is false when the role name means nothing here and the rank is only
+// the floor.
+func roleFor(p authctx.Principal, access authctx.ProductAccess) (role string, known bool) {
 	switch {
 	case p.IsPlatformStaff:
-		return RolePlatformAdmin
+		return RolePlatformAdmin, true
 	case access.GrantsAll:
-		return RoleAdmin
+		return RoleAdmin, true
 	}
 	// The shared IAM keeps each product's own vocabulary, so an imported role
 	// still says operator/manager/admin. Anything unrecognised is the safe
 	// floor rather than a guess — a role nobody mapped must not silently
 	// out-rank one that was.
-	if _, known := roleRank[access.Role]; known {
-		return access.Role
+	if _, ok := roleRank[access.Role]; ok {
+		return access.Role, true
 	}
-	return RoleOperator
+	return RoleOperator, false
 }
 
 // AuthenticatorWith verifies a Bearer token by either route and injects the

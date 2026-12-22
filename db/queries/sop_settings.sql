@@ -4,17 +4,43 @@ INSERT INTO company_sop_settings (tenant_id) VALUES (@tenant_id)
 ON CONFLICT (tenant_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id
 RETURNING *;
 
+-- name: FindSopSettings :one
+SELECT * FROM company_sop_settings WHERE tenant_id = @tenant_id;
+
 -- name: UpdateSopSettings :one
-INSERT INTO company_sop_settings (tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min,
-                                  sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at)
-VALUES (@tenant_id, @sop_enabled, @speed_limit_kmh, @overspeed_min, @stop_max_min, @offline_min,
-        @sensor_timeout_min, @idle_min, sqlc.narg('fuel_price_per_litre'), @fuel_type, @idle_lph, sqlc.narg('updated_by'), now())
-ON CONFLICT (tenant_id) DO UPDATE SET
-  sop_enabled = EXCLUDED.sop_enabled, speed_limit_kmh = EXCLUDED.speed_limit_kmh, overspeed_min = EXCLUDED.overspeed_min,
-  stop_max_min = EXCLUDED.stop_max_min, offline_min = EXCLUDED.offline_min, sensor_timeout_min = EXCLUDED.sensor_timeout_min,
-  idle_min = EXCLUDED.idle_min, fuel_price_per_litre = EXCLUDED.fuel_price_per_litre, fuel_type = EXCLUDED.fuel_type, idle_lph = EXCLUDED.idle_lph,
-  updated_by = EXCLUDED.updated_by, updated_at = now()
+UPDATE company_sop_settings SET
+  sop_enabled = @sop_enabled, speed_limit_kmh = @speed_limit_kmh, overspeed_min = @overspeed_min,
+  stop_max_min = @stop_max_min, offline_min = @offline_min, sensor_timeout_min = @sensor_timeout_min,
+  idle_min = @idle_min, fuel_price_per_litre = sqlc.narg('fuel_price_per_litre'), fuel_type = @fuel_type, idle_lph = @idle_lph,
+  driving_limit_min = @driving_limit_min, rest_reset_min = @rest_reset_min, fuel_theft_min_l = @fuel_theft_min_l,
+  door_min_min = @door_min_min, temp_max_c = @temp_max_c, refuel_on = @refuel_on, fuel_theft_on = @fuel_theft_on,
+  door_on = @door_on, temp_on = @temp_on, score_period = @score_period,
+  tms_rules_at = CASE WHEN @from_tms::boolean THEN COALESCE(tms_rules_at, now()) ELSE tms_rules_at END,
+  updated_by = sqlc.narg('updated_by'), updated_by_name = sqlc.narg('updated_by_name'), updated_at = now(), saved_at = now()
+WHERE tenant_id = @tenant_id
 RETURNING *;
+
+-- name: ListEventSettings :many
+SELECT * FROM company_event_settings WHERE tenant_id = @tenant_id;
+
+-- name: UpsertEventSetting :exec
+INSERT INTO company_event_settings (tenant_id, event_key, active, scored, weight, recording_s,
+                                    scope_groups, scope_truck_types, scope_cargo_types, updated_by)
+VALUES (@tenant_id, @event_key, @active, @scored, @weight, sqlc.narg('recording_s'),
+        @scope_groups, @scope_truck_types, @scope_cargo_types, sqlc.narg('updated_by'))
+ON CONFLICT (tenant_id, event_key) DO UPDATE SET
+  active = EXCLUDED.active, scored = EXCLUDED.scored, weight = EXCLUDED.weight, recording_s = EXCLUDED.recording_s,
+  scope_groups = EXCLUDED.scope_groups, scope_truck_types = EXCLUDED.scope_truck_types,
+  scope_cargo_types = EXCLUDED.scope_cargo_types, updated_by = EXCLUDED.updated_by, updated_at = now();
+
+-- name: ListScopeVehicles :many
+-- What an event's scope is matched against. A truck never linked to
+-- master data has none of the three, so only events without a scope apply to it.
+SELECT v.id, COALESCE(g.master_data_id, '')::text AS group_id,
+       COALESCE(v.md_truck_type_id, '')::text AS truck_type_id, v.md_cargo_type_ids AS cargo_type_ids
+FROM vehicles v
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
+WHERE v.id = ANY(@ids::bigint[]);
 
 -- name: ListSopEnabledTenants :many
 SELECT * FROM company_sop_settings WHERE sop_enabled;

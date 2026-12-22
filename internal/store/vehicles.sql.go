@@ -21,7 +21,7 @@ func (q *Queries) ArchiveVehicle(ctx context.Context, id int64) error {
 }
 
 const assignVehicleDriver = `-- name: AssignVehicleDriver :one
-UPDATE vehicles SET current_driver_id = $2 WHERE id = $1 RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at
+UPDATE vehicles SET current_driver_id = $2 WHERE id = $1 RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at, md_truck_type_id, md_cargo_type_ids
 `
 
 type AssignVehicleDriverParams struct {
@@ -64,12 +64,14 @@ func (q *Queries) AssignVehicleDriver(ctx context.Context, arg AssignVehicleDriv
 		&i.MasterDataID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MdTruckTypeID,
+		&i.MdCargoTypeIds,
 	)
 	return i, err
 }
 
 const assignVehicleTracker = `-- name: AssignVehicleTracker :one
-UPDATE vehicles SET tracker_id = $2 WHERE id = $1 RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at
+UPDATE vehicles SET tracker_id = $2 WHERE id = $1 RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at, md_truck_type_id, md_cargo_type_ids
 `
 
 type AssignVehicleTrackerParams struct {
@@ -112,6 +114,8 @@ func (q *Queries) AssignVehicleTracker(ctx context.Context, arg AssignVehicleTra
 		&i.MasterDataID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MdTruckTypeID,
+		&i.MdCargoTypeIds,
 	)
 	return i, err
 }
@@ -154,7 +158,7 @@ INSERT INTO vehicles (
   $21, $22, $23,
   $24
 )
-RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at
+RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at, md_truck_type_id, md_cargo_type_ids
 `
 
 type CreateVehicleParams struct {
@@ -244,6 +248,8 @@ func (q *Queries) CreateVehicle(ctx context.Context, arg CreateVehicleParams) (V
 		&i.MasterDataID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MdTruckTypeID,
+		&i.MdCargoTypeIds,
 	)
 	return i, err
 }
@@ -404,7 +410,7 @@ func (q *Queries) GetLiveViewVehicle(ctx context.Context, id int64) (GetLiveView
 
 const getVehicle = `-- name: GetVehicle :one
 SELECT
-  v.id, v.tenant_id, v.license_plate, v.manufacturer, v.vehicle_type, v.box_type, v.unit_year, v.hull_no, v.fleet_group_id, v.status, v.garage, v.odometer, v.hourmeter, v.fuel_tank_liters, v.fuel_ratio_kmpl, v.axles, v.golongan_override, v.length_m, v.width_m, v.height_m, v.max_weight_kg, v.tracker_id, v.current_driver_id, v.notes, v.documents, v.external_ref, v.color, v.attributes, v.master_data_id, v.created_at, v.updated_at,
+  v.id, v.tenant_id, v.license_plate, v.manufacturer, v.vehicle_type, v.box_type, v.unit_year, v.hull_no, v.fleet_group_id, v.status, v.garage, v.odometer, v.hourmeter, v.fuel_tank_liters, v.fuel_ratio_kmpl, v.axles, v.golongan_override, v.length_m, v.width_m, v.height_m, v.max_weight_kg, v.tracker_id, v.current_driver_id, v.notes, v.documents, v.external_ref, v.color, v.attributes, v.master_data_id, v.created_at, v.updated_at, v.md_truck_type_id, v.md_cargo_type_ids,
   fg.name        AS fleet_group_name,
   e.full_name    AS driver_name,
   e.phone        AS driver_phone,
@@ -449,6 +455,8 @@ type GetVehicleRow struct {
 	MasterDataID     *string            `json:"master_data_id"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	MdTruckTypeID    *string            `json:"md_truck_type_id"`
+	MdCargoTypeIds   []string           `json:"md_cargo_type_ids"`
 	FleetGroupName   *string            `json:"fleet_group_name"`
 	DriverName       *string            `json:"driver_name"`
 	DriverPhone      *string            `json:"driver_phone"`
@@ -491,6 +499,8 @@ func (q *Queries) GetVehicle(ctx context.Context, id int64) (GetVehicleRow, erro
 		&i.MasterDataID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MdTruckTypeID,
+		&i.MdCargoTypeIds,
 		&i.FleetGroupName,
 		&i.DriverName,
 		&i.DriverPhone,
@@ -525,7 +535,7 @@ func (q *Queries) GetVehicleBehaviorConfig(ctx context.Context, id int64) (GetVe
 }
 
 const getVehicleRow = `-- name: GetVehicleRow :one
-SELECT id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at FROM vehicles WHERE id = $1
+SELECT id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at, md_truck_type_id, md_cargo_type_ids FROM vehicles WHERE id = $1
 `
 
 // The bare row, without GetVehicle's joins. Used where only the vehicle's own
@@ -566,6 +576,8 @@ func (q *Queries) GetVehicleRow(ctx context.Context, id int64) (Vehicle, error) 
 		&i.MasterDataID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MdTruckTypeID,
+		&i.MdCargoTypeIds,
 	)
 	return i, err
 }
@@ -703,7 +715,7 @@ func (q *Queries) ListTrackedVehicleIDsPage(ctx context.Context, arg ListTracked
 }
 
 const listUnpairedVehicles = `-- name: ListUnpairedVehicles :many
-SELECT id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at FROM vehicles
+SELECT id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at, md_truck_type_id, md_cargo_type_ids FROM vehicles
  WHERE tenant_id = $1 AND master_data_id IS NULL AND status <> 'archive'
  ORDER BY id
 `
@@ -752,6 +764,8 @@ func (q *Queries) ListUnpairedVehicles(ctx context.Context, tenantID int64) ([]V
 			&i.MasterDataID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MdTruckTypeID,
+			&i.MdCargoTypeIds,
 		); err != nil {
 			return nil, err
 		}
@@ -765,7 +779,7 @@ func (q *Queries) ListUnpairedVehicles(ctx context.Context, tenantID int64) ([]V
 
 const listVehicles = `-- name: ListVehicles :many
 SELECT
-  v.id, v.tenant_id, v.license_plate, v.manufacturer, v.vehicle_type, v.box_type, v.unit_year, v.hull_no, v.fleet_group_id, v.status, v.garage, v.odometer, v.hourmeter, v.fuel_tank_liters, v.fuel_ratio_kmpl, v.axles, v.golongan_override, v.length_m, v.width_m, v.height_m, v.max_weight_kg, v.tracker_id, v.current_driver_id, v.notes, v.documents, v.external_ref, v.color, v.attributes, v.master_data_id, v.created_at, v.updated_at,
+  v.id, v.tenant_id, v.license_plate, v.manufacturer, v.vehicle_type, v.box_type, v.unit_year, v.hull_no, v.fleet_group_id, v.status, v.garage, v.odometer, v.hourmeter, v.fuel_tank_liters, v.fuel_ratio_kmpl, v.axles, v.golongan_override, v.length_m, v.width_m, v.height_m, v.max_weight_kg, v.tracker_id, v.current_driver_id, v.notes, v.documents, v.external_ref, v.color, v.attributes, v.master_data_id, v.created_at, v.updated_at, v.md_truck_type_id, v.md_cargo_type_ids,
   fg.name     AS fleet_group_name,
   e.full_name AS driver_name,
   t.imei      AS tracker_imei
@@ -822,6 +836,8 @@ type ListVehiclesRow struct {
 	MasterDataID     *string            `json:"master_data_id"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	MdTruckTypeID    *string            `json:"md_truck_type_id"`
+	MdCargoTypeIds   []string           `json:"md_cargo_type_ids"`
 	FleetGroupName   *string            `json:"fleet_group_name"`
 	DriverName       *string            `json:"driver_name"`
 	TrackerImei      *string            `json:"tracker_imei"`
@@ -874,6 +890,8 @@ func (q *Queries) ListVehicles(ctx context.Context, arg ListVehiclesParams) ([]L
 			&i.MasterDataID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MdTruckTypeID,
+			&i.MdCargoTypeIds,
 			&i.FleetGroupName,
 			&i.DriverName,
 			&i.TrackerImei,
@@ -925,7 +943,7 @@ func (q *Queries) ListVehiclesByHull(ctx context.Context, hull string) ([]ListVe
 const pairVehicle = `-- name: PairVehicle :one
 UPDATE vehicles SET master_data_id = $2, updated_at = now()
  WHERE id = $1 AND master_data_id IS NULL
-RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at
+RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at, md_truck_type_id, md_cargo_type_ids
 `
 
 type PairVehicleParams struct {
@@ -971,6 +989,8 @@ func (q *Queries) PairVehicle(ctx context.Context, arg PairVehicleParams) (Vehic
 		&i.MasterDataID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MdTruckTypeID,
+		&i.MdCargoTypeIds,
 	)
 	return i, err
 }
@@ -1002,7 +1022,7 @@ SET license_plate     = COALESCE($2, license_plate),
     height_m          = COALESCE($20, height_m),
     max_weight_kg     = COALESCE($21, max_weight_kg)
 WHERE id = $1
-RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at
+RETURNING id, tenant_id, license_plate, manufacturer, vehicle_type, box_type, unit_year, hull_no, fleet_group_id, status, garage, odometer, hourmeter, fuel_tank_liters, fuel_ratio_kmpl, axles, golongan_override, length_m, width_m, height_m, max_weight_kg, tracker_id, current_driver_id, notes, documents, external_ref, color, attributes, master_data_id, created_at, updated_at, md_truck_type_id, md_cargo_type_ids
 `
 
 type UpdateVehicleParams struct {
@@ -1086,6 +1106,8 @@ func (q *Queries) UpdateVehicle(ctx context.Context, arg UpdateVehicleParams) (V
 		&i.MasterDataID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MdTruckTypeID,
+		&i.MdCargoTypeIds,
 	)
 	return i, err
 }

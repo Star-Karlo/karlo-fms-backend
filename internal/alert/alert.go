@@ -1,7 +1,11 @@
 package alert
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -14,6 +18,7 @@ import (
 	"github.com/karlo/fms-backend/internal/platform/conv"
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/platform/httpx"
+	"github.com/karlo/fms-backend/internal/sop"
 	"github.com/karlo/fms-backend/internal/store"
 )
 
@@ -40,8 +45,39 @@ type DTO struct {
 	CheckStatus  string     `json:"check_status"`
 	Note         *string    `json:"note"`
 	CheckedAt    *time.Time `json:"checked_at"`
-	// Who last changed check_status (a user id; the client resolves the name).
+	// Who last changed check_status: the FMS user id, nil for a TMS user, who has none.
 	CheckedBy *int64 `json:"checked_by"`
+	// CheckedByName is their name when they did it; nil when it was not known then.
+	CheckedByName *string `json:"checked_by_name"`
+	// EventKey is the SOP event type of alert_code; nil for a code that has none.
+	EventKey *string `json:"event_key"`
+	// AlarmID is the camera alarm behind the alert; its clips carry the same id.
+	AlarmID *string `json:"alarm_id"`
+	// LimitKmh is the speed limit in force when an SOP overspeed was raised
+	// (its limit_value holds minutes).
+	LimitKmh *float64 `json:"limit_kmh"`
+}
+
+// Payload is what an alert stores beside its columns.
+type Payload struct {
+	AlarmID  *string  `json:"alarm_id,omitempty"`
+	LimitKmh *float64 `json:"limit_kmh,omitempty"`
+}
+
+// JSON is the stored form.
+func (p Payload) JSON() []byte {
+	b, _ := json.Marshal(p) // a string and a finite number cannot fail
+	return b
+}
+
+// readPayload reads a stored payload; one that does not parse reads as empty,
+// so a bad row never breaks a list.
+func readPayload(b []byte) Payload {
+	var p Payload
+	if json.Unmarshal(b, &p) != nil {
+		return Payload{}
+	}
+	return p
 }
 
 // HistoryItem is a compact alert entry for the detail timeline.
@@ -79,6 +115,7 @@ func nameEN(code *string) string {
 }
 
 func fromList(a store.ListAlertsRow) DTO {
+	p := readPayload(a.Payload)
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
 		DriverID: a.DriverID, DriverName: a.DriverName, Source: a.Source, DeviceSource: a.DeviceSource,
@@ -86,10 +123,12 @@ func fromList(a store.ListAlertsRow) DTO {
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
 		CheckStatus: a.CheckStatus, Note: a.Note, CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
+		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
 	}
 }
 
 func fromGet(a store.GetAlertRow) DTO {
+	p := readPayload(a.Payload)
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
 		DriverID: a.DriverID, DriverName: a.DriverName, Source: a.Source, DeviceSource: a.DeviceSource,
@@ -97,6 +136,7 @@ func fromGet(a store.GetAlertRow) DTO {
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
 		CheckStatus: a.CheckStatus, Note: a.Note, CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
+		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
 	}
 }
 
@@ -107,6 +147,7 @@ type Handler struct {
 	pool      *db.Pool
 	cold      *coldstore.Store
 	alertDays int
+	names     auth.Names
 }
 
 // NewHandler builds the alert handler. Pass a nil cold store to disable the
@@ -115,6 +156,12 @@ func NewHandler(pool *db.Pool, cold *coldstore.Store, alertDays int) *Handler {
 	return &Handler{pool: pool, cold: cold, alertDays: alertDays}
 }
 
+// WithNames stores the name of whoever changes an alert's check status.
+func (h *Handler) WithNames(n auth.Names) *Handler { h.names = n; return h }
+
+// permFollowUp is the TMS permission to follow up an alert.
+const permFollowUp = "dispatch.incident.followUp"
+
 // Routes mounts alert endpoints.
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/alert-taxonomy", h.taxonomy)
@@ -122,9 +169,9 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/alerts/summary", h.summary)
 	r.Get("/v1/alerts", h.list)
 	r.Get("/v1/alerts/{id}", h.get)
+	r.Patch("/v1/alerts/{id}/check", h.check)
 	r.Group(func(mr chi.Router) {
 		mr.Use(auth.RequireRole(auth.RoleOperator))
-		mr.Patch("/v1/alerts/{id}/check", h.check)
 		// Distinct prefix — "/v1/alerts/check-all" collides with the /v1/alerts/{id}
 		// param route in chi and 405s.
 		mr.Post("/v1/notifications/mark-all-read", h.checkAll)
@@ -141,10 +188,11 @@ func (h *Handler) Routes(r chi.Router) {
 //	@Router		/v1/notifications/mark-all-read [post]
 func (h *Handler) checkAll(w http.ResponseWriter, r *http.Request) {
 	tid := auth.TenantID(r.Context())
+	by, byName := h.caller(r.Context())
 	var n int64
 	err := db.Tx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
 		var err error
-		n, err = store.New(tx).CheckAllAlerts(r.Context())
+		n, err = store.New(tx).CheckAllAlerts(r.Context(), store.CheckAllAlertsParams{CheckedBy: by, CheckedByName: byName})
 		return err
 	})
 	if err != nil {
@@ -152,6 +200,15 @@ func (h *Handler) checkAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]int64{"checked": n})
+}
+
+// caller is who to record as having checked an alert. The id is nil for a TMS
+// user, who has no FMS user row.
+func (h *Handler) caller(ctx context.Context) (id *int64, name *string) {
+	if uid := auth.UserID(ctx); uid != 0 {
+		id = &uid
+	}
+	return id, auth.CallerName(ctx, h.names)
 }
 
 // taxonomy godoc
@@ -164,6 +221,30 @@ func (h *Handler) checkAll(w http.ResponseWriter, r *http.Request) {
 //	@Router		/v1/alert-taxonomy [get]
 func (h *Handler) taxonomy(w http.ResponseWriter, _ *http.Request) {
 	httpx.JSON(w, http.StatusOK, Taxonomy)
+}
+
+// queryTime reads an optional time from the query string.
+func queryTime(q url.Values, param string) (pgtype.Timestamptz, error) {
+	v := q.Get(param)
+	if v == "" {
+		return pgtype.Timestamptz{}, nil
+	}
+	t, err := httpx.ParseTime(v)
+	if err != nil {
+		return pgtype.Timestamptz{}, &httpx.ParamError{Param: param, Msg: param + ": " + err.Error()}
+	}
+	return pgtype.Timestamptz{Time: t, Valid: true}, nil
+}
+
+// querySop reads sop=1, the switch that keeps only what the company's SOP counts.
+func querySop(q url.Values) (bool, error) {
+	switch q.Get("sop") {
+	case "", "0":
+		return false, nil
+	case "1":
+		return true, nil
+	}
+	return false, &httpx.ParamError{Param: "sop", Msg: "sop must be 1"}
 }
 
 func tsFromQuery(r *http.Request, key string) pgtype.Timestamptz {
@@ -283,30 +364,50 @@ func deref(s *string) string {
 
 // list godoc
 //
-//	@Summary	List alerts (Notification feed)
-//	@Tags		alerts
-//	@Security	BearerAuth
-//	@Produce	json
-//	@Param		q				query		string	false	"search"
-//	@Param		check_status	query		string	false	"unchecked|followed_up|checked|false_alert (or 'open' = unchecked+followed_up)"
-//	@Param		device_source	query		string	false	"gps|camera"
-//	@Param		severity		query		string	false	"urgent|important|info"
-//	@Param		alert_code		query		string	false	"taxonomy code"
-//	@Param		vehicle_id		query		int		false	"vehicle filter"
-//	@Param		from			query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
-//	@Param		to				query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
-//	@Success	200	{object}	httpx.List[alert.DTO]
-//	@Router		/v1/alerts [get]
+//	@Summary		List alerts (Notification feed)
+//	@Description	Newest first. With `sop=1`, only alerts of the ten SOP event types whose type is switched on and whose scope includes the alert's truck; `total` counts the same.
+//	@Tags			alerts
+//	@Security		BearerAuth
+//	@Produce		json
+//	@Param			q				query		string	false	"search"
+//	@Param			check_status	query		string	false	"unchecked|followed_up|checked|false_alert (or 'open' = unchecked+followed_up)"
+//	@Param			device_source	query		string	false	"gps|camera"
+//	@Param			severity		query		string	false	"urgent|important|info"
+//	@Param			alert_code		query		string	false	"taxonomy code"
+//	@Param			vehicle_id		query		int		false	"vehicle filter"
+//	@Param			from			query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			to				query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
+//	@Param			sop				query		int		false	"1 = only what the company's SOP counts"	Enums(1)
+//	@Param			limit			query		int		false	"page size (default 50, max 500)"
+//	@Param			offset			query		int		false	"rows to skip"
+//	@Success		200				{object}	httpx.List[alert.DTO]
+//	@Failure		400				{object}	map[string]string
+//	@Failure		500				{object}	map[string]string
+//	@Router			/v1/alerts [get]
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	p := httpx.ParseList(r)
 	q := r.URL.Query()
-	var vehicleID *int64
-	if v := q.Get("vehicle_id"); v != "" {
-		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
-			vehicleID = &id
-		}
+	vehicleID, err := httpx.QueryID(q, "vehicle_id")
+	if err != nil {
+		httpx.InvalidQuery(w, err)
+		return
 	}
-	from, to := tsFromQuery(r, "from"), tsFromQuery(r, "to")
+	from, err := queryTime(q, "from")
+	if err != nil {
+		httpx.InvalidQuery(w, err)
+		return
+	}
+	to, err := queryTime(q, "to")
+	if err != nil {
+		httpx.InvalidQuery(w, err)
+		return
+	}
+	sopOnly, err := querySop(q)
+	if err != nil {
+		httpx.InvalidQuery(w, err)
+		return
+	}
+	codes, eventKeys := sop.CodeKeys()
 	tid := auth.EffectiveTenant(r) // platform_admin may pass ?account_id to read another account
 
 	// Hot query bounds. When the range reaches into cold storage, the hot side is
@@ -323,12 +424,14 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		Q: conv.StrPtr(p.Q), CheckStatus: conv.StrPtr(q.Get("check_status")),
 		DeviceSource: conv.StrPtr(q.Get("device_source")), Severity: conv.StrPtr(q.Get("severity")),
 		AlertCode: conv.StrPtr(q.Get("alert_code")), VehicleID: vehicleID,
-		From: hotFrom, To: to, Lim: int32(p.Limit), Off: int32(p.Offset),
+		From: hotFrom, To: to, Sop: sopOnly, EventCodes: codes, EventKeys: eventKeys,
+		Lim: int32(p.Limit), Off: int32(p.Offset),
 	}
 	countParams := store.CountAlertsParams{
 		Q: conv.StrPtr(p.Q), CheckStatus: conv.StrPtr(q.Get("check_status")),
 		DeviceSource: conv.StrPtr(q.Get("device_source")), Severity: conv.StrPtr(q.Get("severity")),
 		AlertCode: conv.StrPtr(q.Get("alert_code")), VehicleID: vehicleID, From: hotFrom, To: to,
+		Sop: sopOnly, EventCodes: codes, EventKeys: eventKeys,
 	}
 
 	if !useCold {
@@ -348,7 +451,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			return err
 		})
 		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, err.Error())
+			httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
 			return
 		}
 		httpx.JSON(w, http.StatusOK, httpx.List[DTO]{Items: items, Total: total})
@@ -359,11 +462,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	// page is then sliced across the two tiers.
 	filter := alertFilter{
 		q: p.Q, checkStatus: q.Get("check_status"), deviceSource: q.Get("device_source"),
-		severity: q.Get("severity"), alertCode: q.Get("alert_code"), vehicleID: vehicleID,
+		severity: q.Get("severity"), alertCode: q.Get("alert_code"), vehicleID: vehicleID, sop: sopOnly,
 	}
 	coldRows, err := h.coldAlerts(r.Context(), tid, from.Time, to, filter)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cold read: "+err.Error())
+		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", "cold read: "+err.Error())
 		return
 	}
 	var hotTotal int64
@@ -372,7 +475,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		hotTotal, e = store.New(tx).CountAlerts(r.Context(), countParams)
 		return e
 	}); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, err.Error())
+		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
 		return
 	}
 	total := hotTotal + int64(len(coldRows))
@@ -396,7 +499,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		}); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, err.Error())
+			httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
 			return
 		}
 	}
@@ -496,52 +599,60 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 
 // check godoc
 //
-//	@Summary	Set an alert's lifecycle status (unchecked=open / followed_up / checked=resolved / false_alert)
-//	@Tags		alerts
-//	@Security	BearerAuth
-//	@Accept		json
-//	@Produce	json
-//	@Param		id		path		int					true	"alert id"
-//	@Param		body	body		alert.CheckRequest	true	"status"
-//	@Success	200		{object}	alert.DTO
-//	@Router		/v1/alerts/{id}/check [patch]
+//	@Summary		Set an alert's lifecycle status (unchecked=open / followed_up / checked=resolved / false_alert)
+//	@Description	Stores who did it and when, and answers with the whole alert. Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.
+//	@Tags			alerts
+//	@Security		BearerAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		int					true	"alert id"
+//	@Param			body	body		alert.CheckRequest	true	"status"
+//	@Success		200		{object}	alert.DTO
+//	@Failure		400		{object}	map[string]string
+//	@Failure		403		{object}	map[string]string
+//	@Failure		404		{object}	map[string]string
+//	@Failure		500		{object}	map[string]string
+//	@Router			/v1/alerts/{id}/check [patch]
 func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
+	if !auth.Allowed(r.Context(), auth.RoleOperator, permFollowUp) {
+		httpx.ErrorCode(w, http.StatusForbidden, "FORBIDDEN", "", "you may not follow up alerts")
+		return
+	}
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "invalid id")
+		httpx.ErrorCode(w, http.StatusBadRequest, "INVALID_QUERY", "id", "invalid id")
 		return
 	}
 	var req CheckRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "invalid body")
+		httpx.ErrorCode(w, http.StatusBadRequest, "INVALID_BODY", "", "invalid body")
 		return
 	}
 	switch req.CheckStatus {
 	case "unchecked", "followed_up", "checked", "false_alert":
 	default:
-		httpx.Error(w, http.StatusBadRequest, "invalid check_status")
+		httpx.ErrorCode(w, http.StatusBadRequest, "INVALID_CHECK_STATUS", "check_status", "invalid check_status")
 		return
 	}
-	tid := auth.TenantID(r.Context())
-	var by *int64
-	if uid := auth.UserID(r.Context()); uid != 0 {
-		by = &uid
-	}
+	by, byName := h.caller(r.Context())
 	var dto DTO
-	err = db.Tx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
-		a, err := store.New(tx).UpdateAlertCheck(r.Context(), store.UpdateAlertCheckParams{ID: id, CheckStatus: req.CheckStatus, Note: req.Note, CheckedBy: by})
-		if err != nil {
+	err = db.Tx(r.Context(), h.pool, auth.TenantID(r.Context()), func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if _, err := q.UpdateAlertCheck(r.Context(), store.UpdateAlertCheckParams{
+			ID: id, CheckStatus: req.CheckStatus, Note: req.Note, CheckedBy: by, CheckedByName: byName,
+		}); err != nil {
 			return err
 		}
-		dto = DTO{
-			ID: a.ID, VehicleID: a.VehicleID, AlertCode: a.AlertCode, AlertName: a.AlertName,
-			NameEN: nameEN(a.AlertCode), Severity: a.Severity, CheckStatus: a.CheckStatus, Note: a.Note,
-			OccurredAt: conv.Time(a.OccurredAt), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
-		}
-		return nil
+		a, err := q.GetAlert(r.Context(), id)
+		dto = fromGet(a)
+		return err
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.ErrorCode(w, http.StatusNotFound, "ALERT_NOT_FOUND", "", "alert not found")
+		return
+	}
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, err.Error())
+		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
 		return
 	}
 	httpx.JSON(w, http.StatusOK, dto)

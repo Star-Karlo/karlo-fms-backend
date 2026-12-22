@@ -2,11 +2,11 @@ package authctx
 
 // The TMS permission catalogue.
 //
-// Unlike FMS, TMS's gating feature is currently the same as the key's prefix in
-// every case — `order.read` is gated by `order`. That is a property of this
-// catalogue, not of the model, and it is stated explicitly rather than derived
-// so that the first TMS permission needing a different gate is a one-line
-// change here instead of a rewrite of the checking logic.
+// Unlike FMS, TMS's gating feature is usually the same as the key's prefix:
+// `order.read` is gated by `order`. driver.* is the exception (gated by
+// masterData). The feature is stated explicitly rather than derived, so an
+// exception is a one-line change here instead of a rewrite of the checking
+// logic.
 var tmsCatalog = Catalog{
 	"order.read":          {Key: "order.read", Feature: "order", Group: "Orders", Label: "View orders"},
 	"order.create":        {Key: "order.create", Feature: "order", Group: "Orders", Label: "Create orders"},
@@ -26,6 +26,15 @@ var tmsCatalog = Catalog{
 	"order.allowance.read":     {Key: "order.allowance.read", Feature: "order", Group: "Driver allowance", Label: "View driver allowance"},
 	"order.allowance.write":    {Key: "order.allowance.write", Feature: "order", Group: "Driver allowance", Label: "Set driver allowance"},
 	"order.allowance.finalise": {Key: "order.allowance.finalise", Feature: "order", Group: "Driver allowance", Label: "Finalise driver allowance"},
+	// The rules behind the figures: fuel rates, uang makan, biaya inap and the
+	// company's own components. Its own key rather than one of the three
+	// above, because setting what ONE driver is handed and setting what EVERY
+	// driver will be handed from now on are different trusts — and rather
+	// than collaboration.manageMember, which is where it used to live only
+	// because the settings ride on the company document. Deciding fuel rates
+	// is not managing members, and gating it that way meant a planner could
+	// set an order's allowance but not the rates it was computed from.
+	"order.allowance.configure": {Key: "order.allowance.configure", Feature: "order", Group: "Driver allowance", Label: "Configure trip allowance rules"},
 
 	// Dispatch.
 	//
@@ -45,6 +54,20 @@ var tmsCatalog = Catalog{
 	"dispatch.read":    {Key: "dispatch.read", Feature: "dispatch", Group: "Dispatch", Label: "View candidate trucks and routes"},
 	"dispatch.assign":  {Key: "dispatch.assign", Feature: "dispatch", Group: "Dispatch", Label: "Assign a truck to an order"},
 	"dispatch.reroute": {Key: "dispatch.reroute", Feature: "dispatch", Group: "Dispatch", Label: "Re-plan a route on demand"},
+
+	// Separate from dispatch.read because watching the Control Tower map and
+	// acting on what it shows are different trusts: following up an incident
+	// or speaking into a driver's cab is not something every viewer should do,
+	// and a company's SOP limits change what every planner is alerted about.
+	// Gated by dispatch rather than a feature of their own, so every company
+	// that has the Control Tower can grant them without a new sale. FMS checks
+	// them, not this service.
+	"dispatch.incident.read":     {Key: "dispatch.incident.read", Feature: "dispatch", Group: "Dispatch", Label: "View incidents, Driver Behavior and Dashcam"},
+	"dispatch.incident.followUp": {Key: "dispatch.incident.followUp", Feature: "dispatch", Group: "Dispatch", Label: "Follow up incidents, send voice messages, start live calls"},
+	"sop.sensor.read":            {Key: "sop.sensor.read", Feature: "dispatch", Group: "SOP Setting", Label: "View Sensor Armada"},
+	"sop.sensor.update":          {Key: "sop.sensor.update", Feature: "dispatch", Group: "SOP Setting", Label: "Change Sensor Armada; shows the Atur SOP link"},
+	"sop.driving.read":           {Key: "sop.driving.read", Feature: "dispatch", Group: "SOP Setting", Label: "View Driving Monitoring System"},
+	"sop.driving.update":         {Key: "sop.driving.update", Feature: "dispatch", Group: "SOP Setting", Label: "Change Driving Monitoring System; shows the Atur Skor link"},
 
 	// Form configuration. Deciding which fields an agreement or order demands
 	// changes what every colleague sees, so it is an administrative act rather
@@ -71,6 +94,27 @@ var tmsCatalog = Catalog{
 	"agreement.approveRevision": {Key: "agreement.approveRevision", Feature: "agreement", Group: "Agreements", Label: "Approve or reject an amendment"},
 	"agreement.priceHistory":    {Key: "agreement.priceHistory", Feature: "agreement", Group: "Agreements", Label: "View price history"},
 
+	// Feasibility orders lead to agreements, so they are sold with them. The
+	// "Parent/Section" group is how the role editor shows the design's three
+	// sections; it is presentation only, so no catalogue column carries it.
+	"feasibility-order.read":            {Key: "feasibility-order.read", Feature: "agreement", Group: "Feasibility Order/Umum", Label: "View feasibility order"},
+	"feasibility-order.detail.read":     {Key: "feasibility-order.detail.read", Feature: "agreement", Group: "Feasibility Order/Umum", Label: "View detail & cost analysis"},
+	"feasibility-order.export":          {Key: "feasibility-order.export", Feature: "agreement", Group: "Feasibility Order/Umum", Label: "Export feasibility order data"},
+	"feasibility-order.document.export": {Key: "feasibility-order.document.export", Feature: "agreement", Group: "Feasibility Order/Umum", Label: "Export submission document"},
+	"feasibility-order.create":          {Key: "feasibility-order.create", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Create feasibility order"},
+	"feasibility-order.update":          {Key: "feasibility-order.update", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Edit & recalculate draft"},
+	"feasibility-order.submit":          {Key: "feasibility-order.submit", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Submit for approval"},
+	"feasibility-order.withdraw":        {Key: "feasibility-order.withdraw", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Withdraw submission"},
+	"feasibility-order.revise":          {Key: "feasibility-order.revise", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Revise feasibility order"},
+	"feasibility-order.duplicate":       {Key: "feasibility-order.duplicate", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Duplicate feasibility order"},
+	"feasibility-order.cancel":          {Key: "feasibility-order.cancel", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Cancel feasibility order"},
+	"feasibility-order.convert":         {Key: "feasibility-order.convert", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Convert to agreement"},
+	"feasibility-order.renewal.create":  {Key: "feasibility-order.renewal.create", Feature: "agreement", Group: "Feasibility Order/Maker", Label: "Create renewal recalculation"},
+	"feasibility-order.approval.read":   {Key: "feasibility-order.approval.read", Feature: "agreement", Group: "Feasibility Order/Approver", Label: "View approval queue"},
+	"feasibility-order.approve":         {Key: "feasibility-order.approve", Feature: "agreement", Group: "Feasibility Order/Approver", Label: "Approve feasibility order"},
+	"feasibility-order.reject":          {Key: "feasibility-order.reject", Feature: "agreement", Group: "Feasibility Order/Approver", Label: "Reject feasibility order"},
+	"feasibility-order.return":          {Key: "feasibility-order.return", Feature: "agreement", Group: "Feasibility Order/Approver", Label: "Return for revision"},
+
 	"invoice.read":    {Key: "invoice.read", Feature: "invoice", Group: "Invoicing", Label: "View invoices"},
 	"invoice.create":  {Key: "invoice.create", Feature: "invoice", Group: "Invoicing", Label: "Create invoices"},
 	"invoice.update":  {Key: "invoice.update", Feature: "invoice", Group: "Invoicing", Label: "Change invoice status"},
@@ -88,6 +132,16 @@ var tmsCatalog = Catalog{
 	"truck.delete":       {Key: "truck.delete", Feature: "truck", Group: "Fleet", Label: "Remove trucks"},
 	"truck.addDriver":    {Key: "truck.addDriver", Feature: "truck", Group: "Fleet", Label: "Pair a driver"},
 	"truck.deleteDriver": {Key: "truck.deleteDriver", Feature: "truck", Group: "Fleet", Label: "Unpair a driver"},
+	// Taking a truck out of use is a different trust than editing its data.
+	"truck.setStatus": {Key: "truck.setStatus", Feature: "truck", Group: "Fleet", Label: "Activate or deactivate trucks"},
+
+	// Drivers were under masterData.* with cargo types and trackers. Gated by
+	// masterData, not a "driver" feature no company has, so moving them
+	// takes nothing away.
+	"driver.read":   {Key: "driver.read", Feature: "masterData", Group: "Drivers", Label: "View drivers"},
+	"driver.create": {Key: "driver.create", Feature: "masterData", Group: "Drivers", Label: "Add drivers"},
+	"driver.update": {Key: "driver.update", Feature: "masterData", Group: "Drivers", Label: "Edit drivers and their documents"},
+	"driver.delete": {Key: "driver.delete", Feature: "masterData", Group: "Drivers", Label: "Remove drivers"},
 
 	"warehouse.read":   {Key: "warehouse.read", Feature: "warehouse", Group: "Locations", Label: "View warehouses"},
 	"warehouse.create": {Key: "warehouse.create", Feature: "warehouse", Group: "Locations", Label: "Add warehouses"},
@@ -101,6 +155,11 @@ var tmsCatalog = Catalog{
 
 	"dashboard.read":   {Key: "dashboard.read", Feature: "dashboard", Group: "Dashboard", Label: "View dashboard"},
 	"dashboard.export": {Key: "dashboard.export", Feature: "dashboard", Group: "Dashboard", Label: "Export dashboard data"},
+	// Truck Insight tabs. They only hide a tab in the console: every tab reads
+	// the same data, so no service can refuse one.
+	"dashboard.insight.fleet":     {Key: "dashboard.insight.fleet", Feature: "dashboard", Group: "Dashboard", Label: "Truck Insight: Fleet tab"},
+	"dashboard.insight.documents": {Key: "dashboard.insight.documents", Feature: "dashboard", Group: "Dashboard", Label: "Truck Insight: Documents tab"},
+	"dashboard.insight.fuel":      {Key: "dashboard.insight.fuel", Feature: "dashboard", Group: "Dashboard", Label: "Truck Insight: Fuel tab"},
 
 	"notification.read":   {Key: "notification.read", Feature: "notification", Group: "Notifications", Label: "View notifications"},
 	"notification.update": {Key: "notification.update", Feature: "notification", Group: "Notifications", Label: "Manage notification settings"},
@@ -126,4 +185,29 @@ var tmsCatalog = Catalog{
 
 	"telemetry.read":   {Key: "telemetry.read", Feature: "telemetry", Group: "Telemetry", Label: "View vehicle positions"},
 	"telemetry.export": {Key: "telemetry.export", Feature: "telemetry", Group: "Telemetry", Label: "Export telemetry"},
+}
+
+// DefaultTMSFeatures is what a new company gets on TMS.
+//
+// Excludes accounting and telemetry: those are the separately sold ones, and a
+// company gets them when someone decides they should.
+func DefaultTMSFeatures() []string {
+	return []string{
+		"order", "agreement", "invoice", "shipment",
+		"truck", "warehouse", "customer", "dashboard", "notification",
+		// Dispatch and form configuration are part of the base product. They
+		// are listed here because a feature absent from this list is a feature
+		// no new company is granted, and every permission gating on it then
+		// denies for everyone — silently, since a denied permission looks
+		// exactly like one nobody was given.
+		//
+		// routing.advanced is deliberately NOT here: it is the sold one.
+		"dispatch", "configuration",
+		// Administration and reference data. Granted by default so gating the
+		// keys that depend on them changes nothing for an existing company,
+		// and so no company can lose the ability to administer itself by
+		// accident. Migration 000002's backfill already granted both; they
+		// were simply never declared as features.
+		"collaboration", "masterData",
+	}
 }

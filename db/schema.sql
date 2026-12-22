@@ -121,7 +121,9 @@ CREATE TABLE vehicles (
   -- kept in step with db/migrations by hand, which 0042 did not do.
   master_data_id    text,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  updated_at        timestamptz NOT NULL DEFAULT now()
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  md_truck_type_id  text,
+  md_cargo_type_ids text[] NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE alerts (
@@ -148,7 +150,8 @@ CREATE TABLE alerts (
   checked_at   timestamptz,
   checked_by   bigint,
   payload      jsonb NOT NULL DEFAULT '{}',
-  created_at   timestamptz NOT NULL DEFAULT now()
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  checked_by_name text
 );
 
 CREATE TABLE notification_rules (
@@ -397,7 +400,36 @@ CREATE TABLE company_sop_settings (
   fuel_type            text NOT NULL DEFAULT 'biosolar',
   idle_lph             numeric NOT NULL DEFAULT 2.5,
   updated_by           bigint,
-  updated_at           timestamptz NOT NULL DEFAULT now()
+  updated_at           timestamptz NOT NULL DEFAULT now(),
+  driving_limit_min    int     NOT NULL DEFAULT 240,
+  rest_reset_min       int     NOT NULL DEFAULT 30,
+  fuel_theft_min_l     numeric NOT NULL DEFAULT 5,
+  door_min_min         int     NOT NULL DEFAULT 0,
+  temp_max_c           numeric NOT NULL DEFAULT 8,
+  refuel_on            boolean NOT NULL DEFAULT true,
+  fuel_theft_on        boolean NOT NULL DEFAULT true,
+  door_on              boolean NOT NULL DEFAULT true,
+  temp_on              boolean NOT NULL DEFAULT true,
+  score_period         text    NOT NULL DEFAULT 'daily',
+  recording_job_ids    text[]  NOT NULL DEFAULT '{}',
+  tms_rules_at         timestamptz,
+  updated_by_name      text,
+  saved_at             timestamptz
+);
+
+CREATE TABLE company_event_settings (
+  tenant_id         bigint  NOT NULL REFERENCES tenants(id),
+  event_key         text    NOT NULL,
+  active            boolean NOT NULL DEFAULT true,
+  scored            boolean NOT NULL DEFAULT true,
+  weight            numeric NOT NULL DEFAULT 1,
+  recording_s       int,
+  scope_groups      text[]  NOT NULL DEFAULT '{}',
+  scope_truck_types text[]  NOT NULL DEFAULT '{}',
+  scope_cargo_types text[]  NOT NULL DEFAULT '{}',
+  updated_by        bigint,
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, event_key)
 );
 
 CREATE TABLE fuel_prices (
@@ -416,6 +448,7 @@ CREATE TABLE sop_runs (
   vehicle_id bigint NOT NULL,
   code       text   NOT NULL,
   since      timestamptz NOT NULL,
+  raised     boolean NOT NULL DEFAULT false,
   PRIMARY KEY (tenant_id, vehicle_id, code)
 );
 

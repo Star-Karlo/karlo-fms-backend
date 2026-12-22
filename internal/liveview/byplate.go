@@ -80,11 +80,11 @@ func (h *Handler) resolvePlate(w http.ResponseWriter, r *http.Request) (int64, b
 	plate := chi.URLParam(r, "plate")
 	id, _, ok, err := h.svc.VehicleIDByPlate(r.Context(), auth.EffectiveTenant(r), plate)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, err.Error())
+		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
 		return 0, false
 	}
 	if !ok {
-		httpx.Error(w, http.StatusNotFound, "no vehicle with plate "+plate+" in this account")
+		httpx.ErrorCode(w, http.StatusNotFound, "VEHICLE_NOT_FOUND", "", "no vehicle with plate "+plate+" in this account")
 		return 0, false
 	}
 	return id, true
@@ -171,7 +171,10 @@ func (h *Handler) behaviorByPlate(w http.ResponseWriter, r *http.Request) {
 //	@Param			from	query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			to		query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Success		200	{object}	liveview.FuelTrip
+//	@Failure		400	{object}	map[string]string
 //	@Failure		404	{object}	map[string]string
+//	@Failure		500	{object}	map[string]string
+//	@Failure		502	{object}	map[string]string
 //	@Router			/v1/vehicles/by-plate/{plate}/fuel-trip [get]
 func (h *Handler) fuelTripByPlate(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.resolvePlate(w, r)

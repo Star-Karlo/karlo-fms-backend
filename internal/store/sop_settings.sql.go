@@ -11,10 +11,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const findSopSettings = `-- name: FindSopSettings :one
+SELECT tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min, sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at, driving_limit_min, rest_reset_min, fuel_theft_min_l, door_min_min, temp_max_c, refuel_on, fuel_theft_on, door_on, temp_on, score_period, recording_job_ids, tms_rules_at, updated_by_name, saved_at FROM company_sop_settings WHERE tenant_id = $1
+`
+
+func (q *Queries) FindSopSettings(ctx context.Context, tenantID int64) (CompanySopSetting, error) {
+	row := q.db.QueryRow(ctx, findSopSettings, tenantID)
+	var i CompanySopSetting
+	err := row.Scan(
+		&i.TenantID,
+		&i.SopEnabled,
+		&i.SpeedLimitKmh,
+		&i.OverspeedMin,
+		&i.StopMaxMin,
+		&i.OfflineMin,
+		&i.SensorTimeoutMin,
+		&i.IdleMin,
+		&i.FuelPricePerLitre,
+		&i.FuelType,
+		&i.IdleLph,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+		&i.DrivingLimitMin,
+		&i.RestResetMin,
+		&i.FuelTheftMinL,
+		&i.DoorMinMin,
+		&i.TempMaxC,
+		&i.RefuelOn,
+		&i.FuelTheftOn,
+		&i.DoorOn,
+		&i.TempOn,
+		&i.ScorePeriod,
+		&i.RecordingJobIds,
+		&i.TmsRulesAt,
+		&i.UpdatedByName,
+		&i.SavedAt,
+	)
+	return i, err
+}
+
 const getSopSettings = `-- name: GetSopSettings :one
 INSERT INTO company_sop_settings (tenant_id) VALUES ($1)
 ON CONFLICT (tenant_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id
-RETURNING tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min, sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at
+RETURNING tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min, sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at, driving_limit_min, rest_reset_min, fuel_theft_min_l, door_min_min, temp_max_c, refuel_on, fuel_theft_on, door_on, temp_on, score_period, recording_job_ids, tms_rules_at, updated_by_name, saved_at
 `
 
 // Always answers: the row is created with the defaults on first read.
@@ -35,6 +74,20 @@ func (q *Queries) GetSopSettings(ctx context.Context, tenantID int64) (CompanySo
 		&i.IdleLph,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.DrivingLimitMin,
+		&i.RestResetMin,
+		&i.FuelTheftMinL,
+		&i.DoorMinMin,
+		&i.TempMaxC,
+		&i.RefuelOn,
+		&i.FuelTheftOn,
+		&i.DoorOn,
+		&i.TempOn,
+		&i.ScorePeriod,
+		&i.RecordingJobIds,
+		&i.TmsRulesAt,
+		&i.UpdatedByName,
+		&i.SavedAt,
 	)
 	return i, err
 }
@@ -100,6 +153,42 @@ func (q *Queries) LatestFuelPrice(ctx context.Context, fuelType string) (FuelPri
 	return i, err
 }
 
+const listEventSettings = `-- name: ListEventSettings :many
+SELECT tenant_id, event_key, active, scored, weight, recording_s, scope_groups, scope_truck_types, scope_cargo_types, updated_by, updated_at FROM company_event_settings WHERE tenant_id = $1
+`
+
+func (q *Queries) ListEventSettings(ctx context.Context, tenantID int64) ([]CompanyEventSetting, error) {
+	rows, err := q.db.Query(ctx, listEventSettings, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CompanyEventSetting{}
+	for rows.Next() {
+		var i CompanyEventSetting
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.EventKey,
+			&i.Active,
+			&i.Scored,
+			&i.Weight,
+			&i.RecordingS,
+			&i.ScopeGroups,
+			&i.ScopeTruckTypes,
+			&i.ScopeCargoTypes,
+			&i.UpdatedBy,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFuelPrices = `-- name: ListFuelPrices :many
 SELECT id, fuel_type, price, effective_from, source, note, created_by, created_at FROM fuel_prices ORDER BY fuel_type, effective_from DESC
 `
@@ -133,8 +222,50 @@ func (q *Queries) ListFuelPrices(ctx context.Context) ([]FuelPrice, error) {
 	return items, nil
 }
 
+const listScopeVehicles = `-- name: ListScopeVehicles :many
+SELECT v.id, COALESCE(g.master_data_id, '')::text AS group_id,
+       COALESCE(v.md_truck_type_id, '')::text AS truck_type_id, v.md_cargo_type_ids AS cargo_type_ids
+FROM vehicles v
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
+WHERE v.id = ANY($1::bigint[])
+`
+
+type ListScopeVehiclesRow struct {
+	ID           int64    `json:"id"`
+	GroupID      string   `json:"group_id"`
+	TruckTypeID  string   `json:"truck_type_id"`
+	CargoTypeIds []string `json:"cargo_type_ids"`
+}
+
+// What an event's scope is matched against. A truck never linked to
+// master data has none of the three, so only events without a scope apply to it.
+func (q *Queries) ListScopeVehicles(ctx context.Context, ids []int64) ([]ListScopeVehiclesRow, error) {
+	rows, err := q.db.Query(ctx, listScopeVehicles, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListScopeVehiclesRow{}
+	for rows.Next() {
+		var i ListScopeVehiclesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GroupID,
+			&i.TruckTypeID,
+			&i.CargoTypeIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSopEnabledTenants = `-- name: ListSopEnabledTenants :many
-SELECT tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min, sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at FROM company_sop_settings WHERE sop_enabled
+SELECT tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min, sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at, driving_limit_min, rest_reset_min, fuel_theft_min_l, door_min_min, temp_max_c, refuel_on, fuel_theft_on, door_on, temp_on, score_period, recording_job_ids, tms_rules_at, updated_by_name, saved_at FROM company_sop_settings WHERE sop_enabled
 `
 
 func (q *Queries) ListSopEnabledTenants(ctx context.Context) ([]CompanySopSetting, error) {
@@ -160,6 +291,20 @@ func (q *Queries) ListSopEnabledTenants(ctx context.Context) ([]CompanySopSettin
 			&i.IdleLph,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.DrivingLimitMin,
+			&i.RestResetMin,
+			&i.FuelTheftMinL,
+			&i.DoorMinMin,
+			&i.TempMaxC,
+			&i.RefuelOn,
+			&i.FuelTheftOn,
+			&i.DoorOn,
+			&i.TempOn,
+			&i.ScorePeriod,
+			&i.RecordingJobIds,
+			&i.TmsRulesAt,
+			&i.UpdatedByName,
+			&i.SavedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -211,20 +356,20 @@ func (q *Queries) ListTenantVehiclesWithTracker(ctx context.Context, tenantID in
 }
 
 const updateSopSettings = `-- name: UpdateSopSettings :one
-INSERT INTO company_sop_settings (tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min,
-                                  sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10, $11, $12, now())
-ON CONFLICT (tenant_id) DO UPDATE SET
-  sop_enabled = EXCLUDED.sop_enabled, speed_limit_kmh = EXCLUDED.speed_limit_kmh, overspeed_min = EXCLUDED.overspeed_min,
-  stop_max_min = EXCLUDED.stop_max_min, offline_min = EXCLUDED.offline_min, sensor_timeout_min = EXCLUDED.sensor_timeout_min,
-  idle_min = EXCLUDED.idle_min, fuel_price_per_litre = EXCLUDED.fuel_price_per_litre, fuel_type = EXCLUDED.fuel_type, idle_lph = EXCLUDED.idle_lph,
-  updated_by = EXCLUDED.updated_by, updated_at = now()
-RETURNING tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min, sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at
+UPDATE company_sop_settings SET
+  sop_enabled = $1, speed_limit_kmh = $2, overspeed_min = $3,
+  stop_max_min = $4, offline_min = $5, sensor_timeout_min = $6,
+  idle_min = $7, fuel_price_per_litre = $8, fuel_type = $9, idle_lph = $10,
+  driving_limit_min = $11, rest_reset_min = $12, fuel_theft_min_l = $13,
+  door_min_min = $14, temp_max_c = $15, refuel_on = $16, fuel_theft_on = $17,
+  door_on = $18, temp_on = $19, score_period = $20,
+  tms_rules_at = CASE WHEN $21::boolean THEN COALESCE(tms_rules_at, now()) ELSE tms_rules_at END,
+  updated_by = $22, updated_by_name = $23, updated_at = now(), saved_at = now()
+WHERE tenant_id = $24
+RETURNING tenant_id, sop_enabled, speed_limit_kmh, overspeed_min, stop_max_min, offline_min, sensor_timeout_min, idle_min, fuel_price_per_litre, fuel_type, idle_lph, updated_by, updated_at, driving_limit_min, rest_reset_min, fuel_theft_min_l, door_min_min, temp_max_c, refuel_on, fuel_theft_on, door_on, temp_on, score_period, recording_job_ids, tms_rules_at, updated_by_name, saved_at
 `
 
 type UpdateSopSettingsParams struct {
-	TenantID          int64          `json:"tenant_id"`
 	SopEnabled        bool           `json:"sop_enabled"`
 	SpeedLimitKmh     pgtype.Numeric `json:"speed_limit_kmh"`
 	OverspeedMin      int32          `json:"overspeed_min"`
@@ -235,12 +380,24 @@ type UpdateSopSettingsParams struct {
 	FuelPricePerLitre pgtype.Numeric `json:"fuel_price_per_litre"`
 	FuelType          string         `json:"fuel_type"`
 	IdleLph           pgtype.Numeric `json:"idle_lph"`
+	DrivingLimitMin   int32          `json:"driving_limit_min"`
+	RestResetMin      int32          `json:"rest_reset_min"`
+	FuelTheftMinL     pgtype.Numeric `json:"fuel_theft_min_l"`
+	DoorMinMin        int32          `json:"door_min_min"`
+	TempMaxC          pgtype.Numeric `json:"temp_max_c"`
+	RefuelOn          bool           `json:"refuel_on"`
+	FuelTheftOn       bool           `json:"fuel_theft_on"`
+	DoorOn            bool           `json:"door_on"`
+	TempOn            bool           `json:"temp_on"`
+	ScorePeriod       string         `json:"score_period"`
+	FromTms           bool           `json:"from_tms"`
 	UpdatedBy         *int64         `json:"updated_by"`
+	UpdatedByName     *string        `json:"updated_by_name"`
+	TenantID          int64          `json:"tenant_id"`
 }
 
 func (q *Queries) UpdateSopSettings(ctx context.Context, arg UpdateSopSettingsParams) (CompanySopSetting, error) {
 	row := q.db.QueryRow(ctx, updateSopSettings,
-		arg.TenantID,
 		arg.SopEnabled,
 		arg.SpeedLimitKmh,
 		arg.OverspeedMin,
@@ -251,7 +408,20 @@ func (q *Queries) UpdateSopSettings(ctx context.Context, arg UpdateSopSettingsPa
 		arg.FuelPricePerLitre,
 		arg.FuelType,
 		arg.IdleLph,
+		arg.DrivingLimitMin,
+		arg.RestResetMin,
+		arg.FuelTheftMinL,
+		arg.DoorMinMin,
+		arg.TempMaxC,
+		arg.RefuelOn,
+		arg.FuelTheftOn,
+		arg.DoorOn,
+		arg.TempOn,
+		arg.ScorePeriod,
+		arg.FromTms,
 		arg.UpdatedBy,
+		arg.UpdatedByName,
+		arg.TenantID,
 	)
 	var i CompanySopSetting
 	err := row.Scan(
@@ -268,6 +438,60 @@ func (q *Queries) UpdateSopSettings(ctx context.Context, arg UpdateSopSettingsPa
 		&i.IdleLph,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.DrivingLimitMin,
+		&i.RestResetMin,
+		&i.FuelTheftMinL,
+		&i.DoorMinMin,
+		&i.TempMaxC,
+		&i.RefuelOn,
+		&i.FuelTheftOn,
+		&i.DoorOn,
+		&i.TempOn,
+		&i.ScorePeriod,
+		&i.RecordingJobIds,
+		&i.TmsRulesAt,
+		&i.UpdatedByName,
+		&i.SavedAt,
 	)
 	return i, err
+}
+
+const upsertEventSetting = `-- name: UpsertEventSetting :exec
+INSERT INTO company_event_settings (tenant_id, event_key, active, scored, weight, recording_s,
+                                    scope_groups, scope_truck_types, scope_cargo_types, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10)
+ON CONFLICT (tenant_id, event_key) DO UPDATE SET
+  active = EXCLUDED.active, scored = EXCLUDED.scored, weight = EXCLUDED.weight, recording_s = EXCLUDED.recording_s,
+  scope_groups = EXCLUDED.scope_groups, scope_truck_types = EXCLUDED.scope_truck_types,
+  scope_cargo_types = EXCLUDED.scope_cargo_types, updated_by = EXCLUDED.updated_by, updated_at = now()
+`
+
+type UpsertEventSettingParams struct {
+	TenantID        int64          `json:"tenant_id"`
+	EventKey        string         `json:"event_key"`
+	Active          bool           `json:"active"`
+	Scored          bool           `json:"scored"`
+	Weight          pgtype.Numeric `json:"weight"`
+	RecordingS      *int32         `json:"recording_s"`
+	ScopeGroups     []string       `json:"scope_groups"`
+	ScopeTruckTypes []string       `json:"scope_truck_types"`
+	ScopeCargoTypes []string       `json:"scope_cargo_types"`
+	UpdatedBy       *int64         `json:"updated_by"`
+}
+
+func (q *Queries) UpsertEventSetting(ctx context.Context, arg UpsertEventSettingParams) error {
+	_, err := q.db.Exec(ctx, upsertEventSetting,
+		arg.TenantID,
+		arg.EventKey,
+		arg.Active,
+		arg.Scored,
+		arg.Weight,
+		arg.RecordingS,
+		arg.ScopeGroups,
+		arg.ScopeTruckTypes,
+		arg.ScopeCargoTypes,
+		arg.UpdatedBy,
+	)
+	return err
 }

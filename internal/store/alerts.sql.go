@@ -368,13 +368,19 @@ func (q *Queries) AlertsInWindow(ctx context.Context, arg AlertsInWindowParams) 
 
 const checkAllAlerts = `-- name: CheckAllAlerts :execrows
 UPDATE alerts
-SET check_status = 'checked', checked_at = now()
+SET check_status = 'checked', checked_at = now(),
+    checked_by = $1, checked_by_name = $2
 WHERE check_status IN ('unchecked', 'followed_up')
 `
 
+type CheckAllAlertsParams struct {
+	CheckedBy     *int64  `json:"checked_by"`
+	CheckedByName *string `json:"checked_by_name"`
+}
+
 // Mark every currently-unchecked alert as checked (tenant-scoped via RLS).
-func (q *Queries) CheckAllAlerts(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, checkAllAlerts)
+func (q *Queries) CheckAllAlerts(ctx context.Context, arg CheckAllAlertsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, checkAllAlerts, arg.CheckedBy, arg.CheckedByName)
 	if err != nil {
 		return 0, err
 	}
@@ -384,6 +390,7 @@ func (q *Queries) CheckAllAlerts(ctx context.Context) (int64, error) {
 const countAlerts = `-- name: CountAlerts :one
 SELECT count(*) FROM alerts a
 LEFT JOIN vehicles v ON v.id = a.vehicle_id
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
 WHERE ($1::text IS NULL OR a.alert_name ILIKE '%' || $1 || '%' OR v.license_plate ILIKE '%' || $1 || '%')
   AND ($2::text IS NULL
        OR a.check_status = $2
@@ -394,6 +401,16 @@ WHERE ($1::text IS NULL OR a.alert_name ILIKE '%' || $1 || '%' OR v.license_plat
   AND ($6::bigint IS NULL OR a.vehicle_id = $6)
   AND ($7::timestamptz IS NULL OR a.occurred_at >= $7)
   AND ($8::timestamptz IS NULL OR a.occurred_at <= $8)
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND (NOT $9::boolean OR EXISTS (
+    SELECT 1 FROM unnest($10::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($11::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)))
 `
 
 type CountAlertsParams struct {
@@ -405,6 +422,9 @@ type CountAlertsParams struct {
 	VehicleID    *int64             `json:"vehicle_id"`
 	From         pgtype.Timestamptz `json:"from"`
 	To           pgtype.Timestamptz `json:"to"`
+	Sop          bool               `json:"sop"`
+	EventCodes   []string           `json:"event_codes"`
+	EventKeys    []string           `json:"event_keys"`
 }
 
 func (q *Queries) CountAlerts(ctx context.Context, arg CountAlertsParams) (int64, error) {
@@ -417,6 +437,9 @@ func (q *Queries) CountAlerts(ctx context.Context, arg CountAlertsParams) (int64
 		arg.VehicleID,
 		arg.From,
 		arg.To,
+		arg.Sop,
+		arg.EventCodes,
+		arg.EventKeys,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -452,11 +475,12 @@ func (q *Queries) CountRecentAlert(ctx context.Context, arg CountRecentAlertPara
 
 const createAlert = `-- name: CreateAlert :one
 INSERT INTO alerts (tenant_id, vehicle_id, alert_code, alert_name, severity,
-                    device_source, occurred_at, actual_value, limit_value, lat, lon, check_status)
+                    device_source, occurred_at, actual_value, limit_value, lat, lon, check_status, payload)
 VALUES ($1, $2, $3, $4, $5,
         COALESCE($6, 'gps'),
         COALESCE($7::timestamptz, now()),
-        $8, $9, $10, $11, 'unchecked')
+        $8, $9, $10, $11, 'unchecked',
+        COALESCE($12::jsonb, '{}'))
 RETURNING id
 `
 
@@ -472,6 +496,7 @@ type CreateAlertParams struct {
 	LimitValue   pgtype.Numeric     `json:"limit_value"`
 	Lat          *float64           `json:"lat"`
 	Lon          *float64           `json:"lon"`
+	Payload      []byte             `json:"payload"`
 }
 
 // Insert a generated alert (from the notification-rule engine or the camera
@@ -490,6 +515,7 @@ func (q *Queries) CreateAlert(ctx context.Context, arg CreateAlertParams) (int64
 		arg.LimitValue,
 		arg.Lat,
 		arg.Lon,
+		arg.Payload,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -497,7 +523,7 @@ func (q *Queries) CreateAlert(ctx context.Context, arg CreateAlertParams) (int64
 }
 
 const getAlert = `-- name: GetAlert :one
-SELECT a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, v.license_plate, e.full_name AS driver_name
+SELECT a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name, v.license_plate, e.full_name AS driver_name
 FROM alerts a
 LEFT JOIN vehicles v  ON v.id = a.vehicle_id
 LEFT JOIN employees e ON e.id = a.driver_id
@@ -505,32 +531,33 @@ WHERE a.id = $1
 `
 
 type GetAlertRow struct {
-	ID           int64              `json:"id"`
-	TenantID     int64              `json:"tenant_id"`
-	VehicleID    *int64             `json:"vehicle_id"`
-	TrackerID    *int64             `json:"tracker_id"`
-	DriverID     *int64             `json:"driver_id"`
-	Source       *string            `json:"source"`
-	DeviceSource *string            `json:"device_source"`
-	AlertCode    *string            `json:"alert_code"`
-	AlertName    *string            `json:"alert_name"`
-	Severity     *string            `json:"severity"`
-	OccurredAt   pgtype.Timestamptz `json:"occurred_at"`
-	ActualValue  pgtype.Numeric     `json:"actual_value"`
-	LimitValue   pgtype.Numeric     `json:"limit_value"`
-	Lat          *float64           `json:"lat"`
-	Lon          *float64           `json:"lon"`
-	MediaUrl     *string            `json:"media_url"`
-	Address      *string            `json:"address"`
-	CheckStatus  string             `json:"check_status"`
-	Note         *string            `json:"note"`
-	ReadAt       pgtype.Timestamptz `json:"read_at"`
-	CheckedAt    pgtype.Timestamptz `json:"checked_at"`
-	CheckedBy    *int64             `json:"checked_by"`
-	Payload      []byte             `json:"payload"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	LicensePlate *string            `json:"license_plate"`
-	DriverName   *string            `json:"driver_name"`
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	VehicleID     *int64             `json:"vehicle_id"`
+	TrackerID     *int64             `json:"tracker_id"`
+	DriverID      *int64             `json:"driver_id"`
+	Source        *string            `json:"source"`
+	DeviceSource  *string            `json:"device_source"`
+	AlertCode     *string            `json:"alert_code"`
+	AlertName     *string            `json:"alert_name"`
+	Severity      *string            `json:"severity"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+	ActualValue   pgtype.Numeric     `json:"actual_value"`
+	LimitValue    pgtype.Numeric     `json:"limit_value"`
+	Lat           *float64           `json:"lat"`
+	Lon           *float64           `json:"lon"`
+	MediaUrl      *string            `json:"media_url"`
+	Address       *string            `json:"address"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	ReadAt        pgtype.Timestamptz `json:"read_at"`
+	CheckedAt     pgtype.Timestamptz `json:"checked_at"`
+	CheckedBy     *int64             `json:"checked_by"`
+	Payload       []byte             `json:"payload"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	CheckedByName *string            `json:"checked_by_name"`
+	LicensePlate  *string            `json:"license_plate"`
+	DriverName    *string            `json:"driver_name"`
 }
 
 func (q *Queries) GetAlert(ctx context.Context, id int64) (GetAlertRow, error) {
@@ -561,6 +588,7 @@ func (q *Queries) GetAlert(ctx context.Context, id int64) (GetAlertRow, error) {
 		&i.CheckedBy,
 		&i.Payload,
 		&i.CreatedAt,
+		&i.CheckedByName,
 		&i.LicensePlate,
 		&i.DriverName,
 	)
@@ -569,12 +597,13 @@ func (q *Queries) GetAlert(ctx context.Context, id int64) (GetAlertRow, error) {
 
 const listAlerts = `-- name: ListAlerts :many
 SELECT
-  a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at,
+  a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name,
   v.license_plate,
   e.full_name AS driver_name
 FROM alerts a
 LEFT JOIN vehicles v  ON v.id = a.vehicle_id
 LEFT JOIN employees e ON e.id = a.driver_id
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
 WHERE ($1::text IS NULL OR a.alert_name ILIKE '%' || $1 || '%' OR v.license_plate ILIKE '%' || $1 || '%')
   AND ($2::text IS NULL
        OR a.check_status = $2
@@ -585,8 +614,18 @@ WHERE ($1::text IS NULL OR a.alert_name ILIKE '%' || $1 || '%' OR v.license_plat
   AND ($6::bigint IS NULL OR a.vehicle_id = $6)
   AND ($7::timestamptz IS NULL OR a.occurred_at >= $7)
   AND ($8::timestamptz IS NULL OR a.occurred_at <= $8)
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND (NOT $9::boolean OR EXISTS (
+    SELECT 1 FROM unnest($10::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($11::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)))
 ORDER BY a.occurred_at DESC
-LIMIT $10 OFFSET $9
+LIMIT $13 OFFSET $12
 `
 
 type ListAlertsParams struct {
@@ -598,37 +637,41 @@ type ListAlertsParams struct {
 	VehicleID    *int64             `json:"vehicle_id"`
 	From         pgtype.Timestamptz `json:"from"`
 	To           pgtype.Timestamptz `json:"to"`
+	Sop          bool               `json:"sop"`
+	EventCodes   []string           `json:"event_codes"`
+	EventKeys    []string           `json:"event_keys"`
 	Off          int32              `json:"off"`
 	Lim          int32              `json:"lim"`
 }
 
 type ListAlertsRow struct {
-	ID           int64              `json:"id"`
-	TenantID     int64              `json:"tenant_id"`
-	VehicleID    *int64             `json:"vehicle_id"`
-	TrackerID    *int64             `json:"tracker_id"`
-	DriverID     *int64             `json:"driver_id"`
-	Source       *string            `json:"source"`
-	DeviceSource *string            `json:"device_source"`
-	AlertCode    *string            `json:"alert_code"`
-	AlertName    *string            `json:"alert_name"`
-	Severity     *string            `json:"severity"`
-	OccurredAt   pgtype.Timestamptz `json:"occurred_at"`
-	ActualValue  pgtype.Numeric     `json:"actual_value"`
-	LimitValue   pgtype.Numeric     `json:"limit_value"`
-	Lat          *float64           `json:"lat"`
-	Lon          *float64           `json:"lon"`
-	MediaUrl     *string            `json:"media_url"`
-	Address      *string            `json:"address"`
-	CheckStatus  string             `json:"check_status"`
-	Note         *string            `json:"note"`
-	ReadAt       pgtype.Timestamptz `json:"read_at"`
-	CheckedAt    pgtype.Timestamptz `json:"checked_at"`
-	CheckedBy    *int64             `json:"checked_by"`
-	Payload      []byte             `json:"payload"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	LicensePlate *string            `json:"license_plate"`
-	DriverName   *string            `json:"driver_name"`
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	VehicleID     *int64             `json:"vehicle_id"`
+	TrackerID     *int64             `json:"tracker_id"`
+	DriverID      *int64             `json:"driver_id"`
+	Source        *string            `json:"source"`
+	DeviceSource  *string            `json:"device_source"`
+	AlertCode     *string            `json:"alert_code"`
+	AlertName     *string            `json:"alert_name"`
+	Severity      *string            `json:"severity"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+	ActualValue   pgtype.Numeric     `json:"actual_value"`
+	LimitValue    pgtype.Numeric     `json:"limit_value"`
+	Lat           *float64           `json:"lat"`
+	Lon           *float64           `json:"lon"`
+	MediaUrl      *string            `json:"media_url"`
+	Address       *string            `json:"address"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	ReadAt        pgtype.Timestamptz `json:"read_at"`
+	CheckedAt     pgtype.Timestamptz `json:"checked_at"`
+	CheckedBy     *int64             `json:"checked_by"`
+	Payload       []byte             `json:"payload"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	CheckedByName *string            `json:"checked_by_name"`
+	LicensePlate  *string            `json:"license_plate"`
+	DriverName    *string            `json:"driver_name"`
 }
 
 func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListAlertsRow, error) {
@@ -641,6 +684,9 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 		arg.VehicleID,
 		arg.From,
 		arg.To,
+		arg.Sop,
+		arg.EventCodes,
+		arg.EventKeys,
 		arg.Off,
 		arg.Lim,
 	)
@@ -676,6 +722,7 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 			&i.CheckedBy,
 			&i.Payload,
 			&i.CreatedAt,
+			&i.CheckedByName,
 			&i.LicensePlate,
 			&i.DriverName,
 		); err != nil {
@@ -694,24 +741,29 @@ UPDATE alerts
 SET check_status = $2,
     note         = COALESCE($3, note),
     checked_at   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE now() END,
-    checked_by   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE $4 END
+    checked_by   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE $4::bigint END,
+    checked_by_name = CASE WHEN $2 = 'unchecked' THEN NULL ELSE $5::text END
 WHERE id = $1
-RETURNING id, tenant_id, vehicle_id, tracker_id, driver_id, source, device_source, alert_code, alert_name, severity, occurred_at, actual_value, limit_value, lat, lon, media_url, address, check_status, note, read_at, checked_at, checked_by, payload, created_at
+RETURNING id, tenant_id, vehicle_id, tracker_id, driver_id, source, device_source, alert_code, alert_name, severity, occurred_at, actual_value, limit_value, lat, lon, media_url, address, check_status, note, read_at, checked_at, checked_by, payload, created_at, checked_by_name
 `
 
 type UpdateAlertCheckParams struct {
-	ID          int64   `json:"id"`
-	CheckStatus string  `json:"check_status"`
-	Note        *string `json:"note"`
-	CheckedBy   *int64  `json:"checked_by"`
+	ID            int64   `json:"id"`
+	CheckStatus   string  `json:"check_status"`
+	Note          *string `json:"note"`
+	CheckedBy     *int64  `json:"checked_by"`
+	CheckedByName *string `json:"checked_by_name"`
 }
 
+// The casts are needed: in a CASE with NULL, Postgres reads a bare parameter as
+// text and refuses to store it in checked_by.
 func (q *Queries) UpdateAlertCheck(ctx context.Context, arg UpdateAlertCheckParams) (Alert, error) {
 	row := q.db.QueryRow(ctx, updateAlertCheck,
 		arg.ID,
 		arg.CheckStatus,
 		arg.Note,
 		arg.CheckedBy,
+		arg.CheckedByName,
 	)
 	var i Alert
 	err := row.Scan(
@@ -739,6 +791,7 @@ func (q *Queries) UpdateAlertCheck(ctx context.Context, arg UpdateAlertCheckPara
 		&i.CheckedBy,
 		&i.Payload,
 		&i.CreatedAt,
+		&i.CheckedByName,
 	)
 	return i, err
 }

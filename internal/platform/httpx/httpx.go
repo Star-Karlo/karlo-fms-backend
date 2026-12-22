@@ -5,8 +5,10 @@ package httpx
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -43,6 +45,40 @@ func JSON(w http.ResponseWriter, code int, v any) {
 // Error writes a standard error envelope: {"error": "<msg>"}.
 func Error(w http.ResponseWriter, code int, msg string) {
 	JSON(w, code, map[string]string{"error": msg})
+}
+
+// ErrorCode writes Error's envelope plus a code a client can branch on and, for
+// an input error, the path of the field that caused it.
+func ErrorCode(w http.ResponseWriter, status int, code, field, msg string) {
+	body := map[string]string{"error": msg, "code": code}
+	if field != "" {
+		body["field"] = field
+	}
+	JSON(w, status, body)
+}
+
+// InvalidQuery answers 400 INVALID_QUERY, naming the parameter when err is a
+// ParamError.
+func InvalidQuery(w http.ResponseWriter, err error) {
+	field := ""
+	var pe *ParamError
+	if errors.As(err, &pe) {
+		field = pe.Param
+	}
+	ErrorCode(w, http.StatusBadRequest, "INVALID_QUERY", field, err.Error())
+}
+
+// QueryID reads an optional id from the query string; nil when absent.
+func QueryID(q url.Values, param string) (*int64, error) {
+	v := q.Get(param)
+	if v == "" {
+		return nil, nil
+	}
+	id, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return nil, &ParamError{param, param + " must be a whole number"}
+	}
+	return &id, nil
 }
 
 // DecodeJSON reads and unmarshals a JSON request body into dst.

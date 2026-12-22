@@ -287,7 +287,12 @@ func main() {
 	// Cold storage reader/writer, shared by the alert hot+cold merge and the
 	// retention sweeper. Nil when COLD_BUCKET is unset (alerts stay hot-only).
 	cold := coldstore.New(ctx, cfg.AWSRegion, cfg.ColdBucket)
-	alertH := alert.NewHandler(pool, cold, cfg.Retention.AlertDays)
+	// Assigned only when there is a client, so the interface is really nil without one.
+	var names auth.Names
+	if iamConn != nil {
+		names = iamConn
+	}
+	alertH := alert.NewHandler(pool, cold, cfg.Retention.AlertDays).WithNames(names)
 	controlH := controltower.NewHandler(controltower.NewService(pool, liveSvc))
 	notifRuleH := notifrule.NewHandler(pool)
 	// The report service borrows liveview for the daily rollup join, so the
@@ -562,6 +567,7 @@ func main() {
 		gated(pr, chain(featureH.RequireFeature("maintenance"), rolesH.RequireRW("maintenance.view", "maintenance.manage")), maintenanceH.Routes)
 		scorecardH.Routes(pr)
 		gated(pr, chain(featureH.RequireFeature("share_link"), rolesH.Require("share_link.view")), trackingH.Routes)
+		gated(pr, chain(featureH.RequireFeature("dashcams"), rolesH.RequireOrTMS("dashcams.manage", "dispatch.incident.read")), dashcamH.ReadRoutes)
 		gated(pr, chain(featureH.RequireFeature("dashcams"), rolesH.Require("dashcams.manage")), dashcamH.Routes)
 		featureH.Routes(pr)
 		apiTokenH.Routes(pr)
@@ -577,7 +583,7 @@ func main() {
 		telemetrySyncH.Routes(pr)
 		gated(pr, chain(featureH.RequireFeature("ai_dashboard"), rolesH.Require("dashboard.ai")), aiDashH.Routes)
 		companyH.Routes(pr)
-		sop.NewHandler(pool).Routes(pr)
+		sop.NewHandler(pool).WithNames(names).Routes(pr)
 		prefsH.Routes(pr)
 		retentionH.Routes(pr)
 		platformH.Routes(pr)
