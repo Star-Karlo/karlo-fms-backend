@@ -3,6 +3,8 @@ package liveview
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"sort"
@@ -16,6 +18,7 @@ import (
 	"github.com/karlo/fms-backend/internal/platform/config"
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/platform/httpx"
+	"github.com/karlo/fms-backend/internal/sop"
 	"github.com/karlo/fms-backend/internal/telemetry"
 )
 
@@ -62,17 +65,17 @@ const (
 	// the merge sums them.
 	refuelSamePlaceWindow = 3 * time.Hour
 	// Suspected theft: a single-transmission fuel DROP while the truck is STOPPED.
-	// Judged in LITRES when a tank size is set (theftMinLiters — what an operator
-	// actually watches for), falling back to a percentage otherwise. A drop while
-	// moving, or across a long offline gap, is ordinary consumption, not theft.
-	theftMinLiters = 5.0  // litres lost in one transmission (needs a tank size)
+	// Judged in LITRES when a tank size is set (the company's fuel_theft_min_l —
+	// what an operator actually watches for), falling back to a percentage
+	// otherwise. A drop while moving, or across a long offline gap, is ordinary
+	// consumption, not theft.
 	theftMinPct    = 15.0 // fallback threshold when the vehicle has no tank size
 	theftMaxGapMin = 30.0
 
 	// A drop has to be big enough that the SENSOR could have meant it.
 	//
 	// These senders report whole percent, so one step on a 340 L tank is 3.4 L
-	// — and the 5 L floor above is less than two of them. K-9467-BF's sender
+	// — and the default 5 L minimum is less than two of them. K-9467-BF's sender
 	// wanders in a 54-58% band while parked, and every downward wobble in that
 	// band cleared the bar: four "thefts" in two days, 7 to 14 L each, none of
 	// them fuel. Three steps is the smallest move that is clearly the tank and
@@ -140,8 +143,9 @@ var fuelPriceByProvince = map[string]float64{}
 // detectTheft is the real detection: a fuel-level DROP of dropPct over gapMin
 // minutes that's too large + too fast to be consumption is flagged as theft.
 // mock tags the event when the underlying reading is fabricated (the detector
-// itself is identical either way).
-func detectTheft(dropPct, gapMin float64, prev, pt telemetry.Position, tank *float64, mock bool) (TheftEvent, bool) {
+// itself is identical either way). minLiters is the company's minimum loss,
+// used when the tank size is known.
+func detectTheft(dropPct, gapMin float64, prev, pt telemetry.Position, tank *float64, minLiters float64, mock bool) (TheftEvent, bool) {
 	// One transmission, short gap — a drop spread over a long offline gap is
 	// consumption, not a siphon.
 	if gapMin < 0 || gapMin > theftMaxGapMin {
@@ -173,10 +177,10 @@ func detectTheft(dropPct, gapMin float64, prev, pt telemetry.Position, tank *flo
 	var liters float64
 	if hasTank {
 		// Judge in litres: a single-transmission loss of more than
-		// theftMinLiters, and of at least three of the sensor's own steps so
+		// minLiters, and of at least three of the sensor's own steps so
 		// a 1%-resolution sender's wobble cannot raise the alarm.
 		liters = *tank * dropPct / 100
-		if liters < theftMinLiters || liters < theftMinSensorSteps*(*tank)/100 {
+		if liters < minLiters || liters < theftMinSensorSteps*(*tank)/100 {
 			return TheftEvent{}, false
 		}
 		// Could fuel have left this fast? Below a second of elapsed time the
@@ -589,11 +593,15 @@ type FuelTrip struct {
 //	@Param			from		query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			to			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Success		200	{object}	liveview.FuelTrip
+//	@Failure		400	{object}	map[string]string
+//	@Failure		404	{object}	map[string]string
+//	@Failure		500	{object}	map[string]string
+//	@Failure		502	{object}	map[string]string
 //	@Router			/v1/vehicles/{vehicle_id}/fuel-trip [get]
 func (h *Handler) fuelTrip(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "vehicle_id"), 10, 64)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "invalid vehicle_id")
+		httpx.InvalidQuery(w, &httpx.ParamError{Param: "vehicle_id", Msg: "invalid vehicle_id"})
 		return
 	}
 	h.fuelTripFor(w, r, id)
@@ -605,39 +613,66 @@ func (h *Handler) fuelTripFor(w http.ResponseWriter, r *http.Request, id int64) 
 	q := r.URL.Query()
 	from, to, err := httpx.ParseRange(q)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, err.Error())
+		httpx.InvalidQuery(w, err)
 		return
 	}
 	out, err := h.svc.FuelTrip(r.Context(), auth.EffectiveTenant(r), id, from, to)
-	if err != nil {
-		httpx.Error(w, http.StatusBadGateway, "fuel trip unavailable: "+err.Error())
-		return
+	switch {
+	case err == nil:
+		httpx.JSON(w, http.StatusOK, out)
+	case errors.Is(err, errVehicleNotFound):
+		httpx.ErrorCode(w, http.StatusNotFound, "VEHICLE_NOT_FOUND", "", err.Error())
+	case errors.Is(err, errTelemetry):
+		httpx.ErrorCode(w, http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "", "fuel trip unavailable: "+err.Error())
+	default:
+		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", "fuel trip failed: "+err.Error())
 	}
-	httpx.JSON(w, http.StatusOK, out)
 }
 
-// FuelTrip computes the actual-fuel analysis for a vehicle over [from,to].
+var (
+	errVehicleNotFound = errors.New("vehicle not found")
+	errTelemetry       = errors.New("telemetry unavailable")
+)
+
+// FuelTrip computes the actual-fuel analysis for a vehicle over [from,to]. A
+// vehicle that is not the tenant's gives errVehicleNotFound, a failed telemetry
+// read errTelemetry; one without a tracker gets empty figures and a note.
 func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from, to time.Time) (*FuelTrip, error) {
-	var imei string
+	var imei *string
 	var ratio, tank *float64
+	var rules sop.Settings
 	if err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx,
+		err := tx.QueryRow(ctx,
 			`SELECT t.imei, v.fuel_ratio_kmpl, v.fuel_tank_liters
-			 FROM vehicles v JOIN trackers t ON t.id = v.tracker_id
+			 FROM vehicles v LEFT JOIN trackers t ON t.id = v.tracker_id
 			 WHERE v.id = $1`, vehicleID).Scan(&imei, &ratio, &tank)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errVehicleNotFound
+		}
+		if err != nil {
+			return err
+		}
+		rules, err = sop.Load(ctx, tx, tenantID)
+		return err
 	}); err != nil {
 		return nil, err
 	}
 
-	all, err := s.tel.History(ctx, imei, from.Add(-fuelLookback), to, fuelTripFields, 5000)
+	out := &FuelTrip{TankLiters: tank, FuelRatioKmpl: ratio, KmplConfigured: ratio, Refuels: []RefuelEvent{}, Thefts: []TheftEvent{}}
+	if imei == nil {
+		out.Note = "This vehicle has no GPS tracker, so there is no fuel data."
+		return out, nil
+	}
+
+	all, err := s.tel.History(ctx, *imei, from.Add(-fuelLookback), to, fuelTripFields, 5000)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errTelemetry, err)
 	}
 	all = telemetry.FilterTeleports(all)
 	// Everything but the fuel series is about the window alone.
 	ps := all[sort.Search(len(all), func(i int) bool { return !all[i].Time.Before(from) }):]
 
-	out := &FuelTrip{Points: len(ps), TankLiters: tank, FuelRatioKmpl: ratio, KmplConfigured: ratio, Refuels: []RefuelEvent{}}
+	out.Points = len(ps)
 
 	// Distance from the GPS track, and operating time from ignition + speed.
 	// Time is summed over the gaps BETWEEN consecutive fixes; a gap longer than
@@ -690,7 +725,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		// Note the demo REPLACES real detections rather than adding to them, so
 		// while it was unconditionally on, any genuine siphoning on this truck
 		// in this window was silently discarded. Another reason it defaults off.
-		if demoTheftEnabled && imei == mockTheftIMEI && from.Before(mockTheftTo) && to.After(mockTheftFrom) {
+		if demoTheftEnabled && *imei == mockTheftIMEI && from.Before(mockTheftTo) && to.After(mockTheftFrom) {
 			out.Thefts = mockTheftEvents(from, to, ps, tank)
 		} else {
 			out.Thefts = dedupThefts(out.Thefts)
@@ -757,7 +792,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		if d := fps[i-1].lvl - fps[i].lvl; d > 0 {
 			// A big drop over a short interval is theft, not consumption — the
 			// SAME detector the mock runs through.
-			if te, ok := detectTheft(d, fps[i].p.Time.Sub(fps[i-1].p.Time).Minutes(), fps[i-1].p, fps[i].p, tank, false); ok {
+			if te, ok := detectTheft(d, fps[i].p.Time.Sub(fps[i-1].p.Time).Minutes(), fps[i-1].p, fps[i].p, tank, rules.FuelTheftMinL, false); ok {
 				out.Thefts = append(out.Thefts, te)
 			}
 		}

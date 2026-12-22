@@ -442,6 +442,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Newest first. With ` + "`" + `sop=1` + "`" + `, only alerts of the ten SOP event types whose type is switched on and whose scope includes the alert's truck; ` + "`" + `total` + "`" + ` counts the same.",
                 "produces": [
                     "application/json"
                 ],
@@ -497,6 +498,27 @@ const docTemplate = `{
                         "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "to",
                         "in": "query"
+                    },
+                    {
+                        "enum": [
+                            1
+                        ],
+                        "type": "integer",
+                        "description": "1 = only what the company's SOP counts",
+                        "name": "sop",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "page size (default 50, max 500)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "rows to skip",
+                        "name": "offset",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -504,6 +526,24 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-alert_DTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -554,7 +594,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The fleet's incidents for a window, counted in the database: one entry per vehicle with a map of alert code to count, plus the fleet-wide tally. Checked and unchecked alike — the question is what happened, not what is outstanding. There is NO ROW LIMIT here, which is the point: /v1/alerts caps at 500 rows, so counting that list is accurate only until a fleet has a busy day. Scoped to the caller's account (?account_id for platform staff) exactly as /v1/alerts is. Covers alerts still in the database; anything aged out to cold storage must be restored first.",
+                "description": "The fleet's incidents for a window, counted in the database: one entry per vehicle with a map of alert code to count, plus the fleet-wide tally. Checked and unchecked alike — the question is what happened, not what is outstanding. There is NO ROW LIMIT here, which is the point: /v1/alerts caps at 500 rows, so counting that list is accurate only until a fleet has a busy day. Scoped to the caller's account (?account_id for platform staff) exactly as /v1/alerts is. Covers alerts still in the database; anything aged out to cold storage must be restored first. With ` + "`" + `sop=1` + "`" + `, counts only what /v1/alerts lists with ` + "`" + `sop=1` + "`" + `.",
                 "produces": [
                     "application/json"
                 ],
@@ -575,6 +615,15 @@ const docTemplate = `{
                         "description": "RFC3339 window end (default now); no timezone is read as WIB",
                         "name": "to",
                         "in": "query"
+                    },
+                    {
+                        "enum": [
+                            1
+                        ],
+                        "type": "integer",
+                        "description": "1 = only what the company's SOP counts",
+                        "name": "sop",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -586,6 +635,15 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -651,6 +709,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Stores who did it and when, and answers with the whole alert. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
                 "consumes": [
                     "application/json"
                 ],
@@ -684,6 +743,42 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/alert.DTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -1309,18 +1404,45 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "The answer carries an ETag. Send it back in ` + "`" + `If-None-Match` + "`" + ` to get 304 while nobody has saved since, and in ` + "`" + `If-Match` + "`" + ` when saving. The ETag follows saves only: a new national fuel price does not change it.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "company"
                 ],
-                "summary": "The company's operating-procedure thresholds (SOP)",
+                "summary": "The company's SOP settings: limits, sensor switches, event types, score period",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ETag from the last read",
+                        "name": "If-None-Match",
+                        "in": "header"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/sop.Settings"
+                        },
+                        "headers": {
+                            "ETag": {
+                                "type": "string",
+                                "description": "version of the settings"
+                            }
+                        }
+                    },
+                    "304": {
+                        "description": "unchanged"
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -1331,6 +1453,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: ` + "`" + `sop.sensor.update` + "`" + ` for ` + "`" + `sensors` + "`" + `, ` + "`" + `fuel_theft_min_l` + "`" + `, ` + "`" + `door_min_min` + "`" + ` and ` + "`" + `temp_max_c` + "`" + `; ` + "`" + `sop.driving.update` + "`" + ` for the driving limits, ` + "`" + `events` + "`" + ` and ` + "`" + `score_period` + "`" + `. The other fields are for FMS admins only. A save carries the version it was loaded with, in ` + "`" + `If-Match` + "`" + ` or else in the body's ` + "`" + `updated_at` + "`" + `; when someone saved in between it answers 412 and nothing is saved. The first save with ` + "`" + `If-Match` + "`" + ` switches the SOP on.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1340,15 +1463,21 @@ const docTemplate = `{
                 "tags": [
                     "company"
                 ],
-                "summary": "Set the company's SOP thresholds (admin)",
+                "summary": "Change the company's SOP settings",
                 "parameters": [
                     {
-                        "description": "settings",
+                        "type": "string",
+                        "description": "ETag from the last read",
+                        "name": "If-Match",
+                        "in": "header"
+                    },
+                    {
+                        "description": "the fields to change",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/sop.Settings"
+                            "$ref": "#/definitions/sop.UpdateRequest"
                         }
                     }
                 ],
@@ -1357,6 +1486,45 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/sop.Settings"
+                        },
+                        "headers": {
+                            "ETag": {
+                                "type": "string",
+                                "description": "version of the settings"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "412": {
+                        "description": "Precondition Failed",
+                        "schema": {
+                            "$ref": "#/definitions/sop.conflict"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -1816,6 +1984,18 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "camera channel: 1 = road, 2 = cabin",
+                        "name": "channel",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "main or sub (default sub)",
+                        "name": "stream",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -6433,8 +6613,35 @@ const docTemplate = `{
                             "$ref": "#/definitions/liveview.FuelTrip"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -7023,6 +7230,42 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/liveview.FuelTrip"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -7331,6 +7574,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "clips of one camera alarm, as an alert's alarm_id",
+                        "name": "alarm_id",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "page size (max 500)",
                         "name": "limit",
@@ -7352,6 +7601,24 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -7882,6 +8149,14 @@ const docTemplate = `{
                         "format": "int64"
                     }
                 },
+                "by_event_key": {
+                    "description": "ByEventKey is the fleet-wide tally by SOP event type; codes that belong\nto none are left out.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                },
                 "from": {
                     "type": "string"
                 },
@@ -8000,6 +8275,10 @@ const docTemplate = `{
                 "address": {
                     "type": "string"
                 },
+                "alarm_id": {
+                    "description": "AlarmID is the camera alarm behind the alert; its clips carry the same id.",
+                    "type": "string"
+                },
                 "alert_code": {
                     "type": "string"
                 },
@@ -8013,8 +8292,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "checked_by": {
-                    "description": "Who last changed check_status (a user id; the client resolves the name).",
+                    "description": "Who last changed check_status: the FMS user id, nil for a TMS user, who has none.",
                     "type": "integer"
+                },
+                "checked_by_name": {
+                    "description": "CheckedByName is their name when they did it; nil when it was not known then.",
+                    "type": "string"
                 },
                 "device_source": {
                     "type": "string"
@@ -8025,6 +8308,10 @@ const docTemplate = `{
                 "driver_name": {
                     "type": "string"
                 },
+                "event_key": {
+                    "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
+                    "type": "string"
+                },
                 "id": {
                     "type": "integer"
                 },
@@ -8033,6 +8320,10 @@ const docTemplate = `{
                 },
                 "license_plate": {
                     "type": "string"
+                },
+                "limit_kmh": {
+                    "description": "LimitKmh is the speed limit in force when an SOP overspeed was raised\n(its limit_value holds minutes).",
+                    "type": "number"
                 },
                 "limit_value": {
                     "type": "number"
@@ -8144,6 +8435,14 @@ const docTemplate = `{
             "properties": {
                 "counts": {
                     "description": "Counts is keyed by ALERT CODE (OVERSPEED, HARSH_BRAKING, …), not by any\nconsumer's categories: a caller groups codes into its own kinds, and\nthis service does not inherit a vocabulary it cannot test.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                },
+                "event_counts": {
+                    "description": "EventCounts is the same tally by SOP event type; codes that belong to\nnone are left out.",
                     "type": "object",
                     "additionalProperties": {
                         "type": "integer",
@@ -8664,8 +8963,15 @@ const docTemplate = `{
                 "clip_start": {
                     "type": "string"
                 },
+                "clip_stop": {
+                    "description": "ClipStop is the clip's end on the same clock; nil when it was never stored.",
+                    "type": "string"
+                },
                 "created_at": {
                     "type": "string"
+                },
+                "duration_s": {
+                    "type": "integer"
                 },
                 "error": {
                     "type": "string"
@@ -12568,6 +12874,58 @@ const docTemplate = `{
                 }
             }
         },
+        "sop.EventSetting": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "group": {
+                    "description": "driving | dashcam",
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "recording_s": {
+                    "description": "RecordingS is the evidence clip's length; nil for a driving event.",
+                    "type": "integer"
+                },
+                "scope": {
+                    "$ref": "#/definitions/sop.Scope"
+                },
+                "scored": {
+                    "type": "boolean"
+                },
+                "weight": {
+                    "type": "number"
+                }
+            }
+        },
+        "sop.EventUpdate": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "recording_s": {
+                    "description": "a float so 10.5 is reported as a bad value",
+                    "type": "number"
+                },
+                "scope": {
+                    "$ref": "#/definitions/sop.Scope"
+                },
+                "scored": {
+                    "type": "boolean"
+                },
+                "weight": {
+                    "type": "number"
+                }
+            }
+        },
         "sop.NationalPrice": {
             "type": "object",
             "properties": {
@@ -12588,12 +12946,82 @@ const docTemplate = `{
                 }
             }
         },
+        "sop.Scope": {
+            "type": "object",
+            "properties": {
+                "cargo_types": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "truck_types": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "sop.Sensors": {
+            "type": "object",
+            "properties": {
+                "door": {
+                    "type": "boolean"
+                },
+                "fuel_theft": {
+                    "type": "boolean"
+                },
+                "refuel": {
+                    "type": "boolean"
+                },
+                "temp": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "sop.SensorsUpdate": {
+            "type": "object",
+            "properties": {
+                "door": {
+                    "type": "boolean"
+                },
+                "fuel_theft": {
+                    "type": "boolean"
+                },
+                "refuel": {
+                    "type": "boolean"
+                },
+                "temp": {
+                    "type": "boolean"
+                }
+            }
+        },
         "sop.Settings": {
             "type": "object",
             "properties": {
                 "custom_fuel_price": {
                     "description": "CustomFuelPrice is the company's own price, or nil = follow the\nnational price. On PUT, send null to follow, a number to fix it.",
                     "type": "number"
+                },
+                "door_min_min": {
+                    "type": "integer"
+                },
+                "driving_limit_min": {
+                    "type": "integer"
+                },
+                "events": {
+                    "description": "Events always holds the ten event types, in a fixed order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sop.EventSetting"
+                    }
                 },
                 "fuel_price_per_litre": {
                     "description": "FuelPricePerLitre is the price in force for this company: its own\nfixed price when set, otherwise the national price for FuelType.",
@@ -12608,6 +13036,9 @@ const docTemplate = `{
                 "fuel_price_source": {
                     "description": "FuelPriceSource explains where FuelPricePerLitre came from.",
                     "type": "string"
+                },
+                "fuel_theft_min_l": {
+                    "type": "number"
                 },
                 "fuel_type": {
                     "type": "string"
@@ -12624,8 +13055,27 @@ const docTemplate = `{
                 "overspeed_min": {
                     "type": "integer"
                 },
+                "rest_reset_min": {
+                    "type": "integer"
+                },
+                "score_period": {
+                    "type": "string",
+                    "enum": [
+                        "daily",
+                        "weekly",
+                        "monthly"
+                    ]
+                },
                 "sensor_timeout_min": {
                     "type": "integer"
+                },
+                "sensors": {
+                    "description": "Sensors are display switches: detection ignores them.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/sop.Sensors"
+                        }
+                    ]
                 },
                 "sop_enabled": {
                     "type": "boolean"
@@ -12636,7 +13086,103 @@ const docTemplate = `{
                 "stop_max_min": {
                     "type": "integer"
                 },
+                "temp_max_c": {
+                    "type": "number"
+                },
                 "updated_at": {
+                    "description": "UpdatedAt is the last save, to the microsecond; nil = never saved.",
+                    "type": "string"
+                },
+                "updated_by_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "sop.UpdateRequest": {
+            "type": "object",
+            "properties": {
+                "custom_fuel_price": {
+                    "description": "null = follow the national price",
+                    "type": "number"
+                },
+                "door_min_min": {
+                    "type": "integer"
+                },
+                "driving_limit_min": {
+                    "type": "integer"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sop.EventUpdate"
+                    }
+                },
+                "fuel_theft_min_l": {
+                    "type": "number"
+                },
+                "fuel_type": {
+                    "type": "string"
+                },
+                "idle_lph": {
+                    "type": "number"
+                },
+                "idle_min": {
+                    "type": "integer"
+                },
+                "offline_min": {
+                    "type": "integer"
+                },
+                "overspeed_min": {
+                    "type": "integer"
+                },
+                "rest_reset_min": {
+                    "type": "integer"
+                },
+                "score_period": {
+                    "type": "string",
+                    "enum": [
+                        "daily",
+                        "weekly",
+                        "monthly"
+                    ]
+                },
+                "sensor_timeout_min": {
+                    "type": "integer"
+                },
+                "sensors": {
+                    "$ref": "#/definitions/sop.SensorsUpdate"
+                },
+                "sop_enabled": {
+                    "type": "boolean"
+                },
+                "speed_limit_kmh": {
+                    "type": "number"
+                },
+                "stop_max_min": {
+                    "type": "integer"
+                },
+                "temp_max_c": {
+                    "type": "number"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is the version the caller loaded, checked when If-Match is absent.",
+                    "type": "string"
+                }
+            }
+        },
+        "sop.conflict": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by_name": {
                     "type": "string"
                 }
             }

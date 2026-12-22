@@ -1,7 +1,6 @@
 package httpx
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -9,9 +8,10 @@ import (
 	"time"
 )
 
-// WIB is a fixed zone, not LoadLocation("Asia/Jakarta"): Jakarta has no
-// daylight saving, and a fixed zone cannot fail in an image without tzdata.
-var wib = time.FixedZone("WIB", 7*60*60)
+// WIB is Jakarta time. It is a fixed zone, not LoadLocation("Asia/Jakarta"):
+// Jakarta has no daylight saving, and a fixed zone cannot fail in an image
+// without tzdata.
+var WIB = time.FixedZone("WIB", 7*60*60)
 
 var (
 	zonedLayouts = []string{
@@ -58,14 +58,19 @@ func ParseTime(s string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("cannot read %q as a time; send RFC3339, e.g. 2026-11-01T00:00:00+07:00", s)
 }
 
+// ParamError is an error in one query parameter.
+type ParamError struct{ Param, Msg string }
+
+func (e *ParamError) Error() string { return e.Msg }
+
 // ParseRange reads the required from and to query parameters with ParseTime.
 // The error names the parameter that failed.
 func ParseRange(q url.Values) (from, to time.Time, err error) {
 	if from, err = ParseTime(q.Get("from")); err != nil {
-		return from, to, errors.New("from: " + err.Error())
+		return from, to, &ParamError{"from", "from: " + err.Error()}
 	}
 	if to, err = ParseTime(q.Get("to")); err != nil {
-		return from, to, errors.New("to: " + err.Error())
+		return from, to, &ParamError{"to", "to: " + err.Error()}
 	}
 	return from, to, nil
 }
@@ -77,7 +82,7 @@ func parseLayouts(s string) (time.Time, bool) {
 		}
 	}
 	for _, l := range localLayouts {
-		if t, err := time.ParseInLocation(l, s, wib); err == nil {
+		if t, err := time.ParseInLocation(l, s, WIB); err == nil {
 			return t, true
 		}
 	}

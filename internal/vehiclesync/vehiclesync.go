@@ -479,20 +479,34 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			//       moment it starts sending one. Until then these are all nil
 			//       and this statement is a no-op, which is why it can ship
 			//       before the upstream field exists.
+			//
+			//       The truck type and the body's cargo types ride along here
+			//       because this statement runs for every truck, and one more
+			//       per truck is what makes a pass slow. They keep their ids:
+			//       an SOP event's scope is a list of master-data ids.
+			var truckType *string
+			if v.TruckTypeID != "" {
+				truckType = &v.TruckTypeID
+			}
+			cargoTypes, _ := s.cat.CargoTypes(ctx, c.CompanyID, v.TruckBodyID) // nil = not known: keep
 			ct, err = tx.Exec(ctx, `
 				UPDATE vehicles SET axles         = COALESCE($2, axles),
 				                    length_m      = COALESCE($3, length_m),
 				                    width_m       = COALESCE($4, width_m),
 				                    height_m      = COALESCE($5, height_m),
 				                    max_weight_kg = COALESCE($6, max_weight_kg),
+				                    md_truck_type_id  = COALESCE($7, md_truck_type_id),
+				                    md_cargo_type_ids = COALESCE($8, md_cargo_type_ids),
 				                    updated_at    = now()
 				 WHERE master_data_id = $1
 				   AND (axles         IS DISTINCT FROM COALESCE($2, axles)
 				     OR length_m      IS DISTINCT FROM COALESCE($3, length_m)
 				     OR width_m       IS DISTINCT FROM COALESCE($4, width_m)
 				     OR height_m      IS DISTINCT FROM COALESCE($5, height_m)
-				     OR max_weight_kg IS DISTINCT FROM COALESCE($6, max_weight_kg))`,
-				v.ID, v.Axles, v.LengthM, v.WidthM, v.HeightM, v.MaxWeightKg)
+				     OR max_weight_kg IS DISTINCT FROM COALESCE($6, max_weight_kg)
+				     OR md_truck_type_id  IS DISTINCT FROM COALESCE($7, md_truck_type_id)
+				     OR md_cargo_type_ids IS DISTINCT FROM COALESCE($8, md_cargo_type_ids))`,
+				v.ID, v.Axles, v.LengthM, v.WidthM, v.HeightM, v.MaxWeightKg, truckType, cargoTypes)
 			if err != nil {
 				return fmt.Errorf("update dimensions: %w", err)
 			}

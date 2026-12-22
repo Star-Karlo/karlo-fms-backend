@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/karlo/fms-backend/internal/platform/db"
+	"github.com/karlo/fms-backend/internal/sop"
 )
 
 // coldAlert maps an archived alert row (row_to_json of the alerts table) back to
@@ -35,9 +36,13 @@ type coldAlert struct {
 	CheckStatus  string     `json:"check_status"`
 	Note         *string    `json:"note"`
 	CheckedAt    *time.Time `json:"checked_at"`
+
+	CheckedByName *string         `json:"checked_by_name"`
+	Payload       json.RawMessage `json:"payload"`
 }
 
 func (c *coldAlert) toDTO() DTO {
+	p := readPayload(c.Payload)
 	return DTO{
 		ID: c.ID, VehicleID: c.VehicleID, DriverID: c.DriverID,
 		Source: c.Source, DeviceSource: c.DeviceSource,
@@ -45,6 +50,7 @@ func (c *coldAlert) toDTO() DTO {
 		OccurredAt: c.OccurredAt, ActualValue: c.ActualValue, LimitValue: c.LimitValue,
 		Lat: c.Lat, Lon: c.Lon, MediaURL: c.MediaURL, Address: c.Address,
 		CheckStatus: c.CheckStatus, Note: c.Note, CheckedAt: c.CheckedAt,
+		CheckedByName: c.CheckedByName, EventKey: sop.EventKey(c.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
 	}
 }
 
@@ -52,6 +58,7 @@ func (c *coldAlert) toDTO() DTO {
 type alertFilter struct {
 	q, checkStatus, deviceSource, severity, alertCode string
 	vehicleID                                         *int64
+	sop                                               bool
 }
 
 // matchNoText applies every filter except q (which needs the joined plate).
@@ -116,6 +123,12 @@ func (h *Handler) coldAlerts(ctx context.Context, tid int64, from time.Time, to 
 		kept = append(kept, &c)
 	}
 
+	if f.sop {
+		if kept, err = h.sopOnly(ctx, tid, kept); err != nil {
+			return nil, err
+		}
+	}
+
 	plates, drivers, err := h.enrich(ctx, tid, kept)
 	if err != nil {
 		return nil, err
@@ -143,6 +156,37 @@ func (h *Handler) coldAlerts(ctx context.Context, tid int64, from time.Time, to 
 	sort.Slice(out, func(i, j int) bool {
 		return occ(out[i].OccurredAt).After(occ(out[j].OccurredAt))
 	})
+	return out, nil
+}
+
+// sopOnly is the sop=1 filter of ListAlerts for archived rows. A truck's scope
+// values are today's, as they are for the alerts still in the database.
+func (h *Handler) sopOnly(ctx context.Context, tid int64, rows []*coldAlert) ([]*coldAlert, error) {
+	ids := map[int64]struct{}{}
+	for _, c := range rows {
+		if c.VehicleID != nil {
+			ids[*c.VehicleID] = struct{}{}
+		}
+	}
+	var events []sop.EventSetting
+	var vehicles map[int64]sop.ScopeVehicle
+	if err := db.Tx(ctx, h.pool, tid, func(tx pgx.Tx) error {
+		var err error
+		events, vehicles, err = sop.LoadScope(ctx, tx, tid, keys(ids))
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	out := make([]*coldAlert, 0, len(rows))
+	for _, c := range rows {
+		var v sop.ScopeVehicle
+		if c.VehicleID != nil {
+			v = vehicles[*c.VehicleID]
+		}
+		if key := sop.EventKey(c.AlertCode); key != nil && sop.Applies(events, v, *key) {
+			out = append(out, c)
+		}
+	}
 	return out, nil
 }
 

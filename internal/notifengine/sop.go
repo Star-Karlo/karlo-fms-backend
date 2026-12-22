@@ -17,6 +17,10 @@ package notifengine
 // start, then written back after every tick, so a deploy no longer resets a
 // run in progress.
 //
+// A company that sets its SOP from TMS (tms_rules_at) gets one overspeed and
+// one long-stop alert per continuous run instead of one per window; sopRaised
+// remembers it, so a deploy does not raise the run again.
+//
 // Runs for every active vehicle of a tenant that switched sop_enabled on.
 // No rule attachment needed: an SOP is fleet-wide by definition. Alerts name
 // the driver as well as the truck, because the follow-up is a phone call.
@@ -89,6 +93,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 	if f := conv.NumF(cfg.SpeedLimitKmh); f != nil && *f > 0 {
 		limit = *f
 	}
+	oncePerRun := cfg.TmsRulesAt.Valid
 	now := time.Now()
 	created := 0
 	for _, v := range vehicles {
@@ -109,7 +114,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 		// OFFLINE is the fix's own age — no run-tracking needed.
 		if age >= time.Duration(cfg.OfflineMin)*time.Minute {
 			n := fmt.Sprintf("%s offline for %s (SOP limit %d min)", who, humanDur(age), cfg.OfflineMin)
-			if e.raise(ctx, tenantID, v.VehicleID, codeSopOffline, n, alert.SevImportant, age.Minutes(), float64(cfg.OfflineMin), pos) {
+			if wrote, _ := e.raise(ctx, tenantID, v.VehicleID, codeSopOffline, n, alert.SevImportant, age.Minutes(), float64(cfg.OfflineMin), pos, cooldownMin, nil); wrote {
 				created++
 			}
 		} else {
@@ -125,15 +130,20 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 			speed = *pos.Speed
 		}
 		// OVERSPEED run.
-		if run := e.track(sopKey{v.VehicleID, codeSopOverspeed}, speed > limit, now); run >= time.Duration(cfg.OverspeedMin)*time.Minute {
+		over := sopKey{v.VehicleID, codeSopOverspeed}
+		run := e.track(over, speed > limit, now)
+		// With a one-minute window a single bad reading, seen again by the next
+		// pass, would be enough; a newer one has to agree.
+		confirmed := !oncePerRun || pos.Time.After(e.sopSince[over])
+		if run >= time.Duration(cfg.OverspeedMin)*time.Minute && confirmed {
 			n := fmt.Sprintf("%s over %d km/h for %s (now %d km/h; SOP limit %d min)", who, int(limit), humanDur(run), int(math.Round(speed)), cfg.OverspeedMin)
-			if e.raise(ctx, tenantID, v.VehicleID, codeSopOverspeed, n, alert.SevUrgent, run.Minutes(), float64(cfg.OverspeedMin), pos) {
+			if e.raiseRun(ctx, tenantID, over, oncePerRun, run, now, n, alert.SevUrgent, float64(cfg.OverspeedMin), pos, alert.Payload{LimitKmh: &limit}.JSON()) {
 				created++
-				e.sopSince[sopKey{v.VehicleID, codeSopOverspeed}] = now
 			}
 		}
 		// LONG STOP run.
-		if run := e.track(sopKey{v.VehicleID, codeSopLongStop}, speed < movingKmh, now); run >= time.Duration(cfg.StopMaxMin)*time.Minute {
+		stop := sopKey{v.VehicleID, codeSopLongStop}
+		if run := e.track(stop, speed < movingKmh, now); speed < movingKmh && run >= time.Duration(cfg.StopMaxMin)*time.Minute {
 			ign := ""
 			if pos.Ignition != nil {
 				if *pos.Ignition {
@@ -147,18 +157,17 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 				place = " at " + place
 			}
 			n := fmt.Sprintf("%s stopped for %s%s%s (SOP limit %s)", who, humanDur(run), ign, place, humanDur(time.Duration(cfg.StopMaxMin)*time.Minute))
-			if e.raise(ctx, tenantID, v.VehicleID, codeSopLongStop, n, alert.SevImportant, run.Minutes(), float64(cfg.StopMaxMin), pos) {
+			if e.raiseRun(ctx, tenantID, stop, oncePerRun, run, now, n, alert.SevImportant, float64(cfg.StopMaxMin), pos, nil) {
 				created++
-				e.sopSince[sopKey{v.VehicleID, codeSopLongStop}] = now
 			}
 		}
 		// SENSOR run: configured with a fuel sensor, but the fix carries none.
 		if v.HasFuelSensor {
-			if run := e.track(sopKey{v.VehicleID, codeSopSensor}, !hasFuelReading(pos.Metadata), now); run >= time.Duration(cfg.SensorTimeoutMin)*time.Minute {
+			sensor := sopKey{v.VehicleID, codeSopSensor}
+			if run := e.track(sensor, !hasFuelReading(pos.Metadata), now); run >= time.Duration(cfg.SensorTimeoutMin)*time.Minute {
 				n := fmt.Sprintf("%s fuel sensor not reporting for %s (SOP limit %d min)", who, humanDur(run), cfg.SensorTimeoutMin)
-				if e.raise(ctx, tenantID, v.VehicleID, codeSopSensor, n, alert.SevImportant, run.Minutes(), float64(cfg.SensorTimeoutMin), pos) {
+				if e.raiseRun(ctx, tenantID, sensor, false, run, now, n, alert.SevImportant, float64(cfg.SensorTimeoutMin), pos, nil) {
 					created++
-					e.sopSince[sopKey{v.VehicleID, codeSopSensor}] = now
 				}
 			}
 		}
@@ -172,7 +181,7 @@ func (e *Engine) loadSOP(ctx context.Context, tenantID int64) {
 		return
 	}
 	_ = db.Tx(ctx, e.pool, tenantID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT vehicle_id, code, since FROM sop_runs WHERE tenant_id = $1`, tenantID)
+		rows, err := tx.Query(ctx, `SELECT vehicle_id, code, since, raised FROM sop_runs WHERE tenant_id = $1`, tenantID)
 		if err != nil {
 			return err
 		}
@@ -180,10 +189,14 @@ func (e *Engine) loadSOP(ctx context.Context, tenantID int64) {
 		for rows.Next() {
 			var k sopKey
 			var since time.Time
-			if err := rows.Scan(&k.vehicle, &k.code, &since); err != nil {
+			var raised bool
+			if err := rows.Scan(&k.vehicle, &k.code, &since, &raised); err != nil {
 				return err
 			}
 			e.sopSince[k] = since
+			if raised {
+				e.sopRaised[k] = true
+			}
 			e.sopTenant[k] = tenantID
 		}
 		return rows.Err()
@@ -202,7 +215,7 @@ func (e *Engine) saveSOP(ctx context.Context, tenantID int64) {
 			if e.sopTenant[k] != tenantID || since.IsZero() {
 				continue
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO sop_runs (tenant_id, vehicle_id, code, since) VALUES ($1, $2, $3, $4)`, tenantID, k.vehicle, k.code, since); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO sop_runs (tenant_id, vehicle_id, code, since, raised) VALUES ($1, $2, $3, $4, $5)`, tenantID, k.vehicle, k.code, since, e.sopRaised[k]); err != nil {
 				return err
 			}
 		}
@@ -218,6 +231,7 @@ func (e *Engine) saveSOP(ctx context.Context, tenantID int64) {
 func (e *Engine) track(k sopKey, cond bool, now time.Time) time.Duration {
 	if !cond {
 		delete(e.sopSince, k)
+		delete(e.sopRaised, k)
 		return 0
 	}
 	since, ok := e.sopSince[k]
@@ -231,11 +245,39 @@ func (e *Engine) track(k sopKey, cond bool, now time.Time) time.Duration {
 // tagTenant remembers which tenant a key belongs to, for saveSOP.
 func (e *Engine) tagTenant(k sopKey, tenantID int64) { e.sopTenant[k] = tenantID }
 
-func (e *Engine) raise(ctx context.Context, tenantID, vehicleID int64, code, name, sev string, actual, limit float64, pos telemetry.Position) bool {
-	wrote := false
-	err := db.Tx(ctx, e.pool, tenantID, func(tx pgx.Tx) error {
+// raiseRun raises the alert of a run that reached its limit. With once, the run
+// is raised a single time; otherwise the run restarts, so it is raised again
+// after another full window.
+func (e *Engine) raiseRun(ctx context.Context, tenantID int64, k sopKey, once bool, run time.Duration, now time.Time,
+	name, sev string, limit float64, pos telemetry.Position, payload []byte) bool {
+	cooldown := int32(cooldownMin)
+	if once {
+		if e.sopRaised[k] {
+			return false
+		}
+		// Back to the start of this run: an alert the other instance raised for
+		// it during a deploy counts, one of an earlier run does not.
+		cooldown = max(1, int32(math.Ceil(run.Minutes())))
+	}
+	wrote, err := e.raise(ctx, tenantID, k.vehicle, k.code, name, sev, run.Minutes(), limit, pos, cooldown, payload)
+	if err != nil {
+		return false
+	}
+	if once {
+		e.sopRaised[k] = true
+	} else if wrote {
+		e.sopSince[k] = now
+	}
+	return wrote
+}
+
+// raise writes one alert unless the truck got the same code within cooldown
+// minutes; wrote is false then.
+func (e *Engine) raise(ctx context.Context, tenantID, vehicleID int64, code, name, sev string, actual, limit float64,
+	pos telemetry.Position, cooldown int32, payload []byte) (wrote bool, err error) {
+	err = db.Tx(ctx, e.pool, tenantID, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		n, err := q.CountRecentAlert(ctx, store.CountRecentAlertParams{TenantID: tenantID, VehicleID: &vehicleID, AlertCode: &code, CooldownMin: cooldownMin})
+		n, err := q.CountRecentAlert(ctx, store.CountRecentAlertParams{TenantID: tenantID, VehicleID: &vehicleID, AlertCode: &code, CooldownMin: cooldown})
 		if err != nil {
 			return err
 		}
@@ -245,7 +287,7 @@ func (e *Engine) raise(ctx context.Context, tenantID, vehicleID int64, code, nam
 		src := alert.SourceSystem
 		if _, err := q.CreateAlert(ctx, store.CreateAlertParams{
 			TenantID: tenantID, VehicleID: &vehicleID, AlertCode: &code, AlertName: &name, Severity: &sev, DeviceSource: &src,
-			ActualValue: conv.Num(&actual), LimitValue: conv.Num(&limit), Lat: pos.Lat, Lon: pos.Lon,
+			ActualValue: conv.Num(&actual), LimitValue: conv.Num(&limit), Lat: pos.Lat, Lon: pos.Lon, Payload: payload,
 		}); err != nil {
 			return err
 		}
@@ -254,9 +296,9 @@ func (e *Engine) raise(ctx context.Context, tenantID, vehicleID int64, code, nam
 	})
 	if err != nil {
 		log.Printf("notifengine: sop %s veh %d: %v", code, vehicleID, err)
-		return false
+		return false, err
 	}
-	return wrote
+	return wrote, nil
 }
 
 func driverNames(ctx context.Context, tx pgx.Tx) (map[int64]string, error) {

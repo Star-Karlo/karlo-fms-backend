@@ -1,6 +1,10 @@
 package auth
 
-import "github.com/golang-jwt/jwt/v5"
+import (
+	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/karlo/fms-backend/internal/platform/authctx"
+)
 
 // Role hierarchy: platform_admin ⊇ admin ⊇ manager ⊇ operator.
 //
@@ -59,6 +63,16 @@ type Claims struct {
 	// the company holds, and the sidebar gates on the company's set.
 	Features []string `json:"-"`
 
+	// PlatformUserID is the shared IAM's user id; empty for a locally minted
+	// token. A TMS user has no FMS user id, so this is what names them.
+	PlatformUserID string `json:"-"`
+	// TMS is the caller's TMS access as of token issue; nil when they have none.
+	TMS *authctx.ProductAccess `json:"-"`
+	// FallbackRank marks a Role that is only the floor given to a role FMS does
+	// not know and that holds no FMS permission (a TMS persona). Allowed does
+	// not count it as an FMS role.
+	FallbackRank bool `json:"-"`
+
 	jwt.RegisteredClaims
 }
 
@@ -77,6 +91,16 @@ func (c *Claims) HasPerm(perm string) bool {
 		}
 	}
 	return false
+}
+
+// HasTMSPerm reports whether the caller's TMS access holds key and their
+// company is entitled to the feature behind it.
+func (c *Claims) HasTMSPerm(key string) bool {
+	if c.TMS == nil {
+		return false
+	}
+	p := authctx.Principal{Access: map[authctx.Product]authctx.ProductAccess{authctx.ProductTMS: *c.TMS}}
+	return p.HasPermission(authctx.ProductTMS, key)
 }
 
 // UserDTO is the public shape of a user (never includes the password hash).

@@ -148,6 +148,20 @@ company that has FMS (no entitlement gate).
 31 keys. This table is generated from `internal/perms/perms.go` — update both
 together.
 
+## TMS permissions FMS accepts
+
+A TMS user of a company that holds FMS reaches these routes with a TMS permission
+from their token. FMS users keep the access described above.
+
+| Route | TMS permission |
+|---|---|
+| `PUT /v1/company/sop`: `sensors`, `fuel_theft_min_l`, `door_min_min`, `temp_max_c` | `sop.sensor.update` |
+| `PUT /v1/company/sop`: driving limits, `events`, `score_period` | `sop.driving.update` |
+| `PATCH /v1/alerts/{id}/check` | `dispatch.incident.followUp` |
+| `GET /v1/dashcams`, `GET /v1/dashcams/{id}/live`, `GET /v1/video-clips`, `GET /v1/video-clips/{id}/url` (the company also needs `dashcams`) | `dispatch.incident.read` |
+
+Every other SOP field needs an FMS admin.
+
 ## Migration to the shared Karlo IAM (proposed — NOT adopted)
 
 A shared IAM (one login for TMS + FMS, RS256 tokens) is designed and agreed with

@@ -4,7 +4,7 @@
 // customer's numbers: FMS ships defaults and never decides them.
 //
 // GET /v1/company/sop    any authenticated user (the numbers explain the alerts)
-// PUT /v1/company/sop    administrators
+// PUT /v1/company/sop    administrators, or the TMS permission for the part sent
 //
 // The notification engine's SOP pass reads Settings each tick; fuel & cost
 // reads fuel_price_per_litre and idle_lph.
@@ -12,6 +12,7 @@ package sop
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -46,7 +47,59 @@ type Settings struct {
 	FuelPriceSince  string  `json:"fuel_price_since,omitempty"`
 	FuelPriceRef    string  `json:"fuel_price_ref,omitempty"`
 	IdleLph         float64 `json:"idle_lph"`
-	UpdatedAt       string  `json:"updated_at,omitempty"`
+
+	DrivingLimitMin int     `json:"driving_limit_min"`
+	RestResetMin    int     `json:"rest_reset_min"`
+	FuelTheftMinL   float64 `json:"fuel_theft_min_l"`
+	DoorMinMin      int     `json:"door_min_min"`
+	TempMaxC        float64 `json:"temp_max_c"`
+	// Sensors are display switches: detection ignores them.
+	Sensors Sensors `json:"sensors"`
+	// Events always holds the ten event types, in a fixed order.
+	Events      []EventSetting `json:"events"`
+	ScorePeriod string         `json:"score_period" enums:"daily,weekly,monthly"`
+
+	// UpdatedAt is the last save, to the microsecond; nil = never saved.
+	UpdatedAt     *string `json:"updated_at"`
+	UpdatedByName *string `json:"updated_by_name"`
+}
+
+// Sensors are the sensor switches.
+type Sensors struct {
+	Refuel    bool `json:"refuel"`
+	FuelTheft bool `json:"fuel_theft"`
+	Door      bool `json:"door"`
+	Temp      bool `json:"temp"`
+}
+
+// EventSetting is how one event type counts for the company.
+type EventSetting struct {
+	Key    string  `json:"key"`
+	Group  string  `json:"group"` // driving | dashcam
+	Active bool    `json:"active"`
+	Scored bool    `json:"scored"`
+	Weight float64 `json:"weight"`
+	// RecordingS is the evidence clip's length; nil for a driving event.
+	RecordingS *int32 `json:"recording_s"`
+	Scope      Scope  `json:"scope"`
+}
+
+// Scope is the trucks an event applies to, as master-data ids. An empty list
+// does not narrow it.
+type Scope struct {
+	Groups     []string `json:"groups"`
+	TruckTypes []string `json:"truck_types"`
+	CargoTypes []string `json:"cargo_types"`
+}
+
+// orEmpty replaces nil lists, which the database and the wire format refuse.
+func (s Scope) orEmpty() Scope {
+	for _, l := range []*[]string{&s.Groups, &s.TruckTypes, &s.CargoTypes} {
+		if *l == nil {
+			*l = []string{}
+		}
+	}
+	return s
 }
 
 // NationalPrice is one line of the platform's fuel-price catalogue.
@@ -61,12 +114,53 @@ type NationalPrice struct {
 // fallbackPrice: only when the catalogue has no row for the fuel type at all.
 const fallbackPrice = 6800.0
 
-func fromRow(ctx context.Context, q *store.Queries, r store.CompanySopSetting) Settings {
+// eventsFrom fills in the defaults of the event types the company never saved.
+func eventsFrom(rows []store.CompanyEventSetting) []EventSetting {
+	out := make([]EventSetting, 0, len(eventTypes))
+	for _, t := range eventTypes {
+		e := EventSetting{Key: t.key, Group: t.group, Active: true, Scored: t.scored, Weight: t.weight}
+		for _, r := range rows {
+			if r.EventKey == t.key {
+				e.Active, e.Scored, e.Weight, e.RecordingS = r.Active, r.Scored, numF(r.Weight), r.RecordingS
+				e.Scope = Scope{Groups: r.ScopeGroups, TruckTypes: r.ScopeTruckTypes, CargoTypes: r.ScopeCargoTypes}
+			}
+		}
+		if t.group == groupDashcam && e.RecordingS == nil {
+			n := int32(defaultRecordingS)
+			e.RecordingS = &n
+		}
+		e.Scope = e.Scope.orEmpty()
+		out = append(out, e)
+	}
+	return out
+}
+
+func loadEvents(ctx context.Context, q *store.Queries, tenantID int64) ([]EventSetting, error) {
+	rows, err := q.ListEventSettings(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return eventsFrom(rows), nil
+}
+
+func savedAt(r store.CompanySopSetting) *string {
+	if !r.SavedAt.Valid {
+		return nil
+	}
+	s := r.SavedAt.Time.UTC().Format("2006-01-02T15:04:05.000000Z07:00")
+	return &s
+}
+
+func fromRow(ctx context.Context, q *store.Queries, r store.CompanySopSetting, events []EventSetting) Settings {
 	out := Settings{
 		SopEnabled: r.SopEnabled, SpeedLimitKmh: numF(r.SpeedLimitKmh), OverspeedMin: int(r.OverspeedMin),
 		StopMaxMin: int(r.StopMaxMin), OfflineMin: int(r.OfflineMin), SensorTimeoutMin: int(r.SensorTimeoutMin),
 		IdleMin: int(r.IdleMin), FuelType: r.FuelType, IdleLph: numF(r.IdleLph),
-		UpdatedAt: r.UpdatedAt.Time.UTC().Format("2006-01-02T15:04:05Z07:00"),
+		DrivingLimitMin: int(r.DrivingLimitMin), RestResetMin: int(r.RestResetMin), FuelTheftMinL: numF(r.FuelTheftMinL),
+		DoorMinMin: int(r.DoorMinMin), TempMaxC: numF(r.TempMaxC),
+		Sensors: Sensors{Refuel: r.RefuelOn, FuelTheft: r.FuelTheftOn, Door: r.DoorOn, Temp: r.TempOn},
+		Events:  events, ScorePeriod: r.ScorePeriod,
+		UpdatedAt: savedAt(r), UpdatedByName: r.UpdatedByName,
 	}
 	if custom := conv.NumF(r.FuelPricePerLitre); custom != nil && *custom > 0 {
 		out.CustomFuelPrice = custom
@@ -98,24 +192,41 @@ func numF(n pgtype.Numeric) float64 {
 // engine and by fuel analysis; both run inside their own tenant transaction.
 func Load(ctx context.Context, tx pgx.Tx, tenantID int64) (Settings, error) {
 	q := store.New(tx)
-	row, err := q.GetSopSettings(ctx, tenantID)
+	row, err := findRow(ctx, q, tenantID)
 	if err != nil {
 		return Settings{}, err
 	}
-	return fromRow(ctx, q, row), nil
+	events, err := loadEvents(ctx, q, tenantID)
+	if err != nil {
+		return Settings{}, err
+	}
+	return fromRow(ctx, q, row, events), nil
 }
 
-type Handler struct{ pool *db.Pool }
+// findRow creates the row only when it is missing: creating is a write that
+// locks it, and every open Control Tower reads it once a minute.
+func findRow(ctx context.Context, q *store.Queries, tenantID int64) (store.CompanySopSetting, error) {
+	row, err := q.FindSopSettings(ctx, tenantID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return q.GetSopSettings(ctx, tenantID)
+	}
+	return row, err
+}
+
+type Handler struct {
+	pool  *db.Pool
+	names auth.Names
+}
 
 func NewHandler(pool *db.Pool) *Handler { return &Handler{pool: pool} }
+
+// WithNames stores the name of whoever saves the settings.
+func (h *Handler) WithNames(n auth.Names) *Handler { h.names = n; return h }
 
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/company/sop", h.get)
 	r.Get("/v1/fuel/prices", h.prices)
-	r.Group(func(ar chi.Router) {
-		ar.Use(auth.RequireRole(auth.RoleAdmin))
-		ar.Put("/v1/company/sop", h.update)
-	})
+	r.Put("/v1/company/sop", h.update)
 	// The catalogue is platform-wide: Karlo staff record a national price
 	// change once and every company that follows it picks it up.
 	r.Group(func(pr chi.Router) {
@@ -206,70 +317,46 @@ func (h *Handler) addPrice(w http.ResponseWriter, r *http.Request) {
 
 // get godoc
 //
-//	@Summary	The company's operating-procedure thresholds (SOP)
-//	@Tags		company
-//	@Security	BearerAuth
-//	@Produce	json
-//	@Success	200	{object}	sop.Settings
-//	@Router		/v1/company/sop [get]
+//	@Summary		The company's SOP settings: limits, sensor switches, event types, score period
+//	@Description	The answer carries an ETag. Send it back in `If-None-Match` to get 304 while nobody has saved since, and in `If-Match` when saving. The ETag follows saves only: a new national fuel price does not change it.
+//	@Tags			company
+//	@Security		BearerAuth
+//	@Produce		json
+//	@Param			If-None-Match	header		string	false	"ETag from the last read"
+//	@Success		200				{object}	sop.Settings
+//	@Header			200				{string}	ETag	"version of the settings"
+//	@Success		304				"unchanged"
+//	@Failure		500				{object}	map[string]string
+//	@Router			/v1/company/sop [get]
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	tenantID := auth.EffectiveTenant(r)
 	var out Settings
-	err := db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
-		var e error
-		out, e = Load(r.Context(), tx, auth.EffectiveTenant(r))
-		return e
-	})
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "could not load settings")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, out)
-}
-
-// update godoc
-//
-//	@Summary	Set the company's SOP thresholds (admin)
-//	@Tags		company
-//	@Security	BearerAuth
-//	@Accept		json
-//	@Produce	json
-//	@Param		body	body		sop.Settings	true	"settings"
-//	@Success	200		{object}	sop.Settings
-//	@Router		/v1/company/sop [put]
-func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
-	var in Settings
-	if err := httpx.DecodeJSON(r, &in); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "invalid body")
-		return
-	}
-	if in.FuelType == "" {
-		in.FuelType = "biosolar"
-	}
-	if in.SpeedLimitKmh <= 0 || in.SpeedLimitKmh > 200 || in.OverspeedMin < 1 || in.StopMaxMin < 5 || in.OfflineMin < 5 ||
-		in.SensorTimeoutMin < 5 || in.IdleMin < 1 || (in.CustomFuelPrice != nil && *in.CustomFuelPrice <= 0) || in.IdleLph <= 0 {
-		httpx.Error(w, http.StatusBadRequest, "a threshold is out of range")
-		return
-	}
-	var by *int64
-	if uid := auth.UserID(r.Context()); uid != 0 {
-		by = &uid
-	}
-	var out Settings
-	err := db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
-		row, err := store.New(tx).UpdateSopSettings(r.Context(), store.UpdateSopSettingsParams{
-			TenantID: auth.EffectiveTenant(r), SopEnabled: in.SopEnabled,
-			SpeedLimitKmh: conv.Num(&in.SpeedLimitKmh), OverspeedMin: int32(in.OverspeedMin), StopMaxMin: int32(in.StopMaxMin),
-			OfflineMin: int32(in.OfflineMin), SensorTimeoutMin: int32(in.SensorTimeoutMin), IdleMin: int32(in.IdleMin),
-			FuelPricePerLitre: conv.Num(in.CustomFuelPrice), FuelType: in.FuelType, IdleLph: conv.Num(&in.IdleLph), UpdatedBy: by,
-		})
+	var tag string
+	unchanged := false
+	err := db.Tx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		row, err := findRow(r.Context(), q, tenantID)
 		if err != nil {
 			return err
 		}
-		out = fromRow(r.Context(), store.New(tx), row)
+		tag = etag(row)
+		if unchanged = sameETag(r.Header.Get("If-None-Match"), tag); unchanged {
+			return nil
+		}
+		events, err := loadEvents(r.Context(), q, tenantID)
+		if err != nil {
+			return err
+		}
+		out = fromRow(r.Context(), q, row, events)
 		return nil
 	})
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "could not save settings")
+		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", "could not load settings")
+		return
+	}
+	w.Header().Set("ETag", tag)
+	if unchanged {
+		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, out)

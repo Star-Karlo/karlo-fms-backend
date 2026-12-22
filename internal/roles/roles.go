@@ -45,6 +45,20 @@ func (h *Handler) Require(perm string) func(http.Handler) http.Handler {
 	}
 }
 
+// RequireOrTMS passes whatever Require(perm) passes, and a caller whose TMS
+// access holds tmsKey.
+func (h *Handler) RequireOrTMS(perm, tmsKey string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if auth.Allowed(r.Context(), auth.RolePlatformAdmin, tmsKey) || allowed(r, h, perm) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			httpx.ErrorCode(w, http.StatusForbidden, "FORBIDDEN", "", "your role does not permit this")
+		})
+	}
+}
+
 // RequireRW is method-aware: safe reads (GET/HEAD) need viewPerm, writes
 // (POST/PUT/PATCH/DELETE) need editPerm. Same pass-through rules as Require, so a
 // role can grant "see this" without "change this".

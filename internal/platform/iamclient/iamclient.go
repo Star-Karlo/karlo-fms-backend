@@ -133,6 +133,20 @@ func (c *Client) ValidateToken(ctx context.Context, token string) (authctx.Princ
 	return principalFrom(resp.GetUser()), nil
 }
 
+// UserName returns a person's full name, or their username when they have no
+// full name. Deleted users are included, so an old id still has a name.
+func (c *Client) UserName(ctx context.Context, platformUserID string) (string, error) {
+	resp, err := c.client.GetUser(ctx, &authv1.GetUserRequest{Id: platformUserID, IncludeDeleted: true})
+	if err != nil {
+		return "", fmt.Errorf("iamclient: get user: %w", err)
+	}
+	u := resp.GetUser()
+	if u.GetFullName() != "" {
+		return u.GetFullName(), nil
+	}
+	return u.GetUsername(), nil
+}
+
 // principalFrom maps the wire user onto a principal.
 //
 // For an API key the "user" is a stand-in: Id is the KEY's id and FullName its

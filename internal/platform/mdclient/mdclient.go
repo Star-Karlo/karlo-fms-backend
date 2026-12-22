@@ -64,6 +64,7 @@ type Vehicle struct {
 	// Catalogue references (brand, truck body, truck head). Names come from
 	// ListCatalogItems; FMS stores the names.
 	BrandID, TruckBodyID, TruckHeadID string
+	TruckTypeID                       string
 	// TruckGroupID is the vehicle group (FMS: fleet group); empty = none.
 	TruckGroupID string
 
@@ -194,6 +195,9 @@ type CatalogItem struct {
 	Name      string
 	CompanyID string
 	Active    bool
+	// Attributes are the entry's kind-specific fields as master data stores
+	// them, e.g. a truck body's cargoTypeIds.
+	Attributes map[string]any
 }
 
 // ListCatalogItems returns the globals plus the company's own entries for a
@@ -213,7 +217,7 @@ func (c *Client) ListCatalogItems(ctx context.Context, kind CatalogKind, company
 		}
 		items := resp.GetItems()
 		for _, it := range items {
-			out = append(out, CatalogItem{ID: it.GetId(), Name: it.GetName(), CompanyID: it.GetCompanyId(), Active: it.GetActive()})
+			out = append(out, CatalogItem{ID: it.GetId(), Name: it.GetName(), CompanyID: it.GetCompanyId(), Active: it.GetActive(), Attributes: it.GetAttributes().AsMap()})
 		}
 		info := resp.GetPageInfo()
 		if len(items) < pageSize || (info != nil && int64(len(out)) >= info.GetTotalRows()) {
@@ -265,6 +269,7 @@ func (c *Client) ListVehicles(ctx context.Context, companyID string) ([]Vehicle,
 				BrandID:       t.GetBrandId(),
 				TruckBodyID:   t.GetTruckBodyId(),
 				TruckHeadID:   t.GetTruckHeadId(),
+				TruckTypeID:   t.GetTruckTypeId(),
 				TruckGroupID:  t.GetTruckGroupId(),
 				// NOT GetX(): the generated getters return the zero value for
 				// an absent optional, which is exactly the distinction the

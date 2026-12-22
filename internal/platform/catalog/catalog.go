@@ -140,6 +140,33 @@ func (r *Resolver) Name(ctx context.Context, company string, kind mdclient.Catal
 	return e.byID[id]
 }
 
+// CargoTypes returns the cargo type ids a truck body carries, empty when it
+// lists none. ok is false when that is not known: no such body in the
+// catalogue, or master data cannot be reached.
+func (r *Resolver) CargoTypes(ctx context.Context, company, bodyID string) (ids []string, ok bool) {
+	if r == nil || bodyID == "" {
+		return nil, false
+	}
+	e, err := r.load(ctx, company, mdclient.KindTruckBody)
+	if err != nil {
+		return nil, false
+	}
+	for _, it := range e.items {
+		if it.ID != bodyID {
+			continue
+		}
+		ids = []string{}
+		list, _ := it.Attributes["cargoTypeIds"].([]any)
+		for _, v := range list {
+			if s, isText := v.(string); isText && s != "" {
+				ids = append(ids, s)
+			}
+		}
+		return ids, true
+	}
+	return nil, false
+}
+
 // Invalidate drops a company's cached catalogue of one kind.
 func (r *Resolver) Invalidate(company string, kind mdclient.CatalogKind) {
 	if r == nil {

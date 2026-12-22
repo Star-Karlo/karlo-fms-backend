@@ -8,6 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/karlo/fms-backend/internal/alert"
+	"github.com/karlo/fms-backend/internal/platform/conv"
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/store"
 	"github.com/karlo/fms-backend/internal/telemetry"
@@ -102,6 +104,10 @@ func (p *AlarmPoller) tick(ctx context.Context) error {
 		// alarm) pointed the window at a moment with no footage.
 		occurred := parseTime(a.OccurredAt)
 		camera := "camera"
+		var payload []byte
+		if a.AlarmID != "" {
+			payload = alert.Payload{AlarmID: &a.AlarmID}.JSON()
+		}
 		if err := db.Tx(ctx, p.pool, link.tenantID, func(tx pgx.Tx) error {
 			_, e := store.New(tx).CreateAlert(ctx, store.CreateAlertParams{
 				TenantID:     link.tenantID,
@@ -113,6 +119,8 @@ func (p *AlarmPoller) tick(ctx context.Context) error {
 				OccurredAt:   pgtype.Timestamptz{Time: occurred, Valid: true},
 				Lat:          a.Lat,
 				Lon:          a.Lon,
+				ActualValue:  conv.Num(a.Speed),
+				Payload:      payload,
 			})
 			return e
 		}); err != nil {

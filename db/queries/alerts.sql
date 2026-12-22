@@ -6,6 +6,7 @@ SELECT
 FROM alerts a
 LEFT JOIN vehicles v  ON v.id = a.vehicle_id
 LEFT JOIN employees e ON e.id = a.driver_id
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
 WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') || '%' OR v.license_plate ILIKE '%' || sqlc.narg('q') || '%')
   AND (sqlc.narg('check_status')::text IS NULL
        OR a.check_status = sqlc.narg('check_status')
@@ -16,12 +17,23 @@ WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') 
   AND (sqlc.narg('vehicle_id')::bigint IS NULL OR a.vehicle_id = sqlc.narg('vehicle_id'))
   AND (sqlc.narg('from')::timestamptz IS NULL OR a.occurred_at >= sqlc.narg('from'))
   AND (sqlc.narg('to')::timestamptz IS NULL OR a.occurred_at <= sqlc.narg('to'))
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND (NOT @sop::boolean OR EXISTS (
+    SELECT 1 FROM unnest(@event_codes::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = (@event_keys::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)))
 ORDER BY a.occurred_at DESC
 LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
 -- name: CountAlerts :one
 SELECT count(*) FROM alerts a
 LEFT JOIN vehicles v ON v.id = a.vehicle_id
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
 WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') || '%' OR v.license_plate ILIKE '%' || sqlc.narg('q') || '%')
   AND (sqlc.narg('check_status')::text IS NULL
        OR a.check_status = sqlc.narg('check_status')
@@ -31,7 +43,17 @@ WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') 
   AND (sqlc.narg('alert_code')::text IS NULL OR a.alert_code = sqlc.narg('alert_code'))
   AND (sqlc.narg('vehicle_id')::bigint IS NULL OR a.vehicle_id = sqlc.narg('vehicle_id'))
   AND (sqlc.narg('from')::timestamptz IS NULL OR a.occurred_at >= sqlc.narg('from'))
-  AND (sqlc.narg('to')::timestamptz IS NULL OR a.occurred_at <= sqlc.narg('to'));
+  AND (sqlc.narg('to')::timestamptz IS NULL OR a.occurred_at <= sqlc.narg('to'))
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND (NOT @sop::boolean OR EXISTS (
+    SELECT 1 FROM unnest(@event_codes::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = (@event_keys::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)));
 
 -- name: GetAlert :one
 SELECT a.*, v.license_plate, e.full_name AS driver_name
@@ -41,18 +63,22 @@ LEFT JOIN employees e ON e.id = a.driver_id
 WHERE a.id = $1;
 
 -- name: UpdateAlertCheck :one
+-- The casts are needed: in a CASE with NULL, Postgres reads a bare parameter as
+-- text and refuses to store it in checked_by.
 UPDATE alerts
 SET check_status = $2,
     note         = COALESCE(sqlc.narg('note'), note),
     checked_at   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE now() END,
-    checked_by   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE sqlc.narg('checked_by') END
+    checked_by   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE sqlc.narg('checked_by')::bigint END,
+    checked_by_name = CASE WHEN $2 = 'unchecked' THEN NULL ELSE sqlc.narg('checked_by_name')::text END
 WHERE id = $1
 RETURNING *;
 
 -- name: CheckAllAlerts :execrows
 -- Mark every currently-unchecked alert as checked (tenant-scoped via RLS).
 UPDATE alerts
-SET check_status = 'checked', checked_at = now()
+SET check_status = 'checked', checked_at = now(),
+    checked_by = sqlc.narg('checked_by'), checked_by_name = sqlc.narg('checked_by_name')
 WHERE check_status IN ('unchecked', 'followed_up');
 
 -- name: AlertsInWindow :many
@@ -113,11 +139,12 @@ GROUP BY a.vehicle_id, v.license_plate ORDER BY count DESC LIMIT 10;
 -- alarm poller). device_source defaults to 'gps'; camera alarms pass 'camera'
 -- so they can be filtered as camera events.
 INSERT INTO alerts (tenant_id, vehicle_id, alert_code, alert_name, severity,
-                    device_source, occurred_at, actual_value, limit_value, lat, lon, check_status)
+                    device_source, occurred_at, actual_value, limit_value, lat, lon, check_status, payload)
 VALUES (@tenant_id, @vehicle_id, @alert_code, @alert_name, @severity,
         COALESCE(sqlc.narg('device_source'), 'gps'),
         COALESCE(sqlc.narg('occurred_at')::timestamptz, now()),
-        @actual_value, @limit_value, @lat, @lon, 'unchecked')
+        @actual_value, @limit_value, @lat, @lon, 'unchecked',
+        COALESCE(sqlc.narg('payload')::jsonb, '{}'))
 RETURNING id;
 
 -- name: CountRecentAlert :one
