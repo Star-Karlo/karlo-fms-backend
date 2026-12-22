@@ -58,6 +58,9 @@ type Config struct {
 	// the tenant projection, which runs in a background loop with no request
 	// and therefore no caller's token to forward.
 	ServiceToken string
+	// AcceptedServiceTokens are the platform service tokens that may call the
+	// service routes (business-service measuring a route leg).
+	AcceptedServiceTokens []string
 
 	// AuthGRPCTarget is the authentication service's gRPC address. Separate
 	// from AuthServiceURL because they are different protocols on different
@@ -353,13 +356,14 @@ func Load() Config {
 		// service called it first. Reading only the latter is what sent an empty
 		// string to the auth service and produced "invalid service token" with a
 		// perfectly correct token sitting in the environment under the other name.
-		ServiceToken:    Env("SERVICE_TOKEN", Env("AUTH_SERVICE_TOKEN", "")),
-		AuthGRPCTarget:  Env("AUTH_GRPC_TARGET", ""),
-		MDGRPCTarget:    Env("MD_GRPC_TARGET", ""),
-		TrackerFittings: EnvBool("TRACKERSYNC_FITTINGS", false),
-		GroupMembership: EnvBool("GROUPSYNC_MEMBERSHIP", false),
-		MDServiceURL:    Env("MD_SERVICE_URL", ""),
-		MDServiceToken:  Env("MD_SERVICE_TOKEN", Env("SERVICE_TOKEN", Env("AUTH_SERVICE_TOKEN", ""))),
+		ServiceToken:          Env("SERVICE_TOKEN", Env("AUTH_SERVICE_TOKEN", "")),
+		AcceptedServiceTokens: splitCSV(Env("ACCEPTED_SERVICE_TOKENS", "")),
+		AuthGRPCTarget:        Env("AUTH_GRPC_TARGET", ""),
+		MDGRPCTarget:          Env("MD_GRPC_TARGET", ""),
+		TrackerFittings:       EnvBool("TRACKERSYNC_FITTINGS", false),
+		GroupMembership:       EnvBool("GROUPSYNC_MEMBERSHIP", false),
+		MDServiceURL:          Env("MD_SERVICE_URL", ""),
+		MDServiceToken:        Env("MD_SERVICE_TOKEN", Env("SERVICE_TOKEN", Env("AUTH_SERVICE_TOKEN", ""))),
 
 		TelemetryBaseURL: Env("TELEMETRY_BASE_URL", "http://localhost:8082"),
 		TelemetryAPIKey:  Env("TELEMETRY_API_KEY", ""),

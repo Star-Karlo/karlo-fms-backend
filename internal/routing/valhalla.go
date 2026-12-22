@@ -482,6 +482,7 @@ func (v *Valhalla) Match(ctx context.Context, points []TracePoint) (*MatchedTrac
 
 	type result struct {
 		geometry [][2]float64
+		starts   []int
 		distance float64
 		// bridged counts holes closed by routing between two matched
 		// segments — an inference, and counted so it can be reported.
@@ -498,8 +499,8 @@ func (v *Valhalla) Match(ctx context.Context, points []TracePoint) (*MatchedTrac
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			g, d, bridged, err := v.matchChunk(ctx, c)
-			results[i] = result{geometry: g, distance: d, bridged: bridged, err: err}
+			g, starts, d, bridged, err := v.matchChunk(ctx, c)
+			results[i] = result{geometry: g, starts: starts, distance: d, bridged: bridged, err: err}
 		}(i, c)
 	}
 	wg.Wait()
@@ -518,6 +519,9 @@ func (v *Valhalla) Match(ctx context.Context, points []TracePoint) (*MatchedTrac
 		out.ChunksMatched++
 		out.GapsBridged += r.bridged
 		out.DistanceM += r.distance
+		for _, s := range r.starts {
+			out.PieceStarts = append(out.PieceStarts, len(out.Geometry)+s)
+		}
 		out.Geometry = append(out.Geometry, r.geometry...)
 	}
 	out.PointsUsed = len(out.Geometry)
@@ -592,7 +596,7 @@ func haversineM(lat1, lon1, lat2, lon2 float64) float64 {
 	return earthM * 2 * math.Asin(math.Sqrt(h))
 }
 
-func (v *Valhalla) matchChunk(ctx context.Context, points []TracePoint) ([][2]float64, float64, int, error) {
+func (v *Valhalla) matchChunk(ctx context.Context, points []TracePoint) ([][2]float64, []int, float64, int, error) {
 	shape := make([]valhallaShapePoint, 0, len(points))
 	for _, p := range points {
 		sp := valhallaShapePoint{Lat: p.Lat, Lon: p.Lon}
@@ -614,7 +618,7 @@ func (v *Valhalla) matchChunk(ctx context.Context, points []TracePoint) ([][2]fl
 		},
 	})
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, nil, 0, 0, err
 	}
 	return v.joinSegments(ctx, traceSegments(out))
 }
@@ -646,13 +650,15 @@ const valhallaBridgeConcurrency = 6
 // joinSegments stitches the matcher's contiguous segments into one line,
 // routing across the small holes between them where that is defensible.
 //
-// Returns the line, its length, and how many holes were closed.
-func (v *Valhalla) joinSegments(ctx context.Context, segs []traceSegment) ([][2]float64, float64, int, error) {
+// Returns the line, the indexes in it where a piece starts (the first point,
+// and the one after each hole left open), its length, and how many holes were
+// closed.
+func (v *Valhalla) joinSegments(ctx context.Context, segs []traceSegment) ([][2]float64, []int, float64, int, error) {
 	if len(segs) == 0 {
-		return nil, 0, 0, nil
+		return nil, nil, 0, 0, nil
 	}
 	if len(segs) == 1 {
-		return segs[0].geometry, segs[0].distanceM, 0, nil
+		return segs[0].geometry, []int{0}, segs[0].distanceM, 0, nil
 	}
 
 	// Geometry is [lon, lat], GeoJSON order — not [lat, lon].
@@ -696,6 +702,7 @@ func (v *Valhalla) joinSegments(ctx context.Context, segs []traceSegment) ([][2]
 	wg.Wait()
 
 	geometry := append([][2]float64(nil), segs[0].geometry...)
+	starts := []int{0}
 	distance := segs[0].distanceM
 	bridged := 0
 	for i := 1; i < len(segs); i++ {
@@ -709,11 +716,13 @@ func (v *Valhalla) joinSegments(ctx context.Context, segs []traceSegment) ([][2]
 			geometry = append(geometry, mid...)
 			distance += b.distanceM
 			bridged++
+		} else {
+			starts = append(starts, len(geometry))
 		}
 		geometry = append(geometry, segs[i].geometry...)
 		distance += segs[i].distanceM
 	}
-	return geometry, distance, bridged, nil
+	return geometry, starts, distance, bridged, nil
 }
 
 // WHY THERE IS NO SECOND RECONSTRUCTION METHOD HERE.

@@ -3,6 +3,7 @@ package liveview
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -36,7 +37,7 @@ func (h *Handler) WithMatcher(m routing.Matcher) *Handler {
 
 // SnappedHistory is a trip's path aligned to the road network.
 type SnappedHistory struct {
-	VehicleID int64        `json:"vehicle_id"`
+	VehicleID int64        `json:"vehicle_id,omitempty"`
 	Geometry  [][2]float64 `json:"geometry"`
 	// DistanceKm is measured along roads. Verified against a day whose distance
 	// was known independently from the daily rollup: 489 km matched vs 461.5 km
@@ -133,13 +134,7 @@ func (h *Handler) snapHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	trace := make([]routing.TracePoint, 0, len(points))
-	for _, p := range points {
-		if p.Lat == nil || p.Lon == nil {
-			continue
-		}
-		trace = append(trace, routing.TracePoint{Lat: *p.Lat, Lon: *p.Lon, At: p.Time})
-	}
+	trace := tracePoints(points)
 	if len(trace) < 2 {
 		httpx.Error(w, http.StatusBadRequest,
 			"this period has fewer than two positions, so there is no path to snap")
@@ -151,21 +146,103 @@ func (h *Handler) snapHistory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	httpx.JSON(w, http.StatusOK, SnappedHistory{
-		VehicleID:     vehicleID,
-		Geometry:      matched.Geometry,
-		DistanceKm:    float64(int(matched.DistanceM/100+0.5)) / 10,
-		PointsIn:      matched.PointsIn,
-		ChunksTotal:   matched.ChunksTotal,
-		ChunksMatched: matched.ChunksMatched,
-		Provider:      matched.Provider,
+	httpx.JSON(w, http.StatusOK, snapped(vehicleID, matched))
+}
 
-		// Both come from the matcher. Geoapify leaves RawDistanceM at zero, so
-		// Partial stays false there — correct, since its failure mode is a
-		// failed chunk rather than a short one, and that is already reported
-		// through ChunksMatched.
-		StraightLineKm: float64(int(matched.RawDistanceM/100+0.5)) / 10,
+// DeviceSnapped is SnappedHistory for one tracker, with each GPS silence of
+// the window crossed by a route; distance_km includes gps_off_km.
+type DeviceSnapped struct {
+	SnappedHistory
+	// PieceStarts are the indexes in geometry where a matched piece starts: the
+	// line from the point before it (a GPS silence, or a stretch with no road
+	// match) was not driven.
+	PieceStarts    []int   `json:"piece_starts"`
+	GPSOffKm       float64 `json:"gps_off_km"`
+	GPSOffTotalS   int64   `json:"gps_off_total_s"`
+	GPSOffLongestS int64   `json:"gps_off_longest_s"`
+}
+
+// ServiceRoutes mounts the routes other Karlo services call with a platform
+// service token. The caller's route group checks the token.
+func (h *Handler) ServiceRoutes(r chi.Router) {
+	r.Get("/v1/devices/{imei}/history/snapped", h.snapDeviceHistory)
+}
+
+// snapDeviceHistory godoc
+//
+//	@Summary		A tracker's path over a window, snapped to roads, GPS silences filled
+//	@Description	For business-service measuring a route leg. The GPS points of the tracker IMEI are matched as in /v1/vehicles/{vehicle_id}/history/snapped. Each silence over 10 minutes with a GPS point on both sides is crossed by a route between those two points and added to `distance_km`; `gps_off_km` is that added part. The routed road is not in `geometry`; `piece_starts` lists the indexes in it where a matched piece starts, so the line from the point before each one was not driven. `gps_off_total_s` and `gps_off_longest_s` count every silence over 10 minutes in the window, its two edges included. A window with no usable GPS point answers 200 with 0 km. Needs a platform service token as Bearer.
+//	@Tags			live-view
+//	@Security		BearerAuth
+//	@Produce		json
+//	@Param			imei	path		string	true	"tracker IMEI"
+//	@Param			from	query		string	true	"RFC3339 start; no timezone is read as WIB"
+//	@Param			to		query		string	true	"RFC3339 end; no timezone is read as WIB"
+//	@Success		200		{object}	liveview.DeviceSnapped
+//	@Failure		400		{object}	map[string]string
+//	@Failure		401		{object}	map[string]string
+//	@Failure		502		{object}	map[string]string
+//	@Failure		503		{object}	map[string]string
+//	@Router			/v1/devices/{imei}/history/snapped [get]
+func (h *Handler) snapDeviceHistory(w http.ResponseWriter, r *http.Request) {
+	v, ok := h.matcher.(*routing.Valhalla)
+	if !ok {
+		httpx.Error(w, http.StatusServiceUnavailable, "filling GPS silences needs the valhalla matcher")
+		return
+	}
+	imei := chi.URLParam(r, "imei")
+	from, to, err := httpx.ParseRange(r.URL.Query())
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !to.After(from) {
+		httpx.Error(w, http.StatusBadRequest, "to must be after from")
+		return
+	}
+	points, err := h.svc.trackerHistory(r.Context(), imei, from, to, 0, historyFields)
+	if err != nil {
+		httpx.Error(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	m, err := v.MatchFillingSilences(r.Context(), tracePoints(points), from, to)
+	if err != nil {
+		httpx.Error(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, DeviceSnapped{
+		SnappedHistory: snapped(0, &m.MatchedTrace),
+		PieceStarts:    m.PieceStarts,
+		GPSOffKm:       km(m.SilenceDistanceM),
+		GPSOffTotalS:   int64(m.SilenceTotal / time.Second),
+		GPSOffLongestS: int64(m.SilenceLongest / time.Second),
+	})
+}
+
+func tracePoints(points []TripPoint) []routing.TracePoint {
+	trace := make([]routing.TracePoint, 0, len(points))
+	for _, p := range points {
+		if p.Lat == nil || p.Lon == nil {
+			continue
+		}
+		trace = append(trace, routing.TracePoint{Lat: *p.Lat, Lon: *p.Lon, At: p.Time})
+	}
+	return trace
+}
+
+func km(m float64) float64 { return float64(int(m/100+0.5)) / 10 }
+
+func snapped(vehicleID int64, matched *routing.MatchedTrace) SnappedHistory {
+	return SnappedHistory{
+		VehicleID:      vehicleID,
+		Geometry:       matched.Geometry,
+		DistanceKm:     km(matched.DistanceM),
+		PointsIn:       matched.PointsIn,
+		ChunksTotal:    matched.ChunksTotal,
+		ChunksMatched:  matched.ChunksMatched,
+		Provider:       matched.Provider,
+		StraightLineKm: km(matched.RawDistanceM),
 		Partial:        matched.Partial,
 		GapsBridged:    matched.GapsBridged,
-	})
+	}
 }

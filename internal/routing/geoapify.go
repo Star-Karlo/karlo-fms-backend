@@ -214,6 +214,9 @@ type TracePoint struct {
 // MatchedTrace is a GPS trace snapped to roads.
 type MatchedTrace struct {
 	Geometry [][2]float64 `json:"geometry"`
+	// PieceStarts are the indexes in Geometry where a matched piece starts: the
+	// line from the point before it was not matched to a road. Set by Valhalla only.
+	PieceStarts []int `json:"piece_starts"`
 	// DistanceM is the length along roads, which is generally SHORTER than the
 	// raw GPS distance: scatter around a stationary vehicle inflates the raw
 	// figure with movement that never happened.

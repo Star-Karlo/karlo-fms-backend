@@ -607,6 +607,11 @@ func main() {
 		specialreport.NewHandler(specialreport.NewService(pool, tel)).Routes(ir)
 	})
 
+	r.Group(func(sr chi.Router) {
+		sr.Use(auth.ServiceToken(cfg.AcceptedServiceTokens))
+		liveH.ServiceRoutes(sr)
+	})
+
 	log.Printf("fms-backend api on %s  (swagger: http://localhost%s/swagger/index.html)", cfg.Addr, cfg.Addr)
 	// Bounded server: a client that opens a connection and never finishes its
 	// headers, or trickles a body, must not hold a worker forever (slowloris).
