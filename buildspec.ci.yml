@@ -74,6 +74,10 @@ phases:
           echo "--- toolchain"
           apk add --no-cache gcc musl-dev git >/dev/null
 
+          # The golang image refuses a go.mod newer than itself. This takes the
+          # Go go.mod names, for the checks and for building the linter.
+          export GOTOOLCHAIN="go$(awk '/^go /{print $2}' go.mod)"
+
           # Printed so a failure below can be read against the Go that
           # produced it. The 2026-10-30 failure was a message from a Go
           # nobody thought was involved, and this line would have shown it.

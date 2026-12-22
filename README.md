@@ -237,7 +237,7 @@ lookup (permitted by a bootstrap RLS policy).
 The gate is the pipeline's **Test stage**, defined in `buildspec.ci.yml`. It
 builds, vets, runs the tests with `-race`, lints, and asserts that `go mod
 tidy` leaves `go.mod` and `go.sum` untouched. All of it runs inside
-`TEST_IMAGE` (`golang:1.25-alpine`, pinned to the Dockerfile), so the Go that
+`TEST_IMAGE` (`golang:1.25-alpine`; the script takes the Go version from go.mod), so the Go that
 compiles the tests is the Go that builds the image. The Deploy stage does not
 start until Test passes.
 
