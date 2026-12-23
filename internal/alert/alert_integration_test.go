@@ -141,6 +141,10 @@ func TestSopFilterMatchesApplies(t *testing.T) {
 		}
 	}
 	dbtest.Exec(t, f.pool, f.tenant, `INSERT INTO alerts (tenant_id, alert_code, occurred_at) VALUES ($1, 'SOP_LONG_STOP', now())`, f.tenant)
+	all := map[int64]time.Time{}
+	for _, v := range trucks {
+		all[v] = now.Add(-time.Hour)
+	}
 	kept := func() map[string]bool {
 		var l httpx.List[DTO]
 		f.read("/v1/alerts?sop=1", &l)
@@ -163,6 +167,10 @@ func TestSopFilterMatchesApplies(t *testing.T) {
 				for _, cargo := range [][]string{nil, {"c2", "c9"}, {"c9"}} {
 					f.event("stop", active, groups, types, cargo)
 					got := kept()
+					searched := map[string]bool{}
+					for _, a := range f.search(all, "").Items {
+						searched[fmt.Sprint(*a.VehicleID, *a.AlertCode)] = true
+					}
 					var events []sop.EventSetting
 					var vehicles map[int64]sop.ScopeVehicle
 					if err := db.Tx(context.Background(), f.pool, f.tenant, func(tx pgx.Tx) (err error) {
@@ -180,6 +188,9 @@ func TestSopFilterMatchesApplies(t *testing.T) {
 							want := key != nil && sop.Applies(events, vehicles[v], *key)
 							if got[fmt.Sprint(v, c)] != want {
 								t.Errorf("active %v groups %v types %v cargo %v, truck %d %s: SQL %v, Applies %v", active, groups, types, cargo, v, c, !want, want)
+							}
+							if v != 0 && searched[fmt.Sprint(v, c)] != want { // a search names its trucks, so never finds truck 0
+								t.Errorf("active %v groups %v types %v cargo %v, truck %d %s: search %v, Applies %v", active, groups, types, cargo, v, c, !want, want)
 							}
 						}
 					}

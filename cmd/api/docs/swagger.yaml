@@ -300,6 +300,51 @@ definitions:
       hour:
         type: integer
     type: object
+  alert.SearchRequest:
+    properties:
+      event_keys:
+        description: SOP event types; left out = all of them
+        items:
+          type: string
+        type: array
+      limit:
+        description: 1-500, default 50
+        type: integer
+      offset:
+        type: integer
+      vehicles:
+        description: 1-1000, each vehicle once
+        items:
+          $ref: '#/definitions/alert.SearchVehicle'
+        type: array
+    type: object
+  alert.SearchResult:
+    properties:
+      by_event_key:
+        additionalProperties:
+          format: int64
+          type: integer
+        type: object
+      by_vehicle:
+        description: only vehicles with an alert, by vehicle id
+        items:
+          $ref: '#/definitions/alert.VehicleEventCounts'
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/alert.DTO'
+        type: array
+      total:
+        type: integer
+    type: object
+  alert.SearchVehicle:
+    properties:
+      from:
+        description: RFC3339
+        type: string
+      vehicle_id:
+        type: integer
+    type: object
   alert.VehCount:
     properties:
       count:
@@ -327,6 +372,20 @@ definitions:
         description: |-
           EventCounts is the same tally by SOP event type; codes that belong to
           none are left out.
+        type: object
+      license_plate:
+        type: string
+      total:
+        type: integer
+      vehicle_id:
+        type: integer
+    type: object
+  alert.VehicleEventCounts:
+    properties:
+      event_counts:
+        additionalProperties:
+          format: int64
+          type: integer
         type: object
       license_plate:
         type: string
@@ -5217,6 +5276,53 @@ paths:
       security:
       - BearerAuth: []
       summary: Alert analytics for the Safety dashboard
+      tags:
+      - alerts
+  /v1/alerts/search:
+    post:
+      consumes:
+      - application/json
+      description: 'Reads only; a POST because the list of vehicles is too long for
+        a query string. `items` is one page, newest first; `total`, `by_event_key`
+        and `by_vehicle` cover all pages. The company''s SOP always applies: an event
+        type that is switched off, or whose scope leaves the vehicle out, is neither
+        listed nor counted. A vehicle that isn''t the company''s is ignored. Covers
+        alerts still in the database, not archived ones.'
+      parameters:
+      - description: vehicles, event types and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/alert.SearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/alert.SearchResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Alerts and counts of many vehicles, each from its own start
       tags:
       - alerts
   /v1/alerts/summary:

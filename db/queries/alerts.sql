@@ -55,6 +55,57 @@ WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') 
       AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
       AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)));
 
+-- name: SearchAlerts :many
+-- Alerts of many vehicles, vehicle_ids[i] from froms[i] on. The two lists are
+-- paired in a subquery because sqlc cannot type unnest(a, b), and reading froms
+-- by position keeps the start out of the index under row-level security.
+SELECT
+  a.*,
+  v.license_plate,
+  e.full_name AS driver_name
+FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since) t
+JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
+  -- Implied by the line above, but it stops a plan that walks the company's alerts
+  -- newest first from reading them all when fewer than a page match.
+  AND a.occurred_at >= (SELECT min(f.since) FROM unnest(@froms::timestamptz[]) AS f(since))
+LEFT JOIN vehicles v  ON v.id = a.vehicle_id
+LEFT JOIN employees e ON e.id = a.driver_id
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
+WHERE a.alert_code = ANY(@event_codes::text[]) -- lets the index narrow by code; the rule below is checked row by row
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND EXISTS (
+    SELECT 1 FROM unnest(@event_codes::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = (@event_keys::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types))
+ORDER BY a.occurred_at DESC, a.id DESC
+LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
+
+-- name: CountSearchAlerts :many
+-- How many alerts SearchAlerts finds over all its pages, per vehicle and code.
+SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count
+FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since) t
+JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
+JOIN vehicles v ON v.id = a.vehicle_id
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
+WHERE a.alert_code = ANY(@event_codes::text[]) -- lets the index narrow by code; the rule below is checked row by row
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND EXISTS (
+    SELECT 1 FROM unnest(@event_codes::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = (@event_keys::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types))
+GROUP BY v.id, v.license_plate, a.alert_code
+ORDER BY v.id, a.alert_code;
+
 -- name: GetAlert :one
 SELECT a.*, v.license_plate, e.full_name AS driver_name
 FROM alerts a

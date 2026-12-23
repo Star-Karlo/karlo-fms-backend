@@ -587,6 +587,72 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/alerts/search": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads only; a POST because the list of vehicles is too long for a query string. ` + "`" + `items` + "`" + ` is one page, newest first; ` + "`" + `total` + "`" + `, ` + "`" + `by_event_key` + "`" + ` and ` + "`" + `by_vehicle` + "`" + ` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "alerts"
+                ],
+                "summary": "Alerts and counts of many vehicles, each from its own start",
+                "parameters": [
+                    {
+                        "description": "vehicles, event types and page",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/alert.SearchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/alert.SearchResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/alerts/summary": {
             "get": {
                 "security": [
@@ -8500,6 +8566,72 @@ const docTemplate = `{
                 }
             }
         },
+        "alert.SearchRequest": {
+            "type": "object",
+            "properties": {
+                "event_keys": {
+                    "description": "SOP event types; left out = all of them",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "limit": {
+                    "description": "1-500, default 50",
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "vehicles": {
+                    "description": "1-1000, each vehicle once",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/alert.SearchVehicle"
+                    }
+                }
+            }
+        },
+        "alert.SearchResult": {
+            "type": "object",
+            "properties": {
+                "by_event_key": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                },
+                "by_vehicle": {
+                    "description": "only vehicles with an alert, by vehicle id",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/alert.VehicleEventCounts"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/alert.DTO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "alert.SearchVehicle": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "description": "RFC3339",
+                    "type": "string"
+                },
+                "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
         "alert.VehCount": {
             "type": "object",
             "properties": {
@@ -8527,6 +8659,27 @@ const docTemplate = `{
                 },
                 "event_counts": {
                     "description": "EventCounts is the same tally by SOP event type; codes that belong to\nnone are left out.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                },
+                "license_plate": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "alert.VehicleEventCounts": {
+            "type": "object",
+            "properties": {
+                "event_counts": {
                     "type": "object",
                     "additionalProperties": {
                         "type": "integer",
