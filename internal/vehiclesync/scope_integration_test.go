@@ -116,4 +116,21 @@ func TestScopeColumnsIntegration(t *testing.T) {
 	sync("type no longer sent", "type-1", "cargo-1", "cargo-2")
 	fake.truck.TruckBodyId = "body-2"
 	sync("a body that lists none", "type-1")
+
+	fake.truck.CargoTypeIds = []string{"own-1"}
+	sync("own, on a body that lists none", "type-1", "own-1")
+	fake.truck.TruckBodyId = "body-1"
+	sync("own win over the body's", "type-1", "own-1")
+	fake.down = true
+	fake.truck.CargoTypeIds = []string{"own-1", "own-2"}
+	sync("own, catalogue down", "type-1", "own-1", "own-2")
+	fake.down = false
+	// Also what an older master data looks like: the field never arrives.
+	fake.truck.CargoTypeIds = nil
+	sync("own removed, back to the body's", "type-1", "cargo-1", "cargo-2")
+	fake.truck.TruckBodyId = ""
+	fake.truck.CargoTypeIds = []string{"own-1"}
+	sync("own without a body", "type-1", "own-1")
+	fake.truck.CargoTypeIds = nil
+	sync("own removed, no body", "type-1")
 }
