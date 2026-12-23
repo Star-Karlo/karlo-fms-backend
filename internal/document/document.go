@@ -149,9 +149,9 @@ func (h *Handler) unavailable(w http.ResponseWriter) bool {
 type CreateRequest struct {
 	OwnerType string  `json:"owner_type"` // vehicle | driver
 	OwnerID   int64   `json:"owner_id"`
-	Kind      string  `json:"kind"`   // STNK | KIR | SIM | INSURANCE | OTHER
-	Number    *string `json:"number"` // document number as printed
-	Expiry    *string `json:"expiry"` // YYYY-MM-DD; drives expiry reminders
+	Kind      string  `json:"kind"`                                               // STNK | KIR | SIM | INSURANCE | OTHER
+	Number    *string `json:"number" validate:"optional" extensions:"x-nullable"` // document number as printed
+	Expiry    *string `json:"expiry" validate:"optional" extensions:"x-nullable"` // YYYY-MM-DD; drives expiry reminders
 	Filename  string  `json:"filename"`
 	MIME      string  `json:"mime"`
 	Size      int64   `json:"size"`
@@ -302,6 +302,12 @@ RETURNING id`,
 	})
 }
 
+// DownloadURL is a presigned link to a document's file.
+type DownloadURL struct {
+	URL              string `json:"url"`
+	ExpiresInSeconds int    `json:"expires_in_seconds"`
+}
+
 // download godoc
 //
 //	@Summary		Presigned download URL for a document
@@ -310,7 +316,7 @@ RETURNING id`,
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			id	path		int	true	"document id"
-//	@Success		200	{object}	map[string]string
+//	@Success		200	{object}	document.DownloadURL
 //	@Failure		404	{object}	map[string]string
 //	@Router			/v1/documents/{id}/download [get]
 func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
@@ -362,10 +368,7 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "could not create download URL: "+err.Error())
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"url":                signed.URL,
-		"expires_in_seconds": int(downloadURLTTL.Seconds()),
-	})
+	httpx.JSON(w, http.StatusOK, DownloadURL{URL: signed.URL, ExpiresInSeconds: int(downloadURLTTL.Seconds())})
 }
 
 // remove godoc
@@ -414,11 +417,11 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 // VehicleDocument is one document in a vehicle's drawer.
 type VehicleDocument struct {
 	ID       int64   `json:"id"`
-	Kind     *string `json:"kind"`
-	Title    *string `json:"title"`
-	Number   *string `json:"number"`
-	Expiry   *string `json:"expiry"`
-	MIME     *string `json:"mime"`
+	Kind     *string `json:"kind" extensions:"x-nullable"`
+	Title    *string `json:"title" extensions:"x-nullable"`
+	Number   *string `json:"number" extensions:"x-nullable"`
+	Expiry   *string `json:"expiry" extensions:"x-nullable"`
+	MIME     *string `json:"mime" extensions:"x-nullable"`
 	HasFile  bool    `json:"has_file"`
 	Uploaded string  `json:"uploaded_at"`
 }

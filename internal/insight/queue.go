@@ -37,12 +37,12 @@ type QueueItem struct {
 	// RefID identifies the row within its kind, so the client can deep-link and
 	// (for alerts) mark it checked.
 	RefID        int64  `json:"ref_id"`
-	VehicleID    *int64 `json:"vehicle_id,omitempty"`
-	LicensePlate string `json:"license_plate,omitempty"`
+	VehicleID    *int64 `json:"vehicle_id,omitempty" validate:"optional"`
+	LicensePlate string `json:"license_plate,omitempty" validate:"optional"`
 	Title        string `json:"title"`
-	Detail       string `json:"detail,omitempty"`
+	Detail       string `json:"detail,omitempty" validate:"optional"`
 	// DueInDays is negative when already overdue, null when not time-based.
-	DueInDays *int `json:"due_in_days,omitempty"`
+	DueInDays *int `json:"due_in_days,omitempty" validate:"optional"`
 	// Rank is the computed priority; exposed so the client can show why an item
 	// sits where it does rather than presenting an inscrutable order.
 	Rank int `json:"rank"`

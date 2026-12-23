@@ -31,7 +31,7 @@ type Def struct {
 	// Dev marks a roadmap module that isn't built yet: it appears in the
 	// configurator (so an account can pre-enable it) and the sidebar shows it as
 	// a stub, but there's no working page behind it yet.
-	Dev bool `json:"dev,omitempty"`
+	Dev bool `json:"dev,omitempty" validate:"optional"`
 }
 
 // Registry is the canonical, ordered list of toggleable features, arranged as
@@ -260,6 +260,14 @@ func (h *Handler) RequireFeature(key string) func(http.Handler) http.Handler {
 
 // getMine: the caller's own tenant effective features as {key: bool} — the app
 // uses this to hide disabled modules.
+//
+//	@Summary	The caller's features, each on or off
+//	@Tags		features
+//	@Security	BearerAuth
+//	@Produce	json
+//	@Success	200	{object}	map[string]bool
+//	@Failure	500	{object}	map[string]string
+//	@Router		/v1/me/features [get]
 func (h *Handler) getMine(w http.ResponseWriter, r *http.Request) {
 	// Answer from the TOKEN when it came from the shared authentication
 	// service, because that is what the API itself now enforces.

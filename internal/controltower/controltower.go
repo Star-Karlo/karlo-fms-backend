@@ -31,17 +31,17 @@ const overspeedLimit = 60.0
 // AlertLine is a compact unchecked-alert entry shown on a vehicle card.
 type AlertLine struct {
 	ID         int64      `json:"id"`
-	AlertCode  *string    `json:"alert_code"`
-	AlertName  *string    `json:"alert_name"`
-	Severity   *string    `json:"severity"`
-	OccurredAt *time.Time `json:"occurred_at"`
+	AlertCode  *string    `json:"alert_code" extensions:"x-nullable"`
+	AlertName  *string    `json:"alert_name" extensions:"x-nullable"`
+	Severity   *string    `json:"severity" extensions:"x-nullable"`
+	OccurredAt *time.Time `json:"occurred_at" extensions:"x-nullable"`
 }
 
 // VehicleCard is one vehicle in a driving-state group.
 type VehicleCard struct {
 	VehicleID     int64       `json:"vehicle_id"`
 	LicensePlate  string      `json:"license_plate"`
-	DriveState    string      `json:"drive_state"`
+	DriveState    string      `json:"drive_state" enums:"moving,idle,parking,offline"`
 	WorstSeverity string      `json:"worst_severity"`
 	UncheckedN    int         `json:"unchecked_count"`
 	Alerts        []AlertLine `json:"alerts"`
@@ -128,7 +128,7 @@ func (s *Service) Get(ctx context.Context, tenantID int64, from, to time.Time) (
 		}
 		card := VehicleCard{
 			VehicleID: v.VehicleID, LicensePlate: v.LicensePlate, DriveState: v.DriveState,
-			UncheckedN: len(lines),
+			UncheckedN: len(lines), Alerts: []AlertLine{},
 		}
 		if len(lines) > 0 {
 			uncheckedVehicles++
@@ -195,7 +195,7 @@ func (s *Service) GetAcross(ctx context.Context, only *int64, from, to time.Time
 		return nil, err
 	}
 
-	out := &Response{Groups: map[string][]VehicleCard{}}
+	out := &Response{Groups: map[string][]VehicleCard{"moving": {}, "idle": {}, "parking": {}, "offline": {}}}
 	for _, tid := range ids {
 		if only != nil && *only != tid {
 			continue

@@ -39,24 +39,24 @@ type Schedule struct {
 	ReportID int64   `json:"report_id"`
 	Cadence  Cadence `json:"cadence"`
 	// DayOfWeek is 0=Sunday, weekly only. DayOfMonth is 1-28, monthly only.
-	DayOfWeek  *int   `json:"day_of_week,omitempty"`
-	DayOfMonth *int   `json:"day_of_month,omitempty"`
+	DayOfWeek  *int   `json:"day_of_week,omitempty" validate:"optional"`
+	DayOfMonth *int   `json:"day_of_month,omitempty" validate:"optional"`
 	Hour       int    `json:"hour"`
 	Timezone   string `json:"timezone"`
 
 	Format     Format   `json:"format"`
 	Recipients []string `json:"recipients"`
-	Subject    string   `json:"subject,omitempty"`
+	Subject    string   `json:"subject,omitempty" validate:"optional"`
 	Enabled    bool     `json:"enabled"`
 
 	NextRunAt  time.Time  `json:"next_run_at"`
-	LastRunAt  *time.Time `json:"last_run_at,omitempty"`
-	LastStatus string     `json:"last_status,omitempty"`
-	LastError  string     `json:"last_error,omitempty"`
+	LastRunAt  *time.Time `json:"last_run_at,omitempty" validate:"optional"`
+	LastStatus string     `json:"last_status,omitempty" validate:"optional"`
+	LastError  string     `json:"last_error,omitempty" validate:"optional"`
 
 	// ReportName is joined in for display, so a list of schedules is readable
 	// without a second request per row.
-	ReportName string `json:"report_name,omitempty"`
+	ReportName string `json:"report_name,omitempty" validate:"optional"`
 }
 
 // Period returns the window this cadence covers, ending at the moment it runs.

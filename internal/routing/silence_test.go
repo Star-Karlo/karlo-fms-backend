@@ -51,6 +51,17 @@ func TestFillWithoutPointsIsAllGPSOff(t *testing.T) {
 	}
 }
 
+func TestMatchWithoutPointsHasEmptyLists(t *testing.T) {
+	from := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	got, err := NewValhalla("http://unused.invalid").MatchFillingSilences(context.Background(), nil, from, from.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Geometry == nil || got.PieceStarts == nil {
+		t.Errorf("geometry %v and piece starts %v must be empty lists, not null", got.Geometry, got.PieceStarts)
+	}
+}
+
 func TestFillUnroutableSilenceIsPartial(t *testing.T) {
 	from := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	points := []TracePoint{

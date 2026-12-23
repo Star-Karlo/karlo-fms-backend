@@ -255,8 +255,16 @@ apostrophe in a comment ends the quoted argument, and on 30 Oct 2026 it moved
 the lint and tidy steps out of the container and onto the CodeBuild host with
 nothing in the output saying so.
 
-`.github/workflows/ci.yml` still runs build and vet on every push to `main`,
-duplicating two of the steps above.
+`.github/workflows/ci.yml` runs the same checks on every pull request and on
+every push to `main`, so a problem shows before the merge. It also runs
+`make swagger` and fails when the result differs from the committed
+`cmd/api/docs`. The swagger is checked only there, so an outdated one never
+stops a deploy. Its linter version is written in the file and must match
+`GOLANGCI_VERSION`.
+
+A field, route or response the swagger does not fully describe fails
+`cmd/api/docs/fields_test.go`, which runs with the unit tests. The integration
+tests run in neither place; run them with `make test-integration`.
 
 Deploying is the pipeline's Deploy stage, which runs once Test passes. A green
 pipeline is not proof the new code is running — check the running ECS task's

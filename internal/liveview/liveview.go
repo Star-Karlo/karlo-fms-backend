@@ -618,8 +618,8 @@ type BehaviorEvent struct {
 	// Time is when the GPS point was recorded.
 	Time time.Time `json:"time"`
 	// Lat and Lon are where the point was recorded.
-	Lat *float64 `json:"lat"`
-	Lon *float64 `json:"lon"`
+	Lat *float64 `json:"lat" extensions:"x-nullable"`
+	Lon *float64 `json:"lon" extensions:"x-nullable"`
 	// Speed is the point's speed in km/h.
 	Speed float64 `json:"speed"`
 	// Value is km/h over the limit for overspeed, or the rate of change in
@@ -683,8 +683,8 @@ type BehaviorSummary struct {
 // stop. Shorter stops are not listed.
 type IdleStop struct {
 	// Lat and Lon are the average position of the stop's points.
-	Lat *float64 `json:"lat"`
-	Lon *float64 `json:"lon"`
+	Lat *float64 `json:"lat" extensions:"x-nullable"`
+	Lon *float64 `json:"lon" extensions:"x-nullable"`
 	// Start and End are the first and last GPS point of the stop.
 	Start time.Time `json:"start_time"`
 	End   time.Time `json:"end_time"`
@@ -697,7 +697,7 @@ type IdleStop struct {
 	// off; unknown otherwise.
 	Reason string `json:"reason"`
 	// Place is the geofence's name for a loading stop.
-	Place string `json:"place,omitempty"`
+	Place string `json:"place,omitempty" validate:"optional"`
 }
 
 // classifyStop decides why a stop happened, from what the data can say:
@@ -758,7 +758,7 @@ ORDER BY id LIMIT 1`, lat, lon).Scan(&name)
 // BehaviorResult is the per-vehicle behavior analysis.
 type BehaviorResult struct {
 	// HullNo is the truck's hull number (nomor lambung) as set on the vehicle. Null when none is set.
-	HullNo *string `json:"hull_no"`
+	HullNo *string `json:"hull_no" extensions:"x-nullable"`
 	// The truck's nomor polisi, so a caller that asked by hull number can
 	// tell which truck answered.
 	LicensePlate   string          `json:"license_plate"`
@@ -770,8 +770,8 @@ type BehaviorResult struct {
 	// Vehicle fuel config, echoed so the client can turn distance into an
 	// estimated litres consumed for this trip. Null when the vehicle has no
 	// figures set — the estimate is then simply not shown.
-	FuelRatioKmpl  *float64 `json:"fuel_ratio_kmpl"`
-	FuelTankLiters *float64 `json:"fuel_tank_liters"`
+	FuelRatioKmpl  *float64 `json:"fuel_ratio_kmpl" extensions:"x-nullable"`
+	FuelTankLiters *float64 `json:"fuel_tank_liters" extensions:"x-nullable"`
 }
 
 // behaviorConfig reads what the behaviour report echoes about the vehicle,
@@ -1207,11 +1207,11 @@ type TripPoint struct {
 	// Source is "tracker" or "camera". Always set; matters when a caller asks
 	// for both and gets one interleaved track to draw as two.
 	Source   string    `json:"source"`
-	Lat      *float64  `json:"lat"`
-	Lon      *float64  `json:"lon"`
-	Speed    *float64  `json:"speed"`
-	Bearing  *float64  `json:"bearing"`
-	Ignition *bool     `json:"ignition"`
+	Lat      *float64  `json:"lat" extensions:"x-nullable"`
+	Lon      *float64  `json:"lon" extensions:"x-nullable"`
+	Speed    *float64  `json:"speed" extensions:"x-nullable"`
+	Bearing  *float64  `json:"bearing" extensions:"x-nullable"`
+	Ignition *bool     `json:"ignition" extensions:"x-nullable"`
 	Time     time.Time `json:"time"`
 	Address  string    `json:"address"`
 	// OverLimit is true when Speed exceeds the requested limit at this point.
@@ -1274,7 +1274,7 @@ func (s *Service) historyFrom(ctx context.Context, tenantID, vehicleID int64, fr
 		// Each half is fetched on its own so a failure in one (VSS throttling
 		// the camera track is the usual one) does not blank the other; the
 		// caller gets whatever came back, tagged.
-		var out []TripPoint
+		out := []TripPoint{}
 		if imei != "" {
 			if t, err := s.trackerHistory(ctx, imei, from, to, maxPoints, fields); err == nil {
 				out = append(out, t...)

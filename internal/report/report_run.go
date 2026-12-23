@@ -34,23 +34,23 @@ type Result struct {
 	Title   string           `json:"title"`
 	Columns []Column         `json:"columns"`
 	Rows    []map[string]any `json:"rows"`
-	Note    string           `json:"note,omitempty"` // e.g. missing-sensor explanation
+	Note    string           `json:"note,omitempty" validate:"optional"` // e.g. missing-sensor explanation
 }
 
 // RunRequest is the generic report parameter set (a superset; each report uses
 // what it needs).
 type RunRequest struct {
-	VehicleID *int64 `json:"vehicle_id"`
+	VehicleID *int64 `json:"vehicle_id" validate:"optional" extensions:"x-nullable"`
 	// VehicleIDs runs a per-vehicle report for SEVERAL vehicles and stacks the
 	// results into one table. Fleet operators think in terms of "these six
 	// trucks", not one at a time, and re-running a report six times and pasting
 	// the output together is the manual work this removes.
-	VehicleIDs []int64 `json:"vehicle_ids,omitempty"`
+	VehicleIDs []int64 `json:"vehicle_ids,omitempty" validate:"optional"`
 	// GeofenceIDs narrows the geofence movement report. Empty means every
 	// geofence — "what moved through my sites today" is the question people
 	// actually open that report with, and making them pick one site at a time
 	// turns one answer into eight.
-	GeofenceIDs []int64 `json:"geofence_ids,omitempty"`
+	GeofenceIDs []int64 `json:"geofence_ids,omitempty" validate:"optional"`
 	From        string  `json:"from"`
 	To          string  `json:"to"`
 	AlertCode   string  `json:"alert_code"`

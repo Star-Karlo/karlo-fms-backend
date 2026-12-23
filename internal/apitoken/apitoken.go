@@ -34,10 +34,10 @@ type DTO struct {
 	// happen, so the list can say so instead of letting someone revoke a copy
 	// and wonder why the key still works.
 	IssuedHere bool       `json:"issued_here"`
-	LastUsedAt *time.Time `json:"last_used_at"`
-	CreatedAt  *time.Time `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at" extensions:"x-nullable"`
+	CreatedAt  *time.Time `json:"created_at" extensions:"x-nullable"`
 	// Token is populated ONLY in the create response (shown once).
-	Token string `json:"token,omitempty"`
+	Token string `json:"token,omitempty" validate:"optional"`
 }
 
 // CreateRequest is the create-token body.

@@ -34,6 +34,15 @@ type RestoreRequest struct {
 	To    string `json:"to"`    // YYYY-MM-DD (inclusive)
 }
 
+// RestoreStarted repeats the request; the restore itself runs in the background.
+type RestoreStarted struct {
+	Status string `json:"status"`
+	Table  string `json:"table"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Note   string `json:"note"`
+}
+
 // restore godoc
 //
 //	@Summary		Restore archived rows from cold storage (admin)
@@ -43,7 +52,7 @@ type RestoreRequest struct {
 //	@Accept			json
 //	@Produce		json
 //	@Param			body	body		retention.RestoreRequest	true	"Table and inclusive date range"
-//	@Success		202		{object}	map[string]string
+//	@Success		202		{object}	retention.RestoreStarted
 //	@Failure		400		{object}	map[string]string
 //	@Router			/v1/admin/restore [post]
 func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
@@ -87,11 +96,11 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	httpx.JSON(w, http.StatusAccepted, map[string]any{
-		"status": "started",
-		"table":  req.Table,
-		"from":   req.From,
-		"to":     req.To,
-		"note":   "restore runs in the background; check service logs for final counts (idempotent — safe to re-run)",
+	httpx.JSON(w, http.StatusAccepted, RestoreStarted{
+		Status: "started",
+		Table:  req.Table,
+		From:   req.From,
+		To:     req.To,
+		Note:   "restore runs in the background; check service logs for final counts (idempotent — safe to re-run)",
 	})
 }

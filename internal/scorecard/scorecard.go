@@ -102,7 +102,7 @@ type DetailBehavior struct {
 	// Meta carries the numbers behind the penalty — the specific dates an issue
 	// occurred, the idle percentage — so the detail view can show WHEN and WHY,
 	// not just how many. Shape varies by code; the client reads what it knows.
-	Meta map[string]any `json:"meta,omitempty"`
+	Meta map[string]any `json:"meta,omitempty" validate:"optional"`
 }
 
 // Detail is a single driver's monthly scorecard.
@@ -247,7 +247,7 @@ GROUP BY driver_id, event_type`, tid, pd.Time)
 			continue
 		}
 		c := Cohort{Grade: band.Index, Drivers: a.drivers,
-			AvgLost: round1(a.totalLost / float64(a.drivers))}
+			AvgLost: round1(a.totalLost / float64(a.drivers)), Factors: []CohortFactor{}}
 		for code, sum := range a.byCode {
 			avg := sum / float64(a.drivers)
 			if avg < 0.05 {
@@ -263,6 +263,11 @@ GROUP BY driver_id, event_type`, tid, pd.Time)
 
 func round1(f float64) float64 { return float64(int(f*10+0.5)) / 10 }
 
+// RecalculateResult says this month's scores were recomputed.
+type RecalculateResult struct {
+	Status string `json:"status"`
+}
+
 // recalculate godoc
 //
 //	@Summary		Recompute this month's scores now
@@ -270,7 +275,7 @@ func round1(f float64) float64 { return float64(int(f*10+0.5)) / 10 }
 //	@Tags			scorecard
 //	@Security		BearerAuth
 //	@Produce		json
-//	@Success		200	{object}	map[string]string
+//	@Success		200	{object}	scorecard.RecalculateResult
 //	@Failure		503	{object}	map[string]string
 //	@Router			/v1/driver-scorecard/recalculate [post]
 func (h *Handler) recalculate(w http.ResponseWriter, r *http.Request) {
@@ -282,7 +287,7 @@ func (h *Handler) recalculate(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]string{"status": "recalculated"})
+	httpx.JSON(w, http.StatusOK, RecalculateResult{Status: "recalculated"})
 }
 
 // period parses ?period=YYYY-MM into the first-of-month date (default: current).

@@ -43,9 +43,9 @@ type TrackerDiffRow struct {
 	//   unknown_vehicle— master data names a vehicle FMS cannot resolve
 	Verdict string `json:"verdict"`
 	// What each side says, as a plate where FMS can resolve one.
-	FMSVehicle        string `json:"fms_vehicle,omitempty"`
-	MasterDataVehicle string `json:"masterdata_vehicle,omitempty"`
-	IsDemo            bool   `json:"is_demo,omitempty"`
+	FMSVehicle        string `json:"fms_vehicle,omitempty" validate:"optional"`
+	MasterDataVehicle string `json:"masterdata_vehicle,omitempty" validate:"optional"`
+	IsDemo            bool   `json:"is_demo,omitempty" validate:"optional"`
 }
 
 // TrackerDiff is the report.
@@ -76,7 +76,7 @@ func (h *Handler) trackerDiff(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "list accounts failed")
 		return
 	}
-	out := TrackerDiff{Counts: map[string]int{}}
+	out := TrackerDiff{Counts: map[string]int{}, Rows: []TrackerDiffRow{}}
 	for _, t := range tenants {
 		company, _ := h.dir.CompanyForTenant(r.Context(), t.id)
 		if company == "" {
@@ -247,7 +247,7 @@ type HistoryPeriod struct {
 	IMEI    string `json:"imei"`
 	Vehicle string `json:"vehicle"` // plate where resolvable, else the master-data id
 	From    string `json:"from"`
-	To      string `json:"to,omitempty"` // empty = still fitted
+	To      string `json:"to,omitempty" validate:"optional"` // empty = still fitted
 }
 
 // HistoryConflict is the case that actually matters: at one moment, the two
@@ -299,8 +299,9 @@ func (h *Handler) trackerHistoryDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := HistoryDiff{
-		Window: from.Format(time.RFC3339) + " .. " + to.Format(time.RFC3339),
-		Counts: map[string]int{},
+		Window:    from.Format(time.RFC3339) + " .. " + to.Format(time.RFC3339),
+		Counts:    map[string]int{},
+		Conflicts: []HistoryConflict{},
 	}
 	for _, t := range tenants {
 		company, _ := h.dir.CompanyForTenant(r.Context(), t.id)

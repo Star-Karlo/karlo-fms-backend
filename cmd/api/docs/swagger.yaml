@@ -17,6 +17,11 @@ definitions:
         type: string
       prompt:
         type: string
+    required:
+    - catalog
+    - current
+    - locale
+    - prompt
     type: object
   aidash.composeResponse:
     properties:
@@ -25,9 +30,15 @@ definitions:
       notes:
         type: string
       tiles:
-        type: object
+        items:
+          type: object
+        type: array
       usage:
         $ref: '#/definitions/aidash.usage'
+    required:
+    - attempts
+    - tiles
+    - usage
     type: object
   aidash.usage:
     properties:
@@ -35,6 +46,9 @@ definitions:
         type: integer
       output_tokens:
         type: integer
+    required:
+    - input_tokens
+    - output_tokens
     type: object
   aireport.composeResponse:
     properties:
@@ -54,6 +68,10 @@ definitions:
         type: array
       usage:
         $ref: '#/definitions/aireport.usage'
+    required:
+    - attempts
+    - spec
+    - usage
     type: object
   aireport.inspectResponse:
     properties:
@@ -67,6 +85,11 @@ definitions:
         type: string
       sheet:
         type: string
+    required:
+    - headers
+    - rows
+    - sample
+    - sheet
     type: object
   aireport.usage:
     properties:
@@ -74,6 +97,9 @@ definitions:
         type: integer
       output_tokens:
         type: integer
+    required:
+    - input_tokens
+    - output_tokens
     type: object
   airule.composeRequest:
     properties:
@@ -81,6 +107,9 @@ definitions:
         type: string
       prompt:
         type: string
+    required:
+    - locale
+    - prompt
     type: object
   airule.composeResponse:
     properties:
@@ -90,10 +119,14 @@ definitions:
         type: string
       rules:
         items:
-          type: integer
+          type: object
         type: array
       usage:
         $ref: '#/definitions/airule.usage'
+    required:
+    - attempts
+    - rules
+    - usage
     type: object
   airule.usage:
     properties:
@@ -101,12 +134,14 @@ definitions:
         type: integer
       output_tokens:
         type: integer
+    required:
+    - input_tokens
+    - output_tokens
     type: object
   alert.AlertSummary:
     properties:
       by_code:
         additionalProperties:
-          format: int64
           type: integer
         description: |-
           ByCode is the fleet-wide tally, for a headline that does not need the
@@ -114,7 +149,6 @@ definitions:
         type: object
       by_event_key:
         additionalProperties:
-          format: int64
           type: integer
         description: |-
           ByEventKey is the fleet-wide tally by SOP event type; codes that belong
@@ -130,6 +164,13 @@ definitions:
         type: string
       total:
         type: integer
+    required:
+    - by_code
+    - by_event_key
+    - from
+    - items
+    - to
+    - total
     type: object
   alert.AlertType:
     properties:
@@ -151,6 +192,13 @@ definitions:
       source:
         description: gps | camera
         type: string
+    required:
+    - code
+    - name
+    - name_en
+    - scorecard
+    - severity
+    - source
     type: object
   alert.Analytics:
     properties:
@@ -176,6 +224,13 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - by_day
+    - by_hour
+    - by_severity
+    - by_type
+    - top_vehicles
+    - total
     type: object
   alert.Bucket:
     properties:
@@ -185,80 +240,154 @@ definitions:
         type: string
       label:
         type: string
+    required:
+    - count
+    - key
+    - label
+    type: object
+  alert.CheckAllResult:
+    properties:
+      checked:
+        type: integer
+    required:
+    - checked
     type: object
   alert.CheckRequest:
     properties:
       check_status:
         description: unchecked (open) | followed_up | checked (resolved) | false_alert
+        enum:
+        - unchecked
+        - followed_up
+        - checked
+        - false_alert
         type: string
       note:
         type: string
+        x-nullable: true
+    required:
+    - check_status
     type: object
   alert.DTO:
     properties:
       actual_value:
         type: number
+        x-nullable: true
       address:
         type: string
+        x-nullable: true
       alarm_id:
         description: AlarmID is the camera alarm behind the alert; its clips carry
           the same id.
         type: string
+        x-nullable: true
       alert_code:
         type: string
+        x-nullable: true
       alert_name:
         type: string
+        x-nullable: true
       check_status:
+        enum:
+        - unchecked
+        - followed_up
+        - checked
+        - false_alert
         type: string
       checked_at:
         type: string
+        x-nullable: true
       checked_by:
         description: 'Who last changed check_status: the FMS user id, nil for a TMS
           user, who has none.'
         type: integer
+        x-nullable: true
       checked_by_name:
         description: CheckedByName is their name when they did it; nil when it was
           not known then.
         type: string
+        x-nullable: true
       device_source:
         type: string
+        x-nullable: true
       driver_id:
         type: integer
+        x-nullable: true
       driver_name:
         type: string
+        x-nullable: true
       event_key:
         description: EventKey is the SOP event type of alert_code; nil for a code
           that has none.
         type: string
+        x-nullable: true
       id:
         type: integer
       lat:
         type: number
+        x-nullable: true
       license_plate:
         type: string
+        x-nullable: true
       limit_kmh:
         description: |-
           LimitKmh is the speed limit in force when an SOP overspeed was raised
           (its limit_value holds minutes).
         type: number
+        x-nullable: true
       limit_value:
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       media_url:
         type: string
+        x-nullable: true
       name_en:
         type: string
       note:
         type: string
+        x-nullable: true
       occurred_at:
         type: string
+        x-nullable: true
       severity:
         type: string
+        x-nullable: true
       source:
         type: string
+        x-nullable: true
       vehicle_id:
         type: integer
+        x-nullable: true
+    required:
+    - actual_value
+    - address
+    - alarm_id
+    - alert_code
+    - alert_name
+    - check_status
+    - checked_at
+    - checked_by
+    - checked_by_name
+    - device_source
+    - driver_id
+    - driver_name
+    - event_key
+    - id
+    - lat
+    - license_plate
+    - limit_kmh
+    - limit_value
+    - lon
+    - media_url
+    - name_en
+    - note
+    - occurred_at
+    - severity
+    - source
+    - vehicle_id
     type: object
   alert.DayCount:
     properties:
@@ -266,6 +395,9 @@ definitions:
         type: integer
       day:
         type: string
+    required:
+    - count
+    - day
     type: object
   alert.Detail:
     properties:
@@ -275,23 +407,40 @@ definitions:
         items:
           $ref: '#/definitions/alert.HistoryItem'
         type: array
+    required:
+    - alert
+    - history
     type: object
   alert.HistoryItem:
     properties:
       alert_code:
         type: string
+        x-nullable: true
       alert_name:
         type: string
+        x-nullable: true
       id:
         type: integer
       lat:
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       occurred_at:
         type: string
+        x-nullable: true
       severity:
         type: string
+        x-nullable: true
+    required:
+    - alert_code
+    - alert_name
+    - id
+    - lat
+    - lon
+    - occurred_at
+    - severity
     type: object
   alert.HourCount:
     properties:
@@ -299,6 +448,9 @@ definitions:
         type: integer
       hour:
         type: integer
+    required:
+    - count
+    - hour
     type: object
   alert.SearchRequest:
     properties:
@@ -310,6 +462,7 @@ definitions:
       limit:
         description: 1-500, default 50
         type: integer
+        x-nullable: true
       offset:
         type: integer
       vehicles:
@@ -317,12 +470,13 @@ definitions:
         items:
           $ref: '#/definitions/alert.SearchVehicle'
         type: array
+    required:
+    - vehicles
     type: object
   alert.SearchResult:
     properties:
       by_event_key:
         additionalProperties:
-          format: int64
           type: integer
         type: object
       by_vehicle:
@@ -336,6 +490,11 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - by_event_key
+    - by_vehicle
+    - items
+    - total
     type: object
   alert.SearchVehicle:
     properties:
@@ -344,6 +503,9 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+    required:
+    - from
+    - vehicle_id
     type: object
   alert.VehCount:
     properties:
@@ -353,12 +515,16 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+        x-nullable: true
+    required:
+    - count
+    - license_plate
+    - vehicle_id
     type: object
   alert.VehicleAlertCounts:
     properties:
       counts:
         additionalProperties:
-          format: int64
           type: integer
         description: |-
           Counts is keyed by ALERT CODE (OVERSPEED, HARSH_BRAKING, …), not by any
@@ -367,7 +533,6 @@ definitions:
         type: object
       event_counts:
         additionalProperties:
-          format: int64
           type: integer
         description: |-
           EventCounts is the same tally by SOP event type; codes that belong to
@@ -379,12 +544,17 @@ definitions:
         type: integer
       vehicle_id:
         type: integer
+    required:
+    - counts
+    - event_counts
+    - license_plate
+    - total
+    - vehicle_id
     type: object
   alert.VehicleEventCounts:
     properties:
       event_counts:
         additionalProperties:
-          format: int64
           type: integer
         type: object
       license_plate:
@@ -393,16 +563,24 @@ definitions:
         type: integer
       vehicle_id:
         type: integer
+    required:
+    - event_counts
+    - license_plate
+    - total
+    - vehicle_id
     type: object
   apitoken.CreateRequest:
     properties:
       name:
         type: string
+    required:
+    - name
     type: object
   apitoken.DTO:
     properties:
       created_at:
         type: string
+        x-nullable: true
       id:
         type: integer
       issued_here:
@@ -414,6 +592,7 @@ definitions:
         type: boolean
       last_used_at:
         type: string
+        x-nullable: true
       name:
         type: string
       revoked:
@@ -423,6 +602,14 @@ definitions:
         type: string
       token_prefix:
         type: string
+    required:
+    - created_at
+    - id
+    - issued_here
+    - last_used_at
+    - name
+    - revoked
+    - token_prefix
     type: object
   apitoken.RemoveResult:
     properties:
@@ -436,6 +623,10 @@ definitions:
           Revoked is the first step: the key stops working, the row stays so the
           list still shows what it was and when it was last used.
         type: boolean
+    required:
+    - deleted
+    - name
+    - revoked
     type: object
   auth.ChangePasswordRequest:
     properties:
@@ -443,6 +634,9 @@ definitions:
         type: string
       new_password:
         type: string
+    required:
+    - current_password
+    - new_password
     type: object
   auth.LoginRequest:
     properties:
@@ -450,11 +644,16 @@ definitions:
         type: string
       password:
         type: string
+    required:
+    - email
+    - password
     type: object
   auth.RefreshRequest:
     properties:
       refresh_token:
         type: string
+    required:
+    - refresh_token
     type: object
   auth.TokenResponse:
     properties:
@@ -467,6 +666,11 @@ definitions:
         type: string
       user:
         $ref: '#/definitions/auth.UserDTO'
+    required:
+    - access_token
+    - expires_in
+    - refresh_token
+    - user
     type: object
   auth.UserDTO:
     properties:
@@ -474,16 +678,55 @@ definitions:
         type: string
       full_name:
         type: string
+        x-nullable: true
       id:
         type: integer
       is_root:
         type: boolean
       role:
+        enum:
+        - operator
+        - manager
+        - admin
+        - platform_admin
         type: string
       status:
         type: string
       tenant_id:
         type: integer
+    required:
+    - email
+    - full_name
+    - id
+    - is_root
+    - role
+    - status
+    - tenant_id
+    type: object
+  company.LogoURL:
+    properties:
+      expires_in_seconds:
+        type: integer
+      url:
+        type: string
+    required:
+    - expires_in_seconds
+    - url
+    type: object
+  company.LogoUpload:
+    properties:
+      expires_in_seconds:
+        type: integer
+      required_headers:
+        additionalProperties:
+          type: string
+        type: object
+      upload_url:
+        type: string
+    required:
+    - expires_in_seconds
+    - required_headers
+    - upload_url
     type: object
   company.LogoUploadRequest:
     properties:
@@ -493,19 +736,33 @@ definitions:
         type: string
       size:
         type: integer
+    required:
+    - filename
+    - mime
+    - size
     type: object
   controltower.AlertLine:
     properties:
       alert_code:
         type: string
+        x-nullable: true
       alert_name:
         type: string
+        x-nullable: true
       id:
         type: integer
       occurred_at:
         type: string
+        x-nullable: true
       severity:
         type: string
+        x-nullable: true
+    required:
+    - alert_code
+    - alert_name
+    - id
+    - occurred_at
+    - severity
     type: object
   controltower.Response:
     properties:
@@ -518,6 +775,9 @@ definitions:
         type: object
       summary:
         $ref: '#/definitions/controltower.Summary'
+    required:
+    - groups
+    - summary
     type: object
   controltower.Summary:
     properties:
@@ -529,6 +789,11 @@ definitions:
         type: integer
       unchecked_vehicles:
         type: integer
+    required:
+    - checked_alerts
+    - overspeeding_now
+    - unchecked_alerts
+    - unchecked_vehicles
     type: object
   controltower.VehicleCard:
     properties:
@@ -537,6 +802,11 @@ definitions:
           $ref: '#/definitions/controltower.AlertLine'
         type: array
       drive_state:
+        enum:
+        - moving
+        - idle
+        - parking
+        - offline
         type: string
       license_plate:
         type: string
@@ -548,6 +818,14 @@ definitions:
         type: integer
       worst_severity:
         type: string
+    required:
+    - alerts
+    - drive_state
+    - license_plate
+    - more_count
+    - unchecked_count
+    - vehicle_id
+    - worst_severity
     type: object
   customreport.Cadence:
     enum:
@@ -566,6 +844,8 @@ definitions:
       label:
         description: empty = the source's own label
         type: string
+    required:
+    - key
     type: object
   customreport.Definition:
     properties:
@@ -581,6 +861,13 @@ definitions:
         $ref: '#/definitions/customreport.Spec'
       updated_at:
         type: string
+    required:
+    - created_at
+    - description
+    - id
+    - name
+    - spec
+    - updated_at
     type: object
   customreport.Format:
     enum:
@@ -619,14 +906,6 @@ definitions:
     type: string
     x-enum-comments:
       RangeAbsolute: use From/To
-    x-enum-descriptions:
-    - ""
-    - ""
-    - ""
-    - ""
-    - ""
-    - ""
-    - use From/To
     x-enum-varnames:
     - RangeToday
     - RangeYesterday
@@ -676,6 +955,16 @@ definitions:
         type: string
       timezone:
         type: string
+    required:
+    - cadence
+    - enabled
+    - format
+    - hour
+    - id
+    - next_run_at
+    - recipients
+    - report_id
+    - timezone
     type: object
   customreport.Section:
     properties:
@@ -703,6 +992,9 @@ definitions:
         type: string
       title:
         type: string
+    required:
+    - source
+    - title
     type: object
   customreport.Spec:
     properties:
@@ -731,13 +1023,26 @@ definitions:
         type: array
       version:
         type: integer
+    required:
+    - format
+    - name
+    - range
+    - sections
+    - version
+    type: object
+  customreport.TestScheduleResult:
+    properties:
+      status:
+        type: string
+    required:
+    - status
     type: object
   dashboard.LayoutResponse:
     properties:
       layout:
-        items:
-          type: integer
-        type: array
+        type: object
+    required:
+    - layout
     type: object
   dashcam.AttachRequest:
     properties:
@@ -750,6 +1055,48 @@ definitions:
         type: integer
       vss_device_id:
         type: string
+    required:
+    - is_demo
+    - vehicle_id
+    - vss_device_id
+    type: object
+  dashcam.AvailableDevice:
+    properties:
+      access_mode:
+        type: integer
+      channel_names:
+        type: string
+      channels:
+        type: integer
+      device_id:
+        type: string
+      device_name:
+        type: string
+      device_type:
+        type: string
+      lat:
+        description: camera's own GPS, last known (nil = no fix)
+        type: number
+        x-nullable: true
+      linked_to:
+        description: empty when it is linked to no vehicle
+        type: string
+      lon:
+        type: number
+        x-nullable: true
+      online:
+        type: boolean
+    required:
+    - access_mode
+    - channel_names
+    - channels
+    - device_id
+    - device_name
+    - device_type
+    - lat
+    - linked_to
+    - lon
+    - online
     type: object
   dashcam.ClipDTO:
     properties:
@@ -758,6 +1105,7 @@ definitions:
           AlarmID is the camera event an auto-saved clip belongs to; EventCode and
           EventName name it. All nil for manual saves.
         type: string
+        x-nullable: true
       channel:
         type: integer
       clip_start:
@@ -766,16 +1114,21 @@ definitions:
         description: ClipStop is the clip's end on the same clock; nil when it was
           never stored.
         type: string
+        x-nullable: true
       created_at:
         type: string
       duration_s:
         type: integer
+        x-nullable: true
       error:
         type: string
+        x-nullable: true
       event_code:
         type: integer
+        x-nullable: true
       event_name:
         type: string
+        x-nullable: true
       id:
         type: integer
       job_id:
@@ -784,28 +1137,58 @@ definitions:
         type: string
       lat:
         type: number
+        x-nullable: true
       license_plate:
         type: string
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       note:
         type: string
+        x-nullable: true
       reason:
         type: string
       s3_bucket:
         type: string
+        x-nullable: true
       s3_key:
         type: string
+        x-nullable: true
       size_bytes:
         type: integer
+        x-nullable: true
       status:
         description: pending | ready | failed | no_clip | deleted. s3_key/bucket are
           null until ready.
         type: string
       vehicle_id:
         type: integer
+        x-nullable: true
       vss_device_id:
         type: string
+    required:
+    - alarm_id
+    - channel
+    - clip_start
+    - clip_stop
+    - created_at
+    - duration_s
+    - error
+    - event_code
+    - event_name
+    - id
+    - lat
+    - license_plate
+    - lon
+    - note
+    - reason
+    - s3_bucket
+    - s3_key
+    - size_bytes
+    - status
+    - vehicle_id
+    - vss_device_id
     type: object
   dashcam.ClipDayDTO:
     properties:
@@ -821,6 +1204,13 @@ definitions:
         type: integer
       no_clip:
         type: integer
+    required:
+    - bytes
+    - clips
+    - day
+    - events
+    - failed
+    - no_clip
     type: object
   dashcam.ClipSummaryDTO:
     properties:
@@ -842,6 +1232,13 @@ definitions:
         items:
           $ref: '#/definitions/dashcam.ClipTypeDTO'
         type: array
+    required:
+    - days
+    - from
+    - to
+    - totals
+    - trucks
+    - types
     type: object
   dashcam.ClipTotalsDTO:
     properties:
@@ -872,6 +1269,20 @@ definitions:
         type: integer
       trucks:
         type: integer
+    required:
+    - avg_bytes_per_clip
+    - avg_bytes_per_truck_day
+    - avg_events_per_truck_day
+    - bytes
+    - clips
+    - events
+    - events_camera_didnt_send
+    - events_save_failed
+    - events_with_video
+    - failed
+    - no_clip
+    - pending
+    - trucks
     type: object
   dashcam.ClipTruckDTO:
     properties:
@@ -893,10 +1304,24 @@ definitions:
         type: string
       license_plate:
         type: string
+        x-nullable: true
       no_clip:
         type: integer
       vehicle_id:
         type: integer
+        x-nullable: true
+    required:
+    - bytes
+    - clips
+    - events
+    - events_camera_didnt_send
+    - events_save_failed
+    - events_with_video
+    - failed
+    - last_event
+    - license_plate
+    - no_clip
+    - vehicle_id
     type: object
   dashcam.ClipTypeDTO:
     properties:
@@ -906,6 +1331,7 @@ definitions:
         type: integer
       code:
         type: integer
+        x-nullable: true
       events:
         type: integer
       events_camera_didnt_send:
@@ -920,17 +1346,41 @@ definitions:
         type: string
       no_clip:
         type: integer
+    required:
+    - bytes
+    - clips
+    - code
+    - events
+    - events_camera_didnt_send
+    - events_save_failed
+    - events_with_video
+    - failed
+    - name
+    - no_clip
+    type: object
+  dashcam.ClipURL:
+    properties:
+      expires_in_seconds:
+        type: integer
+      url:
+        type: string
+    required:
+    - expires_in_seconds
+    - url
     type: object
   dashcam.DTO:
     properties:
       channel_names:
         type: string
+        x-nullable: true
       channels:
         type: integer
       device_name:
         type: string
+        x-nullable: true
       driver_name:
         type: string
+        x-nullable: true
       id:
         type: integer
       is_demo:
@@ -939,14 +1389,29 @@ definitions:
         type: boolean
       license_plate:
         type: string
+        x-nullable: true
       online:
         type: boolean
       vehicle_id:
         type: integer
+        x-nullable: true
       vehicle_type:
         type: string
+        x-nullable: true
       vss_device_id:
         type: string
+    required:
+    - channel_names
+    - channels
+    - device_name
+    - driver_name
+    - id
+    - is_demo
+    - license_plate
+    - online
+    - vehicle_id
+    - vehicle_type
+    - vss_device_id
     type: object
   dashcam.DownloadRequest:
     properties:
@@ -956,12 +1421,15 @@ definitions:
           Saved Evidence summary counts that event as saved. Optional; it must be
           an event this camera already has a clip row for.
         type: string
+        x-nullable: true
       channel:
         type: integer
       lat:
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       note:
         type: string
       path:
@@ -970,12 +1438,82 @@ definitions:
         type: string
       stop:
         type: string
+    required:
+    - channel
+    - note
+    - path
+    - start
+    - stop
+    type: object
+  dashcam.DownloadStarted:
+    properties:
+      clip_id:
+        type: integer
+      existing:
+        description: true when the same window was already saved or downloading
+        type: boolean
+      job_id:
+        type: string
+      status:
+        type: string
+    required:
+    - clip_id
+    - existing
+    - job_id
+    - status
+    type: object
+  dashcam.DownloadStatus:
+    properties:
+      error:
+        type: string
+      status:
+        type: string
+    required:
+    - status
+    type: object
+  dashcam.EvidenceDTO:
+    properties:
+      alarm_id:
+        description: AlarmID matches the event to its auto-saved clip (video_clips.alarm_id).
+        type: string
+      channel:
+        type: integer
+      code:
+        type: integer
+      lat:
+        type: number
+        x-nullable: true
+      lon:
+        type: number
+        x-nullable: true
+      name:
+        type: string
+      severity:
+        type: string
+      time:
+        type: string
+    required:
+    - channel
+    - code
+    - lat
+    - lon
+    - name
+    - severity
+    - time
+    type: object
+  dashcam.LiveURL:
+    properties:
+      url:
+        type: string
+    required:
+    - url
     type: object
   document.CreateRequest:
     properties:
       expiry:
         description: YYYY-MM-DD; drives expiry reminders
         type: string
+        x-nullable: true
       filename:
         type: string
       kind:
@@ -986,6 +1524,7 @@ definitions:
       number:
         description: document number as printed
         type: string
+        x-nullable: true
       owner_id:
         type: integer
       owner_type:
@@ -993,6 +1532,13 @@ definitions:
         type: string
       size:
         type: integer
+    required:
+    - filename
+    - kind
+    - mime
+    - owner_id
+    - owner_type
+    - size
     type: object
   document.CreateResponse:
     properties:
@@ -1011,88 +1557,154 @@ definitions:
         type: string
       upload_url:
         type: string
+    required:
+    - expires_in_seconds
+    - id
+    - required_headers
+    - s3_key
+    - upload_url
+    type: object
+  document.DownloadURL:
+    properties:
+      expires_in_seconds:
+        type: integer
+      url:
+        type: string
+    required:
+    - expires_in_seconds
+    - url
     type: object
   document.VehicleDocument:
     properties:
       expiry:
         type: string
+        x-nullable: true
       has_file:
         type: boolean
       id:
         type: integer
       kind:
         type: string
+        x-nullable: true
       mime:
         type: string
+        x-nullable: true
       number:
         type: string
+        x-nullable: true
       title:
         type: string
+        x-nullable: true
       uploaded_at:
         type: string
+    required:
+    - expiry
+    - has_file
+    - id
+    - kind
+    - mime
+    - number
+    - title
+    - uploaded_at
     type: object
   driver.CreateRequest:
     properties:
       employee_no:
         type: string
+        x-nullable: true
       full_name:
         type: string
       license_class:
         type: string
+        x-nullable: true
       license_expiry:
         type: string
+        x-nullable: true
       license_no:
         type: string
+        x-nullable: true
       phone:
         type: string
+        x-nullable: true
       role:
         type: string
+        x-nullable: true
       status:
         type: string
+        x-nullable: true
+    required:
+    - full_name
     type: object
   driver.DTO:
     properties:
       created_at:
         type: string
+        x-nullable: true
       employee_no:
         type: string
+        x-nullable: true
       full_name:
         type: string
       id:
         type: integer
       license_class:
         type: string
+        x-nullable: true
       license_expiry:
         type: string
+        x-nullable: true
       license_no:
         type: string
+        x-nullable: true
       phone:
         type: string
+        x-nullable: true
       role:
         type: string
       status:
         type: string
       updated_at:
         type: string
+        x-nullable: true
+    required:
+    - created_at
+    - employee_no
+    - full_name
+    - id
+    - license_class
+    - license_expiry
+    - license_no
+    - phone
+    - role
+    - status
+    - updated_at
     type: object
   driver.UpdateRequest:
     properties:
       employee_no:
         type: string
+        x-nullable: true
       full_name:
         type: string
+        x-nullable: true
       license_class:
         type: string
+        x-nullable: true
       license_expiry:
         type: string
+        x-nullable: true
       license_no:
         type: string
+        x-nullable: true
       phone:
         type: string
+        x-nullable: true
       role:
         type: string
+        x-nullable: true
       status:
         type: string
+        x-nullable: true
     type: object
   features.Def:
     properties:
@@ -1108,33 +1720,60 @@ definitions:
         type: string
       parent:
         type: string
+    required:
+    - key
+    - label
+    - parent
     type: object
   fleetgroup.DTO:
     properties:
       created_at:
         type: string
+        x-nullable: true
       description:
         type: string
+        x-nullable: true
       id:
         type: integer
       name:
         type: string
       updated_at:
         type: string
+        x-nullable: true
+    required:
+    - created_at
+    - description
+    - id
+    - name
+    - updated_at
     type: object
   fleetgroup.WriteRequest:
     properties:
       description:
         type: string
+        x-nullable: true
       name:
         type: string
+    required:
+    - name
     type: object
   fuel.BrandCount:
     properties:
       brand:
+        enum:
+        - pertamina
+        - shell
+        - bp
+        - vivo
+        - akr
+        - total
+        - other
         type: string
       count:
         type: integer
+    required:
+    - brand
+    - count
     type: object
   fuel.ListResponse:
     properties:
@@ -1144,10 +1783,21 @@ definitions:
         type: array
       truncated:
         type: boolean
+    required:
+    - items
+    - truncated
     type: object
   fuel.Station:
     properties:
       brand:
+        enum:
+        - pertamina
+        - shell
+        - bp
+        - vivo
+        - akr
+        - total
+        - other
         type: string
       id:
         type: integer
@@ -1157,6 +1807,11 @@ definitions:
         type: number
       name:
         type: string
+    required:
+    - brand
+    - id
+    - lat
+    - lon
     type: object
   fuelanalysis.Response:
     properties:
@@ -1172,16 +1827,24 @@ definitions:
         type: array
       totals:
         $ref: '#/definitions/fuelanalysis.Totals'
+    required:
+    - days
+    - idle_lph
+    - price_per_litre
+    - rows
+    - totals
     type: object
   fuelanalysis.Row:
     properties:
       cost:
         description: estimated fuel cost
         type: number
+        x-nullable: true
       distance_km:
         type: number
       fleet_group:
         type: string
+        x-nullable: true
       idle_cost:
         type: number
       idle_hours:
@@ -1192,24 +1855,45 @@ definitions:
       kmpl:
         description: configured efficiency
         type: number
+        x-nullable: true
       license_plate:
         type: string
       litres:
         description: estimated fuel used (nil = no km/L set)
         type: number
+        x-nullable: true
       range_km:
         description: full-tank range
         type: number
+        x-nullable: true
       refuels:
         description: litres / tank size
         type: number
+        x-nullable: true
       tank_litres:
         description: configured tank size
         type: number
+        x-nullable: true
       vehicle_id:
         type: integer
       vehicle_type:
         type: string
+        x-nullable: true
+    required:
+    - cost
+    - distance_km
+    - fleet_group
+    - idle_cost
+    - idle_hours
+    - idle_litres
+    - kmpl
+    - license_plate
+    - litres
+    - range_km
+    - refuels
+    - tank_litres
+    - vehicle_id
+    - vehicle_type
     type: object
   fuelanalysis.Totals:
     properties:
@@ -1225,6 +1909,13 @@ definitions:
         type: number
       vehicles:
         type: integer
+    required:
+    - cost
+    - distance_km
+    - idle_cost
+    - idle_litres
+    - litres
+    - vehicles
     type: object
   geofence.AssignedVehicle:
     properties:
@@ -1232,25 +1923,37 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+    required:
+    - license_plate
+    - vehicle_id
     type: object
   geofence.CreateRequest:
     properties:
       active:
         type: boolean
+        x-nullable: true
       address:
         type: string
+        x-nullable: true
       lat:
         type: number
       lon:
         type: number
       min_dwell_min:
         type: integer
+        x-nullable: true
       name:
         type: string
       notes:
         type: string
+        x-nullable: true
       radius_m:
         type: number
+    required:
+    - lat
+    - lon
+    - name
+    - radius_m
     type: object
   geofence.Geofence:
     properties:
@@ -1258,6 +1961,7 @@ definitions:
         type: boolean
       address:
         type: string
+        x-nullable: true
       created_at:
         type: string
       id:
@@ -1276,6 +1980,7 @@ definitions:
         type: string
       notes:
         type: string
+        x-nullable: true
       present:
         description: Present is how many vehicles are inside right now.
         type: integer
@@ -1285,25 +1990,47 @@ definitions:
         description: Watching is how many vehicles are attached; 0 means the whole
           fleet.
         type: integer
+    required:
+    - active
+    - address
+    - created_at
+    - id
+    - lat
+    - lon
+    - min_dwell_min
+    - name
+    - notes
+    - present
+    - radius_m
+    - watching
     type: object
   geofence.UpsertRequest:
     properties:
       active:
         type: boolean
+        x-nullable: true
       address:
         type: string
+        x-nullable: true
       lat:
         type: number
       lon:
         type: number
       min_dwell_min:
         type: integer
+        x-nullable: true
       name:
         type: string
       notes:
         type: string
+        x-nullable: true
       radius_m:
         type: number
+    required:
+    - lat
+    - lon
+    - name
+    - radius_m
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-alert_DTO:
     properties:
@@ -1313,6 +2040,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-apitoken_DTO:
     properties:
@@ -1322,6 +2052,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_ClipDTO:
     properties:
@@ -1331,6 +2064,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_DTO:
     properties:
@@ -1340,6 +2076,21 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
+    type: object
+  github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_EvidenceDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dashcam.EvidenceDTO'
+        type: array
+      total:
+        type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-driver_DTO:
     properties:
@@ -1349,6 +2100,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-fleetgroup_DTO:
     properties:
@@ -1358,6 +2112,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_TripPoint:
     properties:
@@ -1367,6 +2124,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_VehicleLive:
     properties:
@@ -1376,6 +2136,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-notifrule_DTO:
     properties:
@@ -1385,6 +2148,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-notifrule_VehicleRule:
     properties:
@@ -1394,6 +2160,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-platformadmin_PlatformUser:
     properties:
@@ -1403,6 +2172,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-platformadmin_PlatformVehicle:
     properties:
@@ -1412,6 +2184,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-platformadmin_TrackerExport:
     properties:
@@ -1421,6 +2196,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-report_AlertRow:
     properties:
@@ -1430,6 +2208,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-report_TripRow:
     properties:
@@ -1439,6 +2220,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-scorecard_SummaryRow:
     properties:
@@ -1448,6 +2232,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-tracker_DTO:
     properties:
@@ -1457,6 +2244,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-trackinglink_DTO:
     properties:
@@ -1466,6 +2256,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-vehicle_DTO:
     properties:
@@ -1475,6 +2268,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-webhook_Endpoint:
     properties:
@@ -1484,6 +2280,9 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - items
+    - total
     type: object
   hangar.Hangar:
     properties:
@@ -1491,6 +2290,7 @@ definitions:
         type: boolean
       address:
         type: string
+        x-nullable: true
       booked:
         description: |-
           Booked counts open service schedules pointing here; Present counts
@@ -1499,6 +2299,7 @@ definitions:
         type: integer
       capacity:
         type: integer
+        x-nullable: true
       id:
         type: integer
       lat:
@@ -1509,12 +2310,27 @@ definitions:
         type: string
       notes:
         type: string
+        x-nullable: true
       phone:
         type: string
+        x-nullable: true
       present:
         type: integer
       radius_m:
         type: integer
+    required:
+    - active
+    - address
+    - booked
+    - capacity
+    - id
+    - lat
+    - lon
+    - name
+    - notes
+    - phone
+    - present
+    - radius_m
     type: object
   hangar.RouteToHangar:
     properties:
@@ -1534,7 +2350,6 @@ definitions:
       geometry:
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
@@ -1548,15 +2363,28 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+    required:
+    - already_there
+    - distance_km
+    - duration_min
+    - geometry
+    - hangar_id
+    - hangar_name
+    - license_plate
+    - provider
+    - vehicle_id
     type: object
   hangar.UpsertRequest:
     properties:
       active:
         type: boolean
+        x-nullable: true
       address:
         type: string
+        x-nullable: true
       capacity:
         type: integer
+        x-nullable: true
       lat:
         type: number
       lon:
@@ -1565,15 +2393,23 @@ definitions:
         type: string
       notes:
         type: string
+        x-nullable: true
       phone:
         type: string
+        x-nullable: true
       radius_m:
         type: integer
+        x-nullable: true
+    required:
+    - lat
+    - lon
+    - name
     type: object
   hangar.VehicleAtHangar:
     properties:
       component:
         type: string
+        x-nullable: true
       distance_m:
         description: |-
           DistanceM is how far away it is, so a no-show can be chased. Only set
@@ -1581,6 +2417,7 @@ definitions:
         type: integer
       due_at:
         type: string
+        x-nullable: true
       dwell_min:
         type: number
       license_plate:
@@ -1598,8 +2435,16 @@ definitions:
         type: string
       status:
         type: string
+        x-nullable: true
       vehicle_id:
         type: integer
+    required:
+    - component
+    - due_at
+    - license_plate
+    - present
+    - status
+    - vehicle_id
     type: object
   insight.Anomaly:
     properties:
@@ -1619,6 +2464,11 @@ definitions:
       metric:
         description: 'Metric is which measure moved: idle_pct | distance | moving_hours
           | stopped.'
+        enum:
+        - idle_pct
+        - distance
+        - moving_hours
+        - stopped
         type: string
       recent:
         type: number
@@ -1635,6 +2485,18 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+    required:
+    - baseline
+    - change_pct
+    - fleet_group
+    - headline
+    - license_plate
+    - metric
+    - recent
+    - severity
+    - sigma
+    - unit
+    - vehicle_id
     type: object
   insight.AnomalyResponse:
     properties:
@@ -1646,6 +2508,9 @@ definitions:
         type: array
       note:
         type: string
+    required:
+    - baseline_days
+    - items
     type: object
   insight.BatteryFinding:
     properties:
@@ -1675,6 +2540,43 @@ definitions:
         $ref: '#/definitions/insight.Severity'
       vehicle_id:
         type: integer
+    required:
+    - battery_v
+    - kind
+    - license_plate
+    - recommendation
+    - scheduled
+    - severity
+    - vehicle_id
+    type: object
+  insight.BatteryService:
+    properties:
+      already_open:
+        type: boolean
+      battery_v:
+        type: number
+      component:
+        type: string
+      created:
+        type: boolean
+      next_due_at:
+        description: YYYY-MM-DD
+        type: string
+      schedule_id:
+        type: integer
+      severity:
+        $ref: '#/definitions/insight.Severity'
+      vehicle_id:
+        type: integer
+    required:
+    - already_open
+    - battery_v
+    - component
+    - created
+    - next_due_at
+    - schedule_id
+    - severity
+    - vehicle_id
     type: object
   insight.PeerComparison:
     properties:
@@ -1700,6 +2602,18 @@ definitions:
         $ref: '#/definitions/insight.Severity'
       vehicle_id:
         type: integer
+    required:
+    - deviation_pct
+    - headline
+    - idle_pct
+    - km_per_day
+    - license_plate
+    - peer_count
+    - peer_group
+    - peer_median_idle_pct
+    - peer_median_km_per_day
+    - severity
+    - vehicle_id
     type: object
   insight.QueueItem:
     properties:
@@ -1730,16 +2644,25 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+    required:
+    - kind
+    - rank
+    - ref_id
+    - severity
+    - title
     type: object
   insight.ScheduleServiceRequest:
     properties:
       component:
         type: string
+        x-nullable: true
       due_in_days:
         description: DueInDays defaults by severity when omitted.
         type: integer
+        x-nullable: true
       note:
         type: string
+        x-nullable: true
     type: object
   insight.Severity:
     enum:
@@ -1761,19 +2684,28 @@ definitions:
         type: integer
       will_expire:
         type: integer
+    required:
+    - expired
+    - unidentified
+    - valid
+    - will_expire
     type: object
   license.DTO:
     properties:
       driver_name:
         type: string
+        x-nullable: true
       expiry:
         type: string
+        x-nullable: true
       id:
         type: integer
       kind:
         type: string
+        x-nullable: true
       number:
         type: string
+        x-nullable: true
       owner_id:
         type: integer
       owner_type:
@@ -1783,6 +2715,17 @@ definitions:
         type: string
       vehicle_plate:
         type: string
+        x-nullable: true
+    required:
+    - driver_name
+    - expiry
+    - id
+    - kind
+    - number
+    - owner_id
+    - owner_type
+    - status
+    - vehicle_plate
     type: object
   license.Response:
     properties:
@@ -1794,6 +2737,10 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - counts
+    - items
+    - total
     type: object
   liveview.AxisSummary:
     properties:
@@ -1807,10 +2754,19 @@ definitions:
         type: string
       max_g:
         type: number
+        x-nullable: true
       total:
         type: integer
       warning:
         type: integer
+    required:
+    - axis
+    - caution
+    - critical
+    - label
+    - max_g
+    - total
+    - warning
     type: object
   liveview.BehaviorEvent:
     properties:
@@ -1821,8 +2777,10 @@ definitions:
       lat:
         description: Lat and Lon are where the point was recorded.
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       speed:
         description: Speed is the point's speed in km/h.
         type: number
@@ -1841,6 +2799,14 @@ definitions:
           Value is km/h over the limit for overspeed, or the rate of change in
           km/h per second for harsh events (negative when braking).
         type: number
+    required:
+    - address
+    - lat
+    - lon
+    - speed
+    - time
+    - type
+    - value
     type: object
   liveview.BehaviorResult:
     properties:
@@ -1854,12 +2820,15 @@ definitions:
           estimated litres consumed for this trip. Null when the vehicle has no
           figures set — the estimate is then simply not shown.
         type: number
+        x-nullable: true
       fuel_tank_liters:
         type: number
+        x-nullable: true
       hull_no:
         description: HullNo is the truck's hull number (nomor lambung) as set on the
           vehicle. Null when none is set.
         type: string
+        x-nullable: true
       idle_threshold_min:
         type: number
       license_plate:
@@ -1875,6 +2844,16 @@ definitions:
         type: array
       summary:
         $ref: '#/definitions/liveview.BehaviorSummary'
+    required:
+    - events
+    - fuel_ratio_kmpl
+    - fuel_tank_liters
+    - hull_no
+    - idle_threshold_min
+    - license_plate
+    - overspeed_limit
+    - stops
+    - summary
     type: object
   liveview.BehaviorSummary:
     properties:
@@ -1914,7 +2893,6 @@ definitions:
         type: integer
       idle_by_reason:
         additionalProperties:
-          format: float64
           type: number
         description: |-
           IdleByReason splits TotalIdleMin by why the truck stood still (see
@@ -1947,6 +2925,21 @@ definitions:
         type: number
       total_idle_min:
         type: number
+    required:
+    - avg_moving_speed
+    - distance_km
+    - distance_source
+    - events_sampled
+    - harsh_accel
+    - harsh_brake
+    - idle_by_reason
+    - idle_count
+    - longest_stop_min
+    - max_speed
+    - overspeed_count
+    - points
+    - sample_gap_s
+    - total_idle_min
     type: object
   liveview.Bucket:
     properties:
@@ -1954,6 +2947,9 @@ definitions:
         type: integer
       label:
         type: string
+    required:
+    - count
+    - label
     type: object
   liveview.BulkBehaviorItem:
     properties:
@@ -1976,12 +2972,15 @@ definitions:
           estimated litres consumed for this trip. Null when the vehicle has no
           figures set — the estimate is then simply not shown.
         type: number
+        x-nullable: true
       fuel_tank_liters:
         type: number
+        x-nullable: true
       hull_no:
         description: HullNo is the truck's hull number (nomor lambung) as set on the
           vehicle. Null when none is set.
         type: string
+        x-nullable: true
       idle_threshold_min:
         type: number
       license_plate:
@@ -1997,6 +2996,16 @@ definitions:
         type: array
       summary:
         $ref: '#/definitions/liveview.BehaviorSummary'
+    required:
+    - events
+    - fuel_ratio_kmpl
+    - fuel_tank_liters
+    - hull_no
+    - idle_threshold_min
+    - license_plate
+    - overspeed_limit
+    - stops
+    - summary
     type: object
   liveview.BulkBehaviorResponse:
     properties:
@@ -2041,6 +3050,10 @@ definitions:
         type: array
       to:
         type: string
+    required:
+    - from
+    - items
+    - to
     type: object
   liveview.DayTotals:
     properties:
@@ -2069,6 +3082,15 @@ definitions:
         type: number
       unused:
         type: integer
+    required:
+    - active
+    - day
+    - distance_km
+    - idle_h
+    - idle_pct
+    - moving_h
+    - parking_h
+    - unused
     type: object
   liveview.DeviceSnapped:
     properties:
@@ -2101,7 +3123,6 @@ definitions:
       geometry:
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
@@ -2153,6 +3174,20 @@ definitions:
         type: number
       vehicle_id:
         type: integer
+    required:
+    - chunks_matched
+    - chunks_total
+    - distance_km
+    - gaps_bridged
+    - geometry
+    - gps_off_km
+    - gps_off_longest_s
+    - gps_off_total_s
+    - partial
+    - piece_starts
+    - points_in
+    - provider
+    - straight_line_km
     type: object
   liveview.DispatchTarget:
     properties:
@@ -2183,11 +3218,18 @@ definitions:
         type: string
       schedule_id:
         type: integer
+    required:
+    - hangar_id
+    - hangar_lat
+    - hangar_lon
+    - hangar_name
+    - schedule_id
     type: object
   liveview.Driver:
     properties:
       id:
         type: integer
+        x-nullable: true
       master_data_id:
         description: |-
           MasterDataID is the shared-platform driver id — the identity the K-Trip
@@ -2195,8 +3237,14 @@ definitions:
         type: string
       name:
         type: string
+        x-nullable: true
       phone:
         type: string
+        x-nullable: true
+    required:
+    - id
+    - name
+    - phone
     type: object
   liveview.DrivingEvent:
     properties:
@@ -2208,13 +3256,16 @@ definitions:
         type: string
       gforce:
         type: number
+        x-nullable: true
       kind:
         description: braking | acceleration | cornering | road_shock
         type: string
       lat:
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       occurred_at:
         type: string
       severity:
@@ -2222,6 +3273,17 @@ definitions:
         type: string
       speed:
         type: number
+        x-nullable: true
+    required:
+    - axis
+    - band
+    - gforce
+    - kind
+    - lat
+    - lon
+    - occurred_at
+    - severity
+    - speed
     type: object
   liveview.DrivingHistory:
     properties:
@@ -2236,6 +3298,10 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - by_axis
+    - events
+    - total
     type: object
   liveview.FleetAnalytics:
     properties:
@@ -2269,6 +3335,17 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - avg_moving_speed
+    - online
+    - overspeed_count
+    - overspeed_limit
+    - overspeeders
+    - provinces
+    - speed_buckets
+    - states
+    - top_speeds
+    - total
     type: object
   liveview.FleetHistory:
     properties:
@@ -2284,6 +3361,11 @@ definitions:
         items:
           $ref: '#/definitions/liveview.VehicleTotals'
         type: array
+    required:
+    - days
+    - from
+    - to
+    - vehicles
     type: object
   liveview.FuelTrip:
     properties:
@@ -2296,39 +3378,50 @@ definitions:
       cost_per_hour:
         description: fuel cost ÷ engine-on hours
         type: number
+        x-nullable: true
       cost_per_km:
         description: fuel cost ÷ distance
         type: number
+        x-nullable: true
       cost_rp:
         description: used_liters × price
         type: number
+        x-nullable: true
       distance_km:
         type: number
       engine_hours:
         description: Operating time over the window, from ignition + speed per fix.
         type: number
+        x-nullable: true
       fuel_end_pct:
         type: number
+        x-nullable: true
       fuel_ratio_kmpl:
         description: configured, for comparison
         type: number
+        x-nullable: true
       fuel_readings:
         description: points that carried a fuel level
         type: integer
       fuel_start_pct:
         type: number
+        x-nullable: true
       idle_hours:
         description: engine-on but speed ≈ 0
         type: number
+        x-nullable: true
       kmpl_actual:
         description: distance ÷ used_liters (sensor-measured)
         type: number
+        x-nullable: true
       kmpl_configured:
         description: = fuel_ratio_kmpl (echo)
         type: number
+        x-nullable: true
       moving_hours:
         description: engine-on and moving
         type: number
+        x-nullable: true
       note:
         type: string
       points:
@@ -2337,8 +3430,10 @@ definitions:
         type: integer
       refuel_liters:
         type: number
+        x-nullable: true
       refuel_pct:
         type: number
+        x-nullable: true
       refuels:
         description: where + how much + cost, per refuel
         items:
@@ -2347,6 +3442,7 @@ definitions:
       tank_liters:
         description: from the vehicle record
         type: number
+        x-nullable: true
       thefts:
         description: |-
           Suspected fuel thefts (large fast drops). Always surfaced on the history —
@@ -2357,9 +3453,34 @@ definitions:
       used_liters:
         description: tank × used_pct (nil = no tank set)
         type: number
+        x-nullable: true
       used_pct:
         description: total drop (consumption), refuel-adjusted
         type: number
+        x-nullable: true
+    required:
+    - cost_per_hour
+    - cost_per_km
+    - cost_rp
+    - distance_km
+    - engine_hours
+    - fuel_end_pct
+    - fuel_ratio_kmpl
+    - fuel_readings
+    - fuel_start_pct
+    - idle_hours
+    - kmpl_actual
+    - kmpl_configured
+    - moving_hours
+    - points
+    - refuel_events
+    - refuel_liters
+    - refuel_pct
+    - refuels
+    - tank_liters
+    - thefts
+    - used_liters
+    - used_pct
     type: object
   liveview.IdleStop:
     properties:
@@ -2371,8 +3492,10 @@ definitions:
       lat:
         description: Lat and Lon are the average position of the stop's points.
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       place:
         description: Place is the geofence's name for a loading stop.
         type: string
@@ -2387,6 +3510,13 @@ definitions:
       start_time:
         description: Start and End are the first and last GPS point of the stop.
         type: string
+    required:
+    - dwell_min
+    - end_time
+    - lat
+    - lon
+    - reason
+    - start_time
     type: object
   liveview.Position:
     properties:
@@ -2405,8 +3535,10 @@ definitions:
         type: string
       bearing:
         type: number
+        x-nullable: true
       ignition:
         type: boolean
+        x-nullable: true
       jalan:
         type: string
       kabupaten:
@@ -2417,15 +3549,15 @@ definitions:
         type: string
       lat:
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       metadata:
         description: |-
           Metadata is the raw per-device sensor blob (fuel, voltages, GSM/GNSS, etc.).
           Only populated on the single-vehicle detail path; the bulk list trims it.
-        items:
-          type: integer
-        type: array
+        type: object
       provinsi:
         type: string
       source:
@@ -2438,8 +3570,22 @@ definitions:
         type: string
       speed:
         type: number
+        x-nullable: true
       time:
         type: string
+    required:
+    - address
+    - bearing
+    - ignition
+    - jalan
+    - kabupaten
+    - kecamatan
+    - kota
+    - lat
+    - lon
+    - provinsi
+    - speed
+    - time
     type: object
   liveview.RefuelEvent:
     properties:
@@ -2450,11 +3596,13 @@ definitions:
         type: number
       lat:
         type: number
+        x-nullable: true
       liters:
         description: tank × pct
         type: number
       lon:
         type: number
+        x-nullable: true
       pct:
         description: level rise
         type: number
@@ -2465,6 +3613,16 @@ definitions:
         type: string
       time:
         type: string
+    required:
+    - address
+    - cost_rp
+    - lat
+    - liters
+    - lon
+    - pct
+    - price_rp
+    - province
+    - time
     type: object
   liveview.SnappedHistory:
     properties:
@@ -2497,7 +3655,6 @@ definitions:
       geometry:
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
@@ -2535,6 +3692,16 @@ definitions:
         type: number
       vehicle_id:
         type: integer
+    required:
+    - chunks_matched
+    - chunks_total
+    - distance_km
+    - gaps_bridged
+    - geometry
+    - partial
+    - points_in
+    - provider
+    - straight_line_km
     type: object
   liveview.SummaryRequest:
     properties:
@@ -2586,6 +3753,14 @@ definitions:
         items:
           type: integer
         type: array
+    required:
+    - fields
+    - from
+    - idle_threshold_min
+    - overspeed_limit
+    - plates
+    - to
+    - vehicle_ids
     type: object
   liveview.SummaryResponse:
     properties:
@@ -2608,6 +3783,11 @@ definitions:
         type: array
       to:
         type: string
+    required:
+    - fields
+    - from
+    - items
+    - to
     type: object
   liveview.SummaryRow:
     properties:
@@ -2637,7 +3817,6 @@ definitions:
         type: boolean
       fields:
         additionalProperties:
-          format: float64
           type: number
         type: object
       license_plate:
@@ -2648,6 +3827,10 @@ definitions:
         type: number
       vehicle_id:
         type: integer
+    required:
+    - fields
+    - license_plate
+    - vehicle_id
     type: object
   liveview.TheftEvent:
     properties:
@@ -2661,16 +3844,27 @@ definitions:
         type: boolean
       lat:
         type: number
+        x-nullable: true
       liters:
         description: tank × pct
         type: number
       lon:
         type: number
+        x-nullable: true
       pct:
         description: level drop
         type: number
       time:
         type: string
+    required:
+    - address
+    - cost_rp
+    - is_mock
+    - lat
+    - liters
+    - lon
+    - pct
+    - time
     type: object
   liveview.Tracker:
     properties:
@@ -2678,6 +3872,9 @@ definitions:
         type: integer
       imei:
         type: string
+    required:
+    - id
+    - imei
     type: object
   liveview.TripPoint:
     properties:
@@ -2685,16 +3882,20 @@ definitions:
         type: string
       bearing:
         type: number
+        x-nullable: true
       idle_min:
         description: IdleMin is how long the vehicle sat at this point's stop (0 while
           moving).
         type: number
       ignition:
         type: boolean
+        x-nullable: true
       lat:
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       over_limit:
         description: OverLimit is true when Speed exceeds the requested limit at this
           point.
@@ -2706,8 +3907,20 @@ definitions:
         type: string
       speed:
         type: number
+        x-nullable: true
       time:
         type: string
+    required:
+    - address
+    - bearing
+    - idle_min
+    - ignition
+    - lat
+    - lon
+    - over_limit
+    - source
+    - speed
+    - time
     type: object
   liveview.VehSpeed:
     properties:
@@ -2717,6 +3930,10 @@ definitions:
         type: number
       vehicle_id:
         type: integer
+    required:
+    - license_plate
+    - speed
+    - vehicle_id
     type: object
   liveview.VehicleAnalytics:
     properties:
@@ -2724,10 +3941,12 @@ definitions:
         allOf:
         - $ref: '#/definitions/liveview.BehaviorResult'
         description: overspeed, harsh accel/brake, idle stops (GPS)
+        x-nullable: true
       driving:
         allOf:
         - $ref: '#/definitions/liveview.DrivingHistory'
         description: harsh events by axis (accelerometer)
+        x-nullable: true
       errors:
         additionalProperties:
           type: string
@@ -2739,14 +3958,24 @@ definitions:
         - $ref: '#/definitions/liveview.FuelTrip'
         description: distance, litres, cost, km/L, Rp/km, Rp/hour, refuels, engine/idle/moving
           hours
+        x-nullable: true
       state:
         allOf:
         - $ref: '#/definitions/liveview.VehicleState'
         description: lifetime engine hours, odometer, service context
+        x-nullable: true
       to:
         type: string
       vehicle_id:
         type: integer
+    required:
+    - behavior
+    - driving
+    - from
+    - fuel
+    - state
+    - to
+    - vehicle_id
     type: object
   liveview.VehicleLive:
     properties:
@@ -2755,6 +3984,7 @@ definitions:
           From the telemetry collector's state table (updated ~2min) — cheap to
           join fleet-wide, powers list filters without shipping metadata blobs.
         type: number
+        x-nullable: true
       camera_device_id:
         description: |-
           CameraDeviceID is the linked dashcam's VSS id, when the vehicle has one.
@@ -2772,13 +4002,20 @@ definitions:
           where to — the dispatch was recorded in Maintenance and invisible here,
           which is the one screen an operator actually watches.
       drive_state:
+        enum:
+        - moving
+        - idle
+        - parking
+        - offline
         type: string
       driver:
         $ref: '#/definitions/liveview.Driver'
       fleet_group_name:
         type: string
+        x-nullable: true
       gsm_signal:
         type: number
+        x-nullable: true
       has_service_record:
         type: boolean
       km_since_service:
@@ -2786,6 +4023,7 @@ definitions:
           Maintenance context: km driven since the last recorded service. Nil when
           unknown; HasServiceRecord=false means no maintenance record exists yet.
         type: number
+        x-nullable: true
       license_plate:
         type: string
       master_data_id:
@@ -2797,14 +4035,18 @@ definitions:
           callers is matching on the plate, which is not a stable identity (see
           migration 0042 — this dataset contains six re-plated trucks).
         type: string
+        x-nullable: true
       online:
         type: boolean
       position:
-        $ref: '#/definitions/liveview.Position'
+        allOf:
+        - $ref: '#/definitions/liveview.Position'
+        x-nullable: true
       registry_status:
         type: string
       stale_minutes:
         type: number
+        x-nullable: true
       state_since:
         description: |-
           StateSince is when the current DriveState began, so a list can say
@@ -2819,6 +4061,7 @@ definitions:
           TankLitres is the vehicle's fuel tank size, from the FMS vehicle
           record (master data does not carry it). Nil when nobody has set it.
         type: number
+        x-nullable: true
       tenant_id:
         description: |-
           Owning account — populated ONLY in the platform-admin cross-tenant list, so
@@ -2832,6 +4075,25 @@ definitions:
         type: integer
       vehicle_type:
         type: string
+        x-nullable: true
+    required:
+    - battery_v
+    - drive_state
+    - driver
+    - fleet_group_name
+    - gsm_signal
+    - has_service_record
+    - km_since_service
+    - license_plate
+    - master_data_id
+    - online
+    - position
+    - registry_status
+    - stale_minutes
+    - tank_litres
+    - tracker
+    - vehicle_id
+    - vehicle_type
     type: object
   liveview.VehicleState:
     properties:
@@ -2840,12 +4102,22 @@ definitions:
         type: number
       km_since_service:
         type: number
+        x-nullable: true
       last_service_at:
         type: string
+        x-nullable: true
       last_service_km:
         type: number
+        x-nullable: true
       odometer_km:
         type: number
+        x-nullable: true
+    required:
+    - engine_hours
+    - km_since_service
+    - last_service_at
+    - last_service_km
+    - odometer_km
     type: object
   liveview.VehicleTotals:
     properties:
@@ -2855,6 +4127,7 @@ definitions:
         type: number
       fleet_group_name:
         type: string
+        x-nullable: true
       idle_h:
         type: number
       idle_pct:
@@ -2869,6 +4142,18 @@ definitions:
         type: integer
       vehicle_type:
         type: string
+        x-nullable: true
+    required:
+    - days_used
+    - distance_km
+    - fleet_group_name
+    - idle_h
+    - idle_pct
+    - license_plate
+    - max_speed
+    - moving_h
+    - vehicle_id
+    - vehicle_type
     type: object
   maintenance.CompleteRequest:
     properties:
@@ -2877,6 +4162,7 @@ definitions:
           DoneAt defaults to today. Supplied when the paperwork lands later than
           the work did, which is the normal case.
         type: string
+        x-nullable: true
       next_due_at:
         description: |-
           NextDueAt and NextOdometer are computed by the caller from the
@@ -2884,13 +4170,16 @@ definitions:
           arithmetic lives in one language, beside the rules that set it at
           creation.
         type: string
+        x-nullable: true
       next_odometer:
         type: number
+        x-nullable: true
       odometer:
         description: |-
           Odometer at completion. Rolls the next interval forward from the real
           reading rather than from an estimate.
         type: number
+        x-nullable: true
     type: object
   maintenance.Counts:
     properties:
@@ -2902,15 +4191,23 @@ definitions:
         type: integer
       overdue:
         type: integer
+    required:
+    - due_soon
+    - in_service
+    - normal
+    - overdue
     type: object
   maintenance.CreateRequest:
     properties:
       component:
         type: string
+        x-nullable: true
       day_interval:
         type: integer
+        x-nullable: true
       day_reminder:
         type: integer
+        x-nullable: true
       hangar_id:
         description: |-
           HangarID books the work into a maintenance hangar. Optional: plenty of
@@ -2918,52 +4215,91 @@ definitions:
           make the field a lie rather than a fact. Setting it is what puts the
           vehicle on that hangar's list and makes it routable there.
         type: integer
+        x-nullable: true
       km_interval:
         type: number
+        x-nullable: true
       km_reminder:
         type: number
+        x-nullable: true
       last_done_at:
         description: |-
           When the last service happened and the odometer reading at that time —
           this is what "km since last service" everywhere is computed from.
         type: string
+        x-nullable: true
       last_odometer:
         type: number
+        x-nullable: true
       next_due_at:
         type: string
+        x-nullable: true
       scheduler:
         type: string
+        x-nullable: true
       status:
         type: string
+        x-nullable: true
       vehicle_id:
         type: integer
+        x-nullable: true
+    type: object
+  maintenance.CreateResponse:
+    properties:
+      id:
+        type: integer
+    required:
+    - id
     type: object
   maintenance.DTO:
     properties:
       component:
         type: string
+        x-nullable: true
       current_hourmeter:
         type: number
+        x-nullable: true
       current_odometer:
         type: number
+        x-nullable: true
       day_interval:
         type: integer
+        x-nullable: true
       id:
         type: integer
       km_interval:
         type: number
+        x-nullable: true
       license_plate:
         type: string
+        x-nullable: true
       next_due_at:
         type: string
+        x-nullable: true
       scheduler:
         type: string
+        x-nullable: true
       status:
         type: string
       vehicle_id:
         type: integer
+        x-nullable: true
       vehicle_type:
         type: string
+        x-nullable: true
+    required:
+    - component
+    - current_hourmeter
+    - current_odometer
+    - day_interval
+    - id
+    - km_interval
+    - license_plate
+    - next_due_at
+    - scheduler
+    - status
+    - vehicle_id
+    - vehicle_type
     type: object
   maintenance.DispatchRequest:
     properties:
@@ -2973,6 +4309,8 @@ definitions:
           dispatch with no destination is not a dispatch. A schedule can still be
           created, and serviced roadside, without one.
         type: integer
+    required:
+    - hangar_id
     type: object
   maintenance.DispatchResult:
     properties:
@@ -2990,7 +4328,6 @@ definitions:
         description: Geometry is [lon, lat], ready for a map as a GeoJSON LineString.
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
@@ -3008,7 +4345,6 @@ definitions:
         type: string
       toll_by_golongan:
         additionalProperties:
-          format: int64
           type: integer
         description: |-
           TollByGolongan is every class's figure, returned when this vehicle's own
@@ -3044,12 +4380,21 @@ definitions:
         type: array
       vehicle_id:
         type: integer
+        x-nullable: true
       vehicle_marked_repair:
         description: |-
           VehicleMarkedRepair is false when the vehicle was archived, since a
           retired truck must not be quietly returned to the fleet's active list by
           booking a service against it.
         type: boolean
+    required:
+    - already_there
+    - hangar_id
+    - hangar_name
+    - id
+    - status
+    - vehicle_id
+    - vehicle_marked_repair
     type: object
   maintenance.Response:
     properties:
@@ -3061,6 +4406,10 @@ definitions:
         type: array
       total:
         type: integer
+    required:
+    - counts
+    - items
+    - total
     type: object
   maintenance.RouteToHangar:
     properties:
@@ -3077,7 +4426,6 @@ definitions:
         description: Geometry is [lon, lat], ready for a map as a GeoJSON LineString.
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
@@ -3097,7 +4445,6 @@ definitions:
         type: string
       toll_by_golongan:
         additionalProperties:
-          format: int64
           type: integer
         type: object
       toll_golongan:
@@ -3117,6 +4464,7 @@ definitions:
         type: array
       vehicle_id:
         type: integer
+        x-nullable: true
       vehicle_lat:
         description: |-
           VehicleLat/Lon are where the route starts: the vehicle's live position,
@@ -3124,6 +4472,15 @@ definitions:
         type: number
       vehicle_lon:
         type: number
+    required:
+    - already_there
+    - hangar_id
+    - hangar_lat
+    - hangar_lon
+    - hangar_name
+    - schedule_id
+    - status
+    - vehicle_id
     type: object
   notifrule.DTO:
     properties:
@@ -3135,16 +4492,16 @@ definitions:
         type: boolean
       created_at:
         type: string
+        x-nullable: true
       delivery:
-        items:
-          type: integer
-        type: array
+        type: object
       geofence_scoped:
         type: boolean
       id:
         type: integer
       notification_name:
         type: string
+        x-nullable: true
       rule_name:
         type: string
       sent_to_self:
@@ -3152,11 +4509,10 @@ definitions:
       status:
         type: string
       target:
-        items:
-          type: integer
-        type: array
+        type: object
       threshold:
         type: number
+        x-nullable: true
       time_scoped:
         type: boolean
       urgency:
@@ -3167,6 +4523,24 @@ definitions:
           events of AlertCode occur for a vehicle within this many minutes (e.g.
           "smoking >= 10 times in 60 minutes"). Nil = an instantaneous rule.
         type: integer
+        x-nullable: true
+    required:
+    - alert_code
+    - applies_to
+    - auto_popup
+    - created_at
+    - delivery
+    - geofence_scoped
+    - id
+    - notification_name
+    - rule_name
+    - sent_to_self
+    - status
+    - target
+    - threshold
+    - time_scoped
+    - urgency
+    - window_minutes
     type: object
   notifrule.VehicleRule:
     properties:
@@ -3182,8 +4556,17 @@ definitions:
         type: string
       threshold:
         type: number
+        x-nullable: true
       urgency:
         type: string
+    required:
+    - alert_code
+    - attached
+    - id
+    - rule_name
+    - status
+    - threshold
+    - urgency
     type: object
   notifrule.WriteRequest:
     properties:
@@ -3191,34 +4574,45 @@ definitions:
         type: string
       applies_to:
         type: string
+        x-nullable: true
       auto_popup:
         type: boolean
+        x-nullable: true
       delivery:
-        items:
-          type: integer
-        type: array
+        type: object
       geofence_scoped:
         type: boolean
+        x-nullable: true
       notification_name:
         type: string
+        x-nullable: true
       rule_name:
         type: string
       sent_to_self:
         type: boolean
+        x-nullable: true
       status:
         type: string
+        x-nullable: true
       target:
-        items:
-          type: integer
-        type: array
+        type: object
       threshold:
         type: number
+        x-nullable: true
       time_scoped:
         type: boolean
+        x-nullable: true
       urgency:
         type: string
+        x-nullable: true
       window_minutes:
         type: integer
+        x-nullable: true
+    required:
+    - alert_code
+    - delivery
+    - rule_name
+    - target
     type: object
   platformadmin.BackfillResult:
     properties:
@@ -3240,6 +4634,13 @@ definitions:
         type: integer
       tenant_id:
         type: integer
+    required:
+    - dry_run
+    - examined
+    - failed
+    - plates
+    - pushed
+    - tenant_id
     type: object
   platformadmin.CatalogApplyResult:
     properties:
@@ -3251,6 +4652,10 @@ definitions:
       vehicles:
         description: paired vehicles with at least one resolvable value
         type: integer
+    required:
+    - failed
+    - updated
+    - vehicles
     type: object
   platformadmin.CatalogAudit:
     properties:
@@ -3262,6 +4667,10 @@ definitions:
         items:
           $ref: '#/definitions/platformadmin.CatalogAuditValue'
         type: array
+    required:
+    - matched
+    - unmatched
+    - values
     type: object
   platformadmin.CatalogAuditValue:
     properties:
@@ -3286,6 +4695,13 @@ definitions:
       vehicles:
         description: rows carrying it (paired with master data)
         type: integer
+    required:
+    - column
+    - match
+    - tenant_id
+    - tenant_name
+    - value
+    - vehicles
     type: object
   platformadmin.GroupsBackfillResult:
     properties:
@@ -3306,6 +4722,14 @@ definitions:
           VehiclesUnpaired: grouped here but with no master_data_id — nothing to
           set upstream until vehiclesync pairs them.
         type: integer
+    required:
+    - accounts
+    - groups_adopted
+    - groups_created
+    - groups_failed
+    - vehicles_failed
+    - vehicles_set
+    - vehicles_unpaired
     type: object
   platformadmin.HistoryConflict:
     properties:
@@ -3322,6 +4746,13 @@ definitions:
         type: integer
       tenant_name:
         type: string
+    required:
+    - fms
+    - imei
+    - masterdata
+    - overlap
+    - tenant_id
+    - tenant_name
     type: object
   platformadmin.HistoryDiff:
     properties:
@@ -3335,6 +4766,10 @@ definitions:
         type: object
       window:
         type: string
+    required:
+    - conflicts
+    - counts
+    - window
     type: object
   platformadmin.HistoryPeriod:
     properties:
@@ -3348,6 +4783,10 @@ definitions:
       vehicle:
         description: plate where resolvable, else the master-data id
         type: string
+    required:
+    - from
+    - imei
+    - vehicle
     type: object
   platformadmin.Overview:
     properties:
@@ -3361,6 +4800,11 @@ definitions:
         type: integer
       vehicles:
         type: integer
+    required:
+    - online
+    - per_tenant
+    - tenants
+    - vehicles
     type: object
   platformadmin.PlatformUser:
     properties:
@@ -3368,10 +4812,12 @@ definitions:
         type: string
       full_name:
         type: string
+        x-nullable: true
       id:
         type: integer
       last_login_at:
         type: string
+        x-nullable: true
       role:
         type: string
       status:
@@ -3380,27 +4826,45 @@ definitions:
         type: integer
       tenant_name:
         type: string
+    required:
+    - email
+    - full_name
+    - id
+    - last_login_at
+    - role
+    - status
+    - tenant_id
+    - tenant_name
     type: object
   platformadmin.PlatformVehicle:
     properties:
       drive_state:
+        enum:
+        - moving
+        - idle
+        - parking
+        - offline
         type: string
       last_seen:
         type: string
       lat:
         type: number
+        x-nullable: true
       license_plate:
         type: string
       location:
         type: string
       lon:
         type: number
+        x-nullable: true
       online:
         type: boolean
       speed:
         type: number
+        x-nullable: true
       stale_minutes:
         type: number
+        x-nullable: true
       tenant_id:
         type: integer
       tenant_name:
@@ -3409,6 +4873,29 @@ definitions:
         type: integer
       vehicle_type:
         type: string
+        x-nullable: true
+    required:
+    - drive_state
+    - lat
+    - license_plate
+    - lon
+    - online
+    - speed
+    - stale_minutes
+    - tenant_id
+    - tenant_name
+    - vehicle_id
+    - vehicle_type
+    type: object
+  platformadmin.SyncRequested:
+    properties:
+      projections:
+        type: integer
+      requested:
+        type: boolean
+    required:
+    - projections
+    - requested
     type: object
   platformadmin.TenantStat:
     properties:
@@ -3420,6 +4907,11 @@ definitions:
         type: integer
       vehicles:
         type: integer
+    required:
+    - name
+    - online
+    - tenant_id
+    - vehicles
     type: object
   platformadmin.TrackerDiff:
     properties:
@@ -3434,6 +4926,10 @@ definitions:
         items:
           $ref: '#/definitions/platformadmin.TrackerDiffRow'
         type: array
+    required:
+    - checked
+    - counts
+    - rows
     type: object
   platformadmin.TrackerDiffRow:
     properties:
@@ -3461,6 +4957,11 @@ definitions:
             unpaired       — FMS has no master_data_id for the device yet
             unknown_vehicle— master data names a vehicle FMS cannot resolve
         type: string
+    required:
+    - device_id
+    - tenant_id
+    - tenant_name
+    - verdict
     type: object
   platformadmin.TrackerExport:
     properties:
@@ -3511,27 +5012,58 @@ definitions:
         type: integer
       vehicle_master_data_id:
         type: string
+    required:
+    - created_at
+    - device_id
+    - has_assignment_history
+    - is_demo
+    - kind
+    - status
+    - tenant_id
+    - tenant_name
     type: object
   report.AlertRow:
     properties:
       actual:
         type: number
+        x-nullable: true
       address:
         type: string
+        x-nullable: true
       alert_code:
         type: string
+        x-nullable: true
       alert_name:
         type: string
+        x-nullable: true
       check_status:
+        enum:
+        - unchecked
+        - followed_up
+        - checked
+        - false_alert
         type: string
       date:
         type: string
       license_plate:
         type: string
+        x-nullable: true
       limit:
         type: number
+        x-nullable: true
       severity:
         type: string
+        x-nullable: true
+    required:
+    - actual
+    - address
+    - alert_code
+    - alert_name
+    - check_status
+    - date
+    - license_plate
+    - limit
+    - severity
     type: object
   report.Column:
     properties:
@@ -3539,6 +5071,9 @@ definitions:
         type: string
       label:
         type: string
+    required:
+    - key
+    - label
     type: object
   report.Meta:
     properties:
@@ -3556,6 +5091,13 @@ definitions:
         type: string
       title:
         type: string
+    required:
+    - category
+    - description
+    - key
+    - runnable
+    - sub_topic
+    - title
     type: object
   report.Result:
     properties:
@@ -3575,6 +5117,11 @@ definitions:
         type: array
       title:
         type: string
+    required:
+    - columns
+    - key
+    - rows
+    - title
     type: object
   report.RunRequest:
     properties:
@@ -3598,6 +5145,7 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+        x-nullable: true
       vehicle_ids:
         description: |-
           VehicleIDs runs a per-vehicle report for SEVERAL vehicles and stacks the
@@ -3607,6 +5155,11 @@ definitions:
         items:
           type: integer
         type: array
+    required:
+    - alert_code
+    - from
+    - limit
+    - to
     type: object
   report.TripRequest:
     properties:
@@ -3618,29 +5171,51 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+    required:
+    - from
+    - interval_min
+    - to
+    - vehicle_id
     type: object
   report.TripRow:
     properties:
       acc:
         type: boolean
+        x-nullable: true
       date:
         type: string
       driver:
         type: string
+        x-nullable: true
       imei:
         type: string
       lat:
         type: number
+        x-nullable: true
       license_plate:
         type: string
       location:
         type: string
       lon:
         type: number
+        x-nullable: true
       speed:
         type: number
+        x-nullable: true
       vehicle_type:
         type: string
+        x-nullable: true
+    required:
+    - acc
+    - date
+    - driver
+    - imei
+    - lat
+    - license_plate
+    - location
+    - lon
+    - speed
+    - vehicle_type
     type: object
   retention.RestoreRequest:
     properties:
@@ -3653,12 +5228,34 @@ definitions:
       to:
         description: YYYY-MM-DD (inclusive)
         type: string
+    required:
+    - from
+    - table
+    - to
+    type: object
+  retention.RestoreStarted:
+    properties:
+      from:
+        type: string
+      note:
+        type: string
+      status:
+        type: string
+      table:
+        type: string
+      to:
+        type: string
+    required:
+    - from
+    - note
+    - status
+    - table
+    - to
     type: object
   routing.TollSegment:
     properties:
       by_golongan:
         additionalProperties:
-          format: int64
           type: integer
         type: object
       from_gate:
@@ -3679,6 +5276,10 @@ definitions:
         type: integer
       min:
         type: integer
+    required:
+    - index
+    - max
+    - min
     type: object
   scorecard.Cohort:
     properties:
@@ -3692,6 +5293,11 @@ definitions:
         type: array
       grade:
         type: string
+    required:
+    - avg_lost
+    - drivers
+    - factors
+    - grade
     type: object
   scorecard.CohortFactor:
     properties:
@@ -3701,6 +5307,10 @@ definitions:
         type: string
       name:
         type: string
+    required:
+    - avg_lost
+    - code
+    - name
     type: object
   scorecard.Config:
     properties:
@@ -3716,6 +5326,11 @@ definitions:
         items:
           $ref: '#/definitions/scorecard.Weight'
         type: array
+    required:
+    - alert_limit_pct
+    - index_bands
+    - min_distance_km
+    - weights
     type: object
   scorecard.Detail:
     properties:
@@ -3731,6 +5346,12 @@ definitions:
         type: number
       trip_km:
         type: number
+    required:
+    - behaviors
+    - driver_id
+    - index
+    - total_score
+    - trip_km
     type: object
   scorecard.DetailBehavior:
     properties:
@@ -3749,6 +5370,18 @@ definitions:
         type: integer
       score:
         type: number
+    required:
+    - code
+    - name
+    - occurrences
+    - score
+    type: object
+  scorecard.RecalculateResult:
+    properties:
+      status:
+        type: string
+    required:
+    - status
     type: object
   scorecard.SummaryRow:
     properties:
@@ -3766,6 +5399,14 @@ definitions:
         type: number
       trip_km:
         type: number
+    required:
+    - driver_id
+    - driver_name
+    - driver_status
+    - index
+    - total_occurrences
+    - total_score
+    - trip_km
     type: object
   scorecard.Weight:
     properties:
@@ -3778,6 +5419,11 @@ definitions:
         type: string
       weight:
         type: integer
+    required:
+    - code
+    - group
+    - name
+    - weight
     type: object
   site.Kind:
     enum:
@@ -3799,6 +5445,7 @@ definitions:
         type: string
       exited_at:
         type: string
+        x-nullable: true
       id:
         type: integer
       kind:
@@ -3814,6 +5461,17 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+    required:
+    - dwell_min
+    - entered_at
+    - exited_at
+    - id
+    - kind
+    - license_plate
+    - open
+    - site_id
+    - site_name
+    - vehicle_id
     type: object
   sop.EventSetting:
     properties:
@@ -3827,12 +5485,21 @@ definitions:
       recording_s:
         description: RecordingS is the evidence clip's length; nil for a driving event.
         type: integer
+        x-nullable: true
       scope:
         $ref: '#/definitions/sop.Scope'
       scored:
         type: boolean
       weight:
         type: number
+    required:
+    - active
+    - group
+    - key
+    - recording_s
+    - scope
+    - scored
+    - weight
     type: object
   sop.EventUpdate:
     properties:
@@ -3841,14 +5508,18 @@ definitions:
       key:
         type: string
       recording_s:
-        description: a float so 10.5 is reported as a bad value
+        description: Recording may be null only for a driving event; a dashcam event
+          refuses it.
         type: number
+        x-nullable: true
       scope:
         $ref: '#/definitions/sop.Scope'
       scored:
         type: boolean
       weight:
         type: number
+    required:
+    - key
     type: object
   sop.NationalPrice:
     properties:
@@ -3862,6 +5533,10 @@ definitions:
         type: number
       source:
         type: string
+    required:
+    - effective_from
+    - fuel_type
+    - price
     type: object
   sop.Scope:
     properties:
@@ -3877,6 +5552,10 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - cargo_types
+    - groups
+    - truck_types
     type: object
   sop.Sensors:
     properties:
@@ -3888,6 +5567,11 @@ definitions:
         type: boolean
       temp:
         type: boolean
+    required:
+    - door
+    - fuel_theft
+    - refuel
+    - temp
     type: object
   sop.SensorsUpdate:
     properties:
@@ -3907,6 +5591,7 @@ definitions:
           CustomFuelPrice is the company's own price, or nil = follow the
           national price. On PUT, send null to follow, a number to fix it.
         type: number
+        x-nullable: true
       door_min_min:
         type: integer
       driving_limit_min:
@@ -3965,14 +5650,40 @@ definitions:
       updated_at:
         description: UpdatedAt is the last save, to the microsecond; nil = never saved.
         type: string
+        x-nullable: true
       updated_by_name:
         type: string
+        x-nullable: true
+    required:
+    - custom_fuel_price
+    - door_min_min
+    - driving_limit_min
+    - events
+    - fuel_price_per_litre
+    - fuel_price_source
+    - fuel_theft_min_l
+    - fuel_type
+    - idle_lph
+    - idle_min
+    - offline_min
+    - overspeed_min
+    - rest_reset_min
+    - score_period
+    - sensor_timeout_min
+    - sensors
+    - sop_enabled
+    - speed_limit_kmh
+    - stop_max_min
+    - temp_max_c
+    - updated_at
+    - updated_by_name
     type: object
   sop.UpdateRequest:
     properties:
       custom_fuel_price:
         description: null = follow the national price
         type: number
+        x-nullable: true
       door_min_min:
         type: integer
       driving_limit_min:
@@ -4017,6 +5728,7 @@ definitions:
         description: UpdatedAt is the version the caller loaded, checked when If-Match
           is absent.
         type: string
+        x-nullable: true
     type: object
   sop.conflict:
     properties:
@@ -4026,8 +5738,15 @@ definitions:
         type: string
       updated_at:
         type: string
+        x-nullable: true
       updated_by_name:
         type: string
+        x-nullable: true
+    required:
+    - code
+    - error
+    - updated_at
+    - updated_by_name
     type: object
   specialreport.DriverLocation:
     properties:
@@ -4059,6 +5778,12 @@ definitions:
       updatedAt:
         example: "2026-11-21T22:28:07.241Z"
         type: string
+    required:
+    - bearing
+    - latitude
+    - longitude
+    - speed
+    - updatedAt
     type: object
   specialreport.Response:
     properties:
@@ -4069,6 +5794,9 @@ definitions:
       message:
         example: success
         type: string
+    required:
+    - data
+    - message
     type: object
   specialreport.Row:
     properties:
@@ -4078,12 +5806,14 @@ definitions:
           master-data projection has not paired yet.
         example: 60192bfd28e7a4430e73d8ee
         type: string
+        x-nullable: true
       distanceDriverToTruck:
         description: |-
           DistanceDriverToTruck is the straight-line distance in metres between
           lastLocation and driverLastLocation. Null unless both are present.
         example: 14528.75
         type: number
+        x-nullable: true
       driver:
         description: |-
           Driver is the assigned driver's master-data ObjectId. Absent when the
@@ -4091,7 +5821,9 @@ definitions:
         example: 66debc0562e3db0b259024ee
         type: string
       driverLastLocation:
-        $ref: '#/definitions/specialreport.DriverLocation'
+        allOf:
+        - $ref: '#/definitions/specialreport.DriverLocation'
+        x-nullable: true
       lastLocation:
         allOf:
         - $ref: '#/definitions/specialreport.TruckLocation'
@@ -4099,9 +5831,16 @@ definitions:
           LastLocation is the tracker's latest fix — or the assigned driver's
           phone fix when that is newer than anything the tracker has sent (the
           legacy rule; the distance is then 0). Null when neither has a fix.
+        x-nullable: true
       policeNumber:
         example: H-9070-OH
         type: string
+    required:
+    - _id
+    - distanceDriverToTruck
+    - driverLastLocation
+    - lastLocation
+    - policeNumber
     type: object
   specialreport.TruckLocation:
     properties:
@@ -4131,6 +5870,7 @@ definitions:
           shown is the phone's. Null when the tracker has never reported.
         example: "2026-11-24T02:17:24.264Z"
         type: string
+        x-nullable: true
       latitude:
         example: -6.3676866
         type: number
@@ -4148,6 +5888,14 @@ definitions:
         description: when the position was received
         example: "2026-11-24T02:17:24.264Z"
         type: string
+    required:
+    - bearing
+    - errorDesc
+    - lastGPS
+    - latitude
+    - longitude
+    - speed
+    - updatedAt
     type: object
   telemetry.DashcamClip:
     properties:
@@ -4157,8 +5905,10 @@ definitions:
         type: integer
       lat:
         type: number
+        x-nullable: true
       lon:
         type: number
+        x-nullable: true
       path:
         type: string
       size:
@@ -4167,33 +5917,58 @@ definitions:
         type: string
       stop:
         type: string
+    required:
+    - channel
+    - duration
+    - lat
+    - lon
+    - path
+    - size
+    - start
+    - stop
     type: object
   telemetrysync.StateResponse:
     properties:
       battery_v:
         description: latest external voltage (V)
         type: number
+        x-nullable: true
       engine_hours:
         description: cumulative hours (ignition-on)
         type: number
       gsm_signal:
         description: latest GSM signal (0-5)
         type: number
+        x-nullable: true
       km_since_service:
         type: number
+        x-nullable: true
       last_sample_at:
         type: string
+        x-nullable: true
       last_service_at:
         description: YYYY-MM-DD
         type: string
+        x-nullable: true
       last_service_km:
         description: |-
           Maintenance context for the odometer: km driven since the most recent
           recorded service. Nil when the vehicle has no service records yet.
         type: number
+        x-nullable: true
       odometer_km:
         description: latest telemetry odometer
         type: number
+        x-nullable: true
+    required:
+    - battery_v
+    - engine_hours
+    - gsm_signal
+    - km_since_service
+    - last_sample_at
+    - last_service_at
+    - last_service_km
+    - odometer_km
     type: object
   toll.Quote:
     properties:
@@ -4201,7 +5976,6 @@ definitions:
         type: integer
       by_golongan:
         additionalProperties:
-          format: int64
           type: integer
         description: |-
           ByGolongan is ALL FIVE classes, always, even when axles were supplied.
@@ -4212,6 +5986,7 @@ definitions:
           of trucks that cannot be classified — and a toll figure becomes a
           driver's cash advance.
         type: object
+        x-nullable: true
       complete:
         description: |-
           Complete is UnpricedGates being empty, stated positively so a client
@@ -4241,6 +6016,9 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - by_golongan
+    - complete
     type: object
   toll.QuoteRequest:
     properties:
@@ -4259,10 +6037,11 @@ definitions:
           geometry through untouched.
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
+    required:
+    - geometry
     type: object
   tracker.CreateRequest:
     properties:
@@ -4275,15 +6054,22 @@ definitions:
         type: boolean
       phone_no:
         type: string
+        x-nullable: true
       status:
         type: string
+        x-nullable: true
       vehicle_id:
         type: integer
+        x-nullable: true
+    required:
+    - imei
+    - is_demo
     type: object
   tracker.DTO:
     properties:
       created_at:
         type: string
+        x-nullable: true
       id:
         type: integer
       imei:
@@ -4301,10 +6087,13 @@ definitions:
           read-only here and nil for a device master data has not labelled.
           This is the field that separates our own trackers from a vendor's feed.
         type: string
+        x-nullable: true
       owner_name:
         type: string
+        x-nullable: true
       phone_no:
         type: string
+        x-nullable: true
       status:
         type: string
       tenant_id:
@@ -4315,20 +6104,37 @@ definitions:
         type: string
       updated_at:
         type: string
+        x-nullable: true
       vehicle_id:
         type: integer
+        x-nullable: true
       vehicle_plate:
         description: |-
           VehiclePlate is the truck this device is fitted to right now, nil when
           it is in stock. The id alone answers "is it linked"; the plate answers
           "to what", which is the question actually being asked.
         type: string
+        x-nullable: true
+    required:
+    - created_at
+    - id
+    - imei
+    - is_demo
+    - owner
+    - owner_name
+    - phone_no
+    - status
+    - updated_at
+    - vehicle_id
+    - vehicle_plate
     type: object
   tracker.TransferRequest:
     properties:
       tenant_id:
         example: 5
         type: integer
+    required:
+    - tenant_id
     type: object
   tracker.TransferResponse:
     properties:
@@ -4347,11 +6153,18 @@ definitions:
         description: Unassigned is the vehicle it was taken off on the way out, if
           any.
         type: integer
+    required:
+    - from
+    - imei
+    - note
+    - to
+    - tracker_id
     type: object
   tracker.UnassignResponse:
     properties:
       created_at:
         type: string
+        x-nullable: true
       id:
         type: integer
       imei:
@@ -4369,15 +6182,19 @@ definitions:
           read-only here and nil for a device master data has not labelled.
           This is the field that separates our own trackers from a vendor's feed.
         type: string
+        x-nullable: true
       owner_name:
         type: string
+        x-nullable: true
       phone_no:
         type: string
+        x-nullable: true
       previous_vehicle_id:
         description: |-
           PreviousVehicleID is the truck it came off, so a caller can say what
           changed rather than just that something did.
         type: integer
+        x-nullable: true
       status:
         type: string
       tenant_id:
@@ -4388,25 +6205,45 @@ definitions:
         type: string
       updated_at:
         type: string
+        x-nullable: true
       vehicle_id:
         type: integer
+        x-nullable: true
       vehicle_plate:
         description: |-
           VehiclePlate is the truck this device is fitted to right now, nil when
           it is in stock. The id alone answers "is it linked"; the plate answers
           "to what", which is the question actually being asked.
         type: string
+        x-nullable: true
+    required:
+    - created_at
+    - id
+    - imei
+    - is_demo
+    - owner
+    - owner_name
+    - phone_no
+    - previous_vehicle_id
+    - status
+    - updated_at
+    - vehicle_id
+    - vehicle_plate
     type: object
   tracker.UpdateRequest:
     properties:
       imei:
         type: string
+        x-nullable: true
       is_demo:
         type: boolean
+        x-nullable: true
       phone_no:
         type: string
+        x-nullable: true
       status:
         type: string
+        x-nullable: true
     type: object
   trackinglink.AccessEntry:
     properties:
@@ -4418,9 +6255,19 @@ definitions:
         type: string
       result:
         description: opened|wrong_code|locked
+        enum:
+        - opened
+        - wrong_code
+        - locked
         type: string
       user_agent:
         type: string
+    required:
+    - at
+    - id
+    - ip
+    - result
+    - user_agent
     type: object
   trackinglink.AccessLog:
     properties:
@@ -4434,25 +6281,32 @@ definitions:
         type: integer
       unique_ips:
         type: integer
+    required:
+    - items
+    - opened
+    - total
+    - unique_ips
     type: object
   trackinglink.DTO:
     properties:
       access_code:
         type: string
+        x-nullable: true
       created_at:
         type: string
+        x-nullable: true
       expires_at:
         type: string
+        x-nullable: true
       id:
         type: integer
       name:
         type: string
       note:
         type: string
+        x-nullable: true
       show_fields:
-        items:
-          type: integer
-        type: array
+        type: object
       status:
         type: string
       token:
@@ -4465,11 +6319,24 @@ definitions:
         items:
           $ref: '#/definitions/trackinglink.VehicleRef'
         type: array
+    required:
+    - access_code
+    - created_at
+    - expires_at
+    - id
+    - name
+    - note
+    - show_fields
+    - status
+    - token
+    - vehicle_ids
+    - vehicles
     type: object
   trackinglink.PublicResponse:
     properties:
       expires_at:
         type: string
+        x-nullable: true
       name:
         type: string
       session_expires_at:
@@ -4478,6 +6345,10 @@ definitions:
         items:
           $ref: '#/definitions/trackinglink.PublicVehicle'
         type: array
+    required:
+    - expires_at
+    - name
+    - vehicles
     type: object
   trackinglink.PublicVehicle:
     properties:
@@ -4493,8 +6364,14 @@ definitions:
       bearing:
         description: heading for the truck icon
         type: number
+        x-nullable: true
       drive_state:
         description: moving|idle|parking|offline (icon color)
+        enum:
+        - moving
+        - idle
+        - parking
+        - offline
         type: string
       driver:
         type: string
@@ -4502,26 +6379,39 @@ definitions:
         type: string
       lat:
         type: number
+        x-nullable: true
       license_plate:
         type: string
       lon:
         type: number
+        x-nullable: true
       machine_on:
         type: boolean
       online:
         type: boolean
       speed:
         type: number
+    required:
+    - bearing
+    - drive_state
+    - lat
+    - license_plate
+    - lon
+    - online
     type: object
   trackinglink.UnlockRequest:
     properties:
       code:
         type: string
+    required:
+    - code
     type: object
   trackinglink.UnlockResponse:
     properties:
       expires_at:
         type: string
+    required:
+    - expires_at
     type: object
   trackinglink.VehicleRef:
     properties:
@@ -4529,6 +6419,10 @@ definitions:
         type: integer
       license_plate:
         type: string
+        x-nullable: true
+    required:
+    - id
+    - license_plate
     type: object
   trackinglink.WriteRequest:
     properties:
@@ -4539,30 +6433,39 @@ definitions:
         type: integer
       expires_at:
         type: string
+        x-nullable: true
       name:
         type: string
       note:
         type: string
+        x-nullable: true
       show_fields:
-        items:
-          type: integer
-        type: array
+        type: object
       status:
         type: string
+        x-nullable: true
       vehicle_ids:
         items:
           type: integer
         type: array
+    required:
+    - duration_days
+    - duration_hours
+    - name
+    - show_fields
+    - vehicle_ids
     type: object
   vehicle.AssignDriverRequest:
     properties:
       driver_id:
         type: integer
+        x-nullable: true
     type: object
   vehicle.AssignTrackerRequest:
     properties:
       tracker_id:
         type: integer
+        x-nullable: true
     type: object
   vehicle.CatalogEntry:
     properties:
@@ -4573,53 +6476,79 @@ definitions:
       own:
         description: Own is true for the company's private entry (as opposed to Karlo's).
         type: boolean
+    required:
+    - id
+    - name
     type: object
   vehicle.CreateRequest:
     properties:
       axles:
         type: integer
+        x-nullable: true
       box_type:
         type: string
+        x-nullable: true
       current_driver_id:
         type: integer
+        x-nullable: true
       fleet_group_id:
         type: integer
+        x-nullable: true
       fuel_ratio_kmpl:
         type: number
+        x-nullable: true
       fuel_tank_liters:
         type: number
+        x-nullable: true
       garage:
         type: string
+        x-nullable: true
       golongan_override:
         type: integer
+        x-nullable: true
       height_m:
         type: number
+        x-nullable: true
       hourmeter:
         type: number
+        x-nullable: true
       hull_no:
         type: string
+        x-nullable: true
       length_m:
         type: number
+        x-nullable: true
       license_plate:
         type: string
       manufacturer:
         type: string
+        x-nullable: true
       max_weight_kg:
         type: number
+        x-nullable: true
       notes:
         type: string
+        x-nullable: true
       odometer:
         type: number
+        x-nullable: true
       status:
         type: string
+        x-nullable: true
       tracker_id:
         type: integer
+        x-nullable: true
       unit_year:
         type: integer
+        x-nullable: true
       vehicle_type:
         type: string
+        x-nullable: true
       width_m:
         type: number
+        x-nullable: true
+    required:
+    - license_plate
     type: object
   vehicle.DTO:
     properties:
@@ -4640,55 +6569,77 @@ definitions:
           already reads from OpenStreetMap; without them every route uses
           fleet-wide defaults.
         type: integer
+        x-nullable: true
       box_type:
         type: string
+        x-nullable: true
       color:
         type: string
+        x-nullable: true
       created_at:
         type: string
+        x-nullable: true
       current_driver_id:
         type: integer
+        x-nullable: true
       driver_name:
         type: string
+        x-nullable: true
       driver_phone:
         type: string
+        x-nullable: true
       fleet_group_id:
         type: integer
+        x-nullable: true
       fleet_group_name:
         type: string
+        x-nullable: true
       fuel_ratio_kmpl:
         type: number
+        x-nullable: true
       fuel_tank_liters:
         type: number
+        x-nullable: true
       garage:
         type: string
+        x-nullable: true
       golongan_override:
         type: integer
+        x-nullable: true
       height_m:
         type: number
+        x-nullable: true
       hourmeter:
         type: number
+        x-nullable: true
       hull_no:
         type: string
+        x-nullable: true
       id:
         type: integer
       length_m:
         type: number
+        x-nullable: true
       license_plate:
         type: string
       manufacturer:
         type: string
+        x-nullable: true
       master_data_id:
         description: |-
           MasterDataID pairs the row with karlo_masterdata (the id TMS uses).
           Null until vehiclesync or write-through has paired it.
         type: string
+        x-nullable: true
       max_weight_kg:
         type: number
+        x-nullable: true
       notes:
         type: string
+        x-nullable: true
       odometer:
         type: number
+        x-nullable: true
       status:
         type: string
       tenant_id:
@@ -4699,18 +6650,58 @@ definitions:
         type: string
       tracker_id:
         type: integer
+        x-nullable: true
       tracker_imei:
         type: string
+        x-nullable: true
       tracker_phone:
         type: string
+        x-nullable: true
       unit_year:
         type: integer
+        x-nullable: true
       updated_at:
         type: string
+        x-nullable: true
       vehicle_type:
         type: string
+        x-nullable: true
       width_m:
         type: number
+        x-nullable: true
+    required:
+    - axles
+    - box_type
+    - color
+    - created_at
+    - current_driver_id
+    - driver_name
+    - driver_phone
+    - fleet_group_id
+    - fleet_group_name
+    - fuel_ratio_kmpl
+    - fuel_tank_liters
+    - garage
+    - golongan_override
+    - height_m
+    - hourmeter
+    - hull_no
+    - id
+    - length_m
+    - license_plate
+    - manufacturer
+    - master_data_id
+    - max_weight_kg
+    - notes
+    - odometer
+    - status
+    - tracker_id
+    - tracker_imei
+    - tracker_phone
+    - unit_year
+    - updated_at
+    - vehicle_type
+    - width_m
     type: object
   vehicle.RemoveResult:
     properties:
@@ -4721,55 +6712,77 @@ definitions:
         type: boolean
       removed:
         additionalProperties:
-          format: int64
           type: integer
         description: |-
           Removed counts the dependent FMS rows a hard delete destroyed, by kind,
           so the answer can say what was lost rather than just "ok".
         type: object
+    required:
+    - archived
+    - deleted
     type: object
   vehicle.UpdateRequest:
     properties:
       axles:
         type: integer
+        x-nullable: true
       box_type:
         type: string
+        x-nullable: true
       fleet_group_id:
         type: integer
+        x-nullable: true
       fuel_ratio_kmpl:
         type: number
+        x-nullable: true
       fuel_tank_liters:
         type: number
+        x-nullable: true
       garage:
         type: string
+        x-nullable: true
       golongan_override:
         type: integer
+        x-nullable: true
       height_m:
         type: number
+        x-nullable: true
       hourmeter:
         type: number
+        x-nullable: true
       hull_no:
         type: string
+        x-nullable: true
       length_m:
         type: number
+        x-nullable: true
       license_plate:
         type: string
+        x-nullable: true
       manufacturer:
         type: string
+        x-nullable: true
       max_weight_kg:
         type: number
+        x-nullable: true
       notes:
         type: string
+        x-nullable: true
       odometer:
         type: number
+        x-nullable: true
       status:
         type: string
+        x-nullable: true
       unit_year:
         type: integer
+        x-nullable: true
       vehicle_type:
         type: string
+        x-nullable: true
       width_m:
         type: number
+        x-nullable: true
     type: object
   webhook.Endpoint:
     properties:
@@ -4787,18 +6800,44 @@ definitions:
         type: string
       url:
         type: string
+    required:
+    - created_at
+    - enabled
+    - event_filter
+    - has_secret
+    - id
+    - updated_at
+    - url
+    type: object
+  webhook.TestResult:
+    properties:
+      delivered:
+        type: boolean
+      error:
+        type: string
+      status:
+        description: the endpoint's HTTP status, 0 when it was not reached
+        type: integer
+    required:
+    - delivered
+    - status
     type: object
   webhook.upsertReq:
     properties:
       enabled:
         type: boolean
+        x-nullable: true
       event_filter:
         type: string
       secret:
         description: nil = leave unchanged on update
         type: string
+        x-nullable: true
       url:
         type: string
+    required:
+    - event_filter
+    - url
     type: object
 info:
   contact: {}
@@ -4920,9 +6959,7 @@ paths:
         "202":
           description: Accepted
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/retention.RestoreStarted'
         "400":
           description: Bad Request
           schema:
@@ -5731,9 +7768,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/company.LogoURL'
         "404":
           description: Not Found
           schema:
@@ -5764,8 +7799,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/company.LogoUpload'
         "400":
           description: Bad Request
           schema:
@@ -6085,12 +8119,14 @@ paths:
       produces:
       - application/json
       responses:
+        "200":
+          description: the clip is already saved or downloading
+          schema:
+            $ref: '#/definitions/dashcam.DownloadStarted'
         "202":
           description: Accepted
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/dashcam.DownloadStarted'
         "400":
           description: alarm_id is not an event of this camera
           schema:
@@ -6106,6 +8142,31 @@ paths:
       security:
       - BearerAuth: []
       summary: Save a clip to S3 (async)
+      tags:
+      - dashcams
+  /v1/dashcams/{id}/evidence:
+    get:
+      parameters:
+      - description: dashcam id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: YYYY-MM-DD
+        in: query
+        name: date
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_EvidenceDTO'
+      security:
+      - BearerAuth: []
+      summary: A dashcam's alarm-evidence clips for a date
       tags:
       - dashcams
   /v1/dashcams/{id}/live:
@@ -6130,9 +8191,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/dashcam.LiveURL'
       security:
       - BearerAuth: []
       summary: Live-view URL for a dashcam
@@ -6176,8 +8235,7 @@ paths:
           description: OK
           schema:
             items:
-              additionalProperties: true
-              type: object
+              $ref: '#/definitions/dashcam.AvailableDevice'
             type: array
         "502":
           description: Bad Gateway
@@ -6206,8 +8264,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/dashcam.DownloadStatus'
       security:
       - BearerAuth: []
       summary: Poll a save-to-S3 job
@@ -6383,9 +8440,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/document.DownloadURL'
         "404":
           description: Not Found
           schema:
@@ -6491,9 +8546,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/scorecard.RecalculateResult'
         "503":
           description: Service Unavailable
           schema:
@@ -7436,8 +9489,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/insight.BatteryService'
         "400":
           description: Bad Request
           schema:
@@ -7592,6 +9644,28 @@ paths:
       summary: Live detail for a single vehicle
       tags:
       - live-view
+  /v1/me/features:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: The caller's features, each on or off
+      tags:
+      - features
   /v1/notification-rules:
     get:
       produces:
@@ -7698,10 +9772,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              format: int64
-              type: integer
-            type: object
+            $ref: '#/definitions/alert.CheckAllResult'
       security:
       - BearerAuth: []
       summary: Mark all unchecked alerts as checked (mark all read)
@@ -7862,8 +9933,7 @@ paths:
         "202":
           description: Accepted
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/platformadmin.SyncRequested'
         "503":
           description: no projection configured (pre-cutover deployment)
           schema:
@@ -8279,9 +10349,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/customreport.TestScheduleResult'
         "400":
           description: Bad Request
           schema:
@@ -8388,10 +10456,7 @@ paths:
         "201":
           description: Created
           schema:
-            additionalProperties:
-              format: int64
-              type: integer
-            type: object
+            $ref: '#/definitions/maintenance.CreateResponse'
       security:
       - BearerAuth: []
       summary: Create a service schedule
@@ -10084,9 +12149,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/dashcam.ClipURL'
       security:
       - BearerAuth: []
       summary: A short-lived URL to view or download a saved clip
@@ -10261,8 +12324,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/webhook.TestResult'
       security:
       - BearerAuth: []
       summary: Send a test event to a webhook

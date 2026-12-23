@@ -1,8 +1,12 @@
-# Validates every push to main — build + vet only, NEVER deploys. Production
+# Validates every pull request and every push to main, NEVER deploys. Production
 # deploys are a separate, manual, checklisted workflow (deploy.yml).
+#
+# The same checks as buildspec.ci.yml, which only runs after a merge, plus the
+# swagger check, which runs nowhere else.
 name: ci
 
 on:
+  pull_request:
   push:
     branches: [main]
 
@@ -19,4 +23,19 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Test
-        run: go test ./...
+        run: go test -race ./...
+      # Keep the version equal to GOLANGCI_VERSION in the AWS build project.
+      # Built with go install because the released binary cannot read this
+      # module's Go version.
+      - name: Lint
+        run: |
+          go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.62.2
+          golangci-lint run ./...
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+      - name: Swagger is up to date
+        run: |
+          make swagger
+          git diff --exit-code -- cmd/api/docs

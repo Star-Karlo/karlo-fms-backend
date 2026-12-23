@@ -28,19 +28,19 @@ type TrackerExport struct {
 	TenantID   int64  `json:"tenant_id"`
 	TenantName string `json:"tenant_name"`
 	// CompanyID is the master-data company (UUID), when the directory knows it.
-	CompanyID string `json:"company_id,omitempty"`
+	CompanyID string `json:"company_id,omitempty" validate:"optional"`
 	// DeviceID is the IMEI for a GPS unit, the VSS device id for a dashcam.
 	DeviceID    string  `json:"device_id"`
-	PhoneNo     *string `json:"phone_no,omitempty"`
+	PhoneNo     *string `json:"phone_no,omitempty" validate:"optional"`
 	Status      string  `json:"status"`
-	ExternalRef *string `json:"external_ref,omitempty"`
-	DeviceName  *string `json:"device_name,omitempty"`
-	DeviceType  *string `json:"device_type,omitempty"`
+	ExternalRef *string `json:"external_ref,omitempty" validate:"optional"`
+	DeviceName  *string `json:"device_name,omitempty" validate:"optional"`
+	DeviceType  *string `json:"device_type,omitempty" validate:"optional"`
 	// Current fitting: nil when the device is in stock.
-	VehicleID           *int64     `json:"vehicle_id,omitempty"`
-	VehicleMasterDataID *string    `json:"vehicle_master_data_id,omitempty"`
-	LicensePlate        *string    `json:"license_plate,omitempty"`
-	FittedAt            *time.Time `json:"fitted_at,omitempty"`
+	VehicleID           *int64     `json:"vehicle_id,omitempty" validate:"optional"`
+	VehicleMasterDataID *string    `json:"vehicle_master_data_id,omitempty" validate:"optional"`
+	LicensePlate        *string    `json:"license_plate,omitempty" validate:"optional"`
+	FittedAt            *time.Time `json:"fitted_at,omitempty" validate:"optional"`
 	// HasAssignmentHistory: fitted_at came from a real tracker_assignments
 	// row. False means the device was imported already on the vehicle and
 	// fitted_at is its created_at — "at least since then", not an install date.

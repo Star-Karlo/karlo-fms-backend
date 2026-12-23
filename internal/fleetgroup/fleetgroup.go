@@ -23,15 +23,15 @@ import (
 type DTO struct {
 	ID          int64      `json:"id"`
 	Name        string     `json:"name"`
-	Description *string    `json:"description"`
-	CreatedAt   *time.Time `json:"created_at"`
-	UpdatedAt   *time.Time `json:"updated_at"`
+	Description *string    `json:"description" extensions:"x-nullable"`
+	CreatedAt   *time.Time `json:"created_at" extensions:"x-nullable"`
+	UpdatedAt   *time.Time `json:"updated_at" extensions:"x-nullable"`
 }
 
 // WriteRequest is the create/update body.
 type WriteRequest struct {
 	Name        string  `json:"name"`
-	Description *string `json:"description"`
+	Description *string `json:"description" validate:"optional" extensions:"x-nullable"`
 }
 
 func fromRow(g store.FleetGroup) DTO {

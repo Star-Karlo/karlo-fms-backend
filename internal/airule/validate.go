@@ -17,8 +17,8 @@ import (
 type ruleIn struct {
 	RuleName      string `json:"rule_name"`
 	AlertCode     string `json:"alert_code"`
-	Threshold     *int   `json:"threshold"`
-	WindowMinutes *int   `json:"window_minutes"`
+	Threshold     *int   `json:"threshold" extensions:"x-nullable"`
+	WindowMinutes *int   `json:"window_minutes" extensions:"x-nullable"`
 	Urgency       string `json:"urgency"`
 	AppliesTo     string `json:"applies_to"`
 }
@@ -30,7 +30,7 @@ type ruleOut struct {
 	AlertCode        string  `json:"alert_code"`
 	NotificationName string  `json:"notification_name"`
 	Threshold        float64 `json:"threshold"`
-	WindowMinutes    *int    `json:"window_minutes,omitempty"`
+	WindowMinutes    *int    `json:"window_minutes,omitempty" validate:"optional"`
 	Urgency          string  `json:"urgency"`
 	AppliesTo        string  `json:"applies_to"`
 }

@@ -23,40 +23,40 @@ type DTO struct {
 	ID               int64           `json:"id"`
 	RuleName         string          `json:"rule_name"`
 	AlertCode        string          `json:"alert_code"`
-	NotificationName *string         `json:"notification_name"`
+	NotificationName *string         `json:"notification_name" extensions:"x-nullable"`
 	Urgency          string          `json:"urgency"`
 	Status           string          `json:"status"`
 	AppliesTo        string          `json:"applies_to"`
-	Target           json.RawMessage `json:"target"`
-	Threshold        *float64        `json:"threshold"`
+	Target           json.RawMessage `json:"target" swaggertype:"object"`
+	Threshold        *float64        `json:"threshold" extensions:"x-nullable"`
 	// WindowMinutes, when set, makes this a FREQUENCY rule: fire when >= Threshold
 	// events of AlertCode occur for a vehicle within this many minutes (e.g.
 	// "smoking >= 10 times in 60 minutes"). Nil = an instantaneous rule.
-	WindowMinutes  *int            `json:"window_minutes"`
+	WindowMinutes  *int            `json:"window_minutes" extensions:"x-nullable"`
 	SentToSelf     bool            `json:"sent_to_self"`
 	GeofenceScoped bool            `json:"geofence_scoped"`
 	TimeScoped     bool            `json:"time_scoped"`
 	AutoPopup      bool            `json:"auto_popup"`
-	Delivery       json.RawMessage `json:"delivery"`
-	CreatedAt      *time.Time      `json:"created_at"`
+	Delivery       json.RawMessage `json:"delivery" swaggertype:"object"`
+	CreatedAt      *time.Time      `json:"created_at" extensions:"x-nullable"`
 }
 
 // WriteRequest is the create/update body.
 type WriteRequest struct {
 	RuleName         string          `json:"rule_name"`
 	AlertCode        string          `json:"alert_code"`
-	NotificationName *string         `json:"notification_name"`
-	Urgency          *string         `json:"urgency"`
-	Status           *string         `json:"status"`
-	AppliesTo        *string         `json:"applies_to"`
-	Target           json.RawMessage `json:"target"`
-	Threshold        *float64        `json:"threshold"`
-	WindowMinutes    *int            `json:"window_minutes"`
-	SentToSelf       *bool           `json:"sent_to_self"`
-	GeofenceScoped   *bool           `json:"geofence_scoped"`
-	TimeScoped       *bool           `json:"time_scoped"`
-	AutoPopup        *bool           `json:"auto_popup"`
-	Delivery         json.RawMessage `json:"delivery"`
+	NotificationName *string         `json:"notification_name" validate:"optional" extensions:"x-nullable"`
+	Urgency          *string         `json:"urgency" validate:"optional" extensions:"x-nullable"`
+	Status           *string         `json:"status" validate:"optional" extensions:"x-nullable"`
+	AppliesTo        *string         `json:"applies_to" validate:"optional" extensions:"x-nullable"`
+	Target           json.RawMessage `json:"target" swaggertype:"object"`
+	Threshold        *float64        `json:"threshold" validate:"optional" extensions:"x-nullable"`
+	WindowMinutes    *int            `json:"window_minutes" validate:"optional" extensions:"x-nullable"`
+	SentToSelf       *bool           `json:"sent_to_self" validate:"optional" extensions:"x-nullable"`
+	GeofenceScoped   *bool           `json:"geofence_scoped" validate:"optional" extensions:"x-nullable"`
+	TimeScoped       *bool           `json:"time_scoped" validate:"optional" extensions:"x-nullable"`
+	AutoPopup        *bool           `json:"auto_popup" validate:"optional" extensions:"x-nullable"`
+	Delivery         json.RawMessage `json:"delivery" swaggertype:"object"`
 }
 
 func fromRow(r store.NotificationRule) DTO {
@@ -134,7 +134,7 @@ type VehicleRule struct {
 	AlertCode string   `json:"alert_code"`
 	Urgency   string   `json:"urgency"`
 	Status    string   `json:"status"`
-	Threshold *float64 `json:"threshold"`
+	Threshold *float64 `json:"threshold" extensions:"x-nullable"`
 	Attached  bool     `json:"attached"`
 }
 

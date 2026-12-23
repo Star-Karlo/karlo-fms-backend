@@ -212,8 +212,8 @@ func pointToSegmentM(plat, plon, alat, alon, blat, blon float64) (float64, float
 // TollCharge is one transaction in a priced journey.
 type TollCharge struct {
 	FromGate string `json:"from_gate"`
-	ToGate   string `json:"to_gate,omitempty"`
-	Flat     bool   `json:"flat,omitempty"`
+	ToGate   string `json:"to_gate,omitempty" validate:"optional"`
+	Flat     bool   `json:"flat,omitempty" validate:"optional"`
 	AmountRp int64  `json:"amount_rp"`
 }
 

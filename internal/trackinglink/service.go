@@ -98,7 +98,7 @@ type AccessEntry struct {
 	ID        int64     `json:"id"`
 	IP        string    `json:"ip"`
 	UserAgent string    `json:"user_agent"`
-	Result    string    `json:"result"` // opened|wrong_code|locked
+	Result    string    `json:"result" enums:"opened,wrong_code,locked"` // opened|wrong_code|locked
 	At        time.Time `json:"at"`
 }
 
@@ -154,7 +154,7 @@ func newService(st linkStore, live liveSource) *Service {
 // VehicleRef is a vehicle on a link. LicensePlate is null for a deleted vehicle.
 type VehicleRef struct {
 	ID           int64   `json:"id"`
-	LicensePlate *string `json:"license_plate"`
+	LicensePlate *string `json:"license_plate" extensions:"x-nullable"`
 }
 
 // DTO is the JSON shape of a tracking link.
@@ -162,25 +162,25 @@ type DTO struct {
 	ID         int64           `json:"id"`
 	Token      string          `json:"token"`
 	Name       string          `json:"name"`
-	Note       *string         `json:"note"`
+	Note       *string         `json:"note" extensions:"x-nullable"`
 	Status     string          `json:"status"`
-	ExpiresAt  *time.Time      `json:"expires_at"`
-	ShowFields json.RawMessage `json:"show_fields"`
+	ExpiresAt  *time.Time      `json:"expires_at" extensions:"x-nullable"`
+	ShowFields json.RawMessage `json:"show_fields" swaggertype:"object"`
 	VehicleIDs []int64         `json:"vehicle_ids"`
 	Vehicles   []VehicleRef    `json:"vehicles"`
-	AccessCode *string         `json:"access_code"`
-	CreatedAt  *time.Time      `json:"created_at"`
+	AccessCode *string         `json:"access_code" extensions:"x-nullable"`
+	CreatedAt  *time.Time      `json:"created_at" extensions:"x-nullable"`
 }
 
 // WriteRequest is the create/update body.
 type WriteRequest struct {
 	Name          string          `json:"name"`
-	Note          *string         `json:"note"`
-	Status        *string         `json:"status"`
+	Note          *string         `json:"note" validate:"optional" extensions:"x-nullable"`
+	Status        *string         `json:"status" validate:"optional" extensions:"x-nullable"`
 	DurationDays  int             `json:"duration_days"`
 	DurationHours int             `json:"duration_hours"` // takes precedence over days when set
-	ExpiresAt     *string         `json:"expires_at"`
-	ShowFields    json.RawMessage `json:"show_fields"`
+	ExpiresAt     *string         `json:"expires_at" validate:"optional" extensions:"x-nullable"`
+	ShowFields    json.RawMessage `json:"show_fields" swaggertype:"object"`
 	VehicleIDs    []int64         `json:"vehicle_ids"`
 }
 
@@ -481,14 +481,14 @@ func (s *Service) Public(ctx context.Context, token string, sessionToken func(li
 // PublicVehicle is a privacy-filtered vehicle position for the share page.
 type PublicVehicle struct {
 	Plate    string   `json:"license_plate"`
-	Lat      *float64 `json:"lat"`
-	Lon      *float64 `json:"lon"`
-	Bearing  *float64 `json:"bearing"`     // heading for the truck icon
-	State    string   `json:"drive_state"` // moving|idle|parking|offline (icon color)
-	Speed    *float64 `json:"speed,omitempty"`
-	Driver   *string  `json:"driver,omitempty"`
-	LastSeen *string  `json:"last_seen,omitempty"`
-	Machine  *bool    `json:"machine_on,omitempty"`
+	Lat      *float64 `json:"lat" extensions:"x-nullable"`
+	Lon      *float64 `json:"lon" extensions:"x-nullable"`
+	Bearing  *float64 `json:"bearing" extensions:"x-nullable"`                 // heading for the truck icon
+	State    string   `json:"drive_state" enums:"moving,idle,parking,offline"` // moving|idle|parking|offline (icon color)
+	Speed    *float64 `json:"speed,omitempty" validate:"optional"`
+	Driver   *string  `json:"driver,omitempty" validate:"optional"`
+	LastSeen *string  `json:"last_seen,omitempty" validate:"optional"`
+	Machine  *bool    `json:"machine_on,omitempty" validate:"optional"`
 	Online   bool     `json:"online"`
 	// Address is the reverse-geocoded position, coarsest-last
 	// ("Jl. Sudirman, Menteng, Jakarta Pusat, DKI Jakarta"), sent only when the
@@ -496,15 +496,15 @@ type PublicVehicle struct {
 	// detail here: the map already shows WHERE a truck is, but a street name
 	// spells out the delivery address in a way a pin does not, and a share link
 	// is public to anyone holding the URL.
-	Address *string `json:"address,omitempty"`
+	Address *string `json:"address,omitempty" validate:"optional"`
 }
 
 // PublicResponse is the share-page payload. SessionExpiresAt is set only for a
 // link with an access code.
 type PublicResponse struct {
 	Name             string          `json:"name"`
-	ExpiresAt        *time.Time      `json:"expires_at"`
-	SessionExpiresAt *time.Time      `json:"session_expires_at,omitempty"`
+	ExpiresAt        *time.Time      `json:"expires_at" extensions:"x-nullable"`
+	SessionExpiresAt *time.Time      `json:"session_expires_at,omitempty" validate:"optional"`
 	Vehicles         []PublicVehicle `json:"vehicles"`
 }
 

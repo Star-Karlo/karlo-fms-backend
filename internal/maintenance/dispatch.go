@@ -49,41 +49,41 @@ type DispatchResult struct {
 	Status     string `json:"status"`
 	HangarID   int64  `json:"hangar_id"`
 	HangarName string `json:"hangar_name"`
-	VehicleID  *int64 `json:"vehicle_id"`
-	Plate      string `json:"license_plate,omitempty"`
+	VehicleID  *int64 `json:"vehicle_id" extensions:"x-nullable"`
+	Plate      string `json:"license_plate,omitempty" validate:"optional"`
 
 	// AlreadyThere when the truck is inside the hangar's radius. The schedule
 	// is still dispatched — the work is booked either way — but no route is
 	// returned, because routing a vehicle to where it is standing draws a dot.
 	AlreadyThere bool `json:"already_there"`
 
-	DistanceKm *float64 `json:"distance_km,omitempty"`
-	EtaMin     *float64 `json:"eta_min,omitempty"`
+	DistanceKm *float64 `json:"distance_km,omitempty" validate:"optional"`
+	EtaMin     *float64 `json:"eta_min,omitempty" validate:"optional"`
 	// Geometry is [lon, lat], ready for a map as a GeoJSON LineString.
-	Geometry [][2]float64 `json:"geometry,omitempty"`
-	Provider string       `json:"provider,omitempty"`
+	Geometry [][2]float64 `json:"geometry,omitempty" validate:"optional"`
+	Provider string       `json:"provider,omitempty" validate:"optional"`
 
 	// TollRp is what the trip to the workshop costs in tolls, for THIS
 	// vehicle's class. Nil when the class is unknown or no toll applies —
 	// never zero, because zero asserts the roads are free and a missing axle
 	// count is not that claim.
-	TollRp *int64 `json:"toll_rp,omitempty"`
+	TollRp *int64 `json:"toll_rp,omitempty" validate:"optional"`
 	// TollByGolongan is every class's figure, returned when this vehicle's own
 	// class cannot be determined. 47% of the legacy fleet has no axle count,
 	// and showing a range beats picking one silently.
-	TollByGolongan map[int]int64 `json:"toll_by_golongan,omitempty"`
+	TollByGolongan map[int]int64 `json:"toll_by_golongan,omitempty" validate:"optional"`
 	// TollGolongan is the class TollRp was taken from, so a disputed figure
 	// can be traced to an assumption rather than argued about blind.
-	TollGolongan int `json:"toll_golongan,omitempty"`
+	TollGolongan int `json:"toll_golongan,omitempty" validate:"optional"`
 	// TollNote explains an absent figure: no axles recorded, no toll on the
 	// route, or pricing unavailable. An empty toll with no note would read as
 	// "this trip is toll-free".
-	TollNote string `json:"toll_note,omitempty"`
+	TollNote string `json:"toll_note,omitempty" validate:"optional"`
 	// TollUnpricedGates names gates no tariff covered. When present, every
 	// toll figure above is an UNDERSTATEMENT: those gates contributed nothing.
 	// Shown so a cheap route cannot be confused with an unmeasured one — and
 	// each name is a tariff someone can look up.
-	TollUnpricedGates []string `json:"toll_unpriced_gates,omitempty"`
+	TollUnpricedGates []string `json:"toll_unpriced_gates,omitempty" validate:"optional"`
 
 	// VehicleMarkedRepair is false when the vehicle was archived, since a
 	// retired truck must not be quietly returned to the fleet's active list by
@@ -330,16 +330,16 @@ var errAlreadyDispatched = errors.New("already in service")
 type CompleteRequest struct {
 	// DoneAt defaults to today. Supplied when the paperwork lands later than
 	// the work did, which is the normal case.
-	DoneAt *string `json:"done_at"`
+	DoneAt *string `json:"done_at" validate:"optional" extensions:"x-nullable"`
 	// Odometer at completion. Rolls the next interval forward from the real
 	// reading rather than from an estimate.
-	Odometer *float64 `json:"odometer"`
+	Odometer *float64 `json:"odometer" validate:"optional" extensions:"x-nullable"`
 	// NextDueAt and NextOdometer are computed by the caller from the
 	// schedule's own interval. Left here rather than derived in SQL so the
 	// arithmetic lives in one language, beside the rules that set it at
 	// creation.
-	NextDueAt    *string  `json:"next_due_at"`
-	NextOdometer *float64 `json:"next_odometer"`
+	NextDueAt    *string  `json:"next_due_at" validate:"optional" extensions:"x-nullable"`
+	NextOdometer *float64 `json:"next_odometer" validate:"optional" extensions:"x-nullable"`
 }
 
 // complete godoc
@@ -426,32 +426,32 @@ type RouteToHangar struct {
 	HangarName string  `json:"hangar_name"`
 	HangarLat  float64 `json:"hangar_lat"`
 	HangarLon  float64 `json:"hangar_lon"`
-	VehicleID  *int64  `json:"vehicle_id"`
+	VehicleID  *int64  `json:"vehicle_id" extensions:"x-nullable"`
 
 	// VehicleLat/Lon are where the route starts: the vehicle's live position,
 	// not where it stood when dispatched.
-	VehicleLat *float64 `json:"vehicle_lat,omitempty"`
-	VehicleLon *float64 `json:"vehicle_lon,omitempty"`
+	VehicleLat *float64 `json:"vehicle_lat,omitempty" validate:"optional"`
+	VehicleLon *float64 `json:"vehicle_lon,omitempty" validate:"optional"`
 
 	// AlreadyThere when the vehicle is inside the hangar's radius. No route is
 	// returned, because routing a vehicle to where it is standing draws a dot.
 	AlreadyThere bool `json:"already_there"`
 
-	DistanceKm *float64 `json:"distance_km,omitempty"`
-	EtaMin     *float64 `json:"eta_min,omitempty"`
+	DistanceKm *float64 `json:"distance_km,omitempty" validate:"optional"`
+	EtaMin     *float64 `json:"eta_min,omitempty" validate:"optional"`
 	// Geometry is [lon, lat], ready for a map as a GeoJSON LineString.
-	Geometry [][2]float64 `json:"geometry,omitempty"`
-	Provider string       `json:"provider,omitempty"`
+	Geometry [][2]float64 `json:"geometry,omitempty" validate:"optional"`
+	Provider string       `json:"provider,omitempty" validate:"optional"`
 
 	// Toll for the REMAINING journey, recomputed with the route. Same shape
 	// and the same rules as the dispatch response: a single figure when the
 	// vehicle's class is known, every class when it is not, and a note rather
 	// than a zero whenever there is no figure.
-	TollRp            *int64        `json:"toll_rp,omitempty"`
-	TollByGolongan    map[int]int64 `json:"toll_by_golongan,omitempty"`
-	TollGolongan      int           `json:"toll_golongan,omitempty"`
-	TollNote          string        `json:"toll_note,omitempty"`
-	TollUnpricedGates []string      `json:"toll_unpriced_gates,omitempty"`
+	TollRp            *int64        `json:"toll_rp,omitempty" validate:"optional"`
+	TollByGolongan    map[int]int64 `json:"toll_by_golongan,omitempty" validate:"optional"`
+	TollGolongan      int           `json:"toll_golongan,omitempty" validate:"optional"`
+	TollNote          string        `json:"toll_note,omitempty" validate:"optional"`
+	TollUnpricedGates []string      `json:"toll_unpriced_gates,omitempty" validate:"optional"`
 }
 
 // routeToHangar godoc

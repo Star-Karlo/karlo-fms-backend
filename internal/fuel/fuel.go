@@ -43,8 +43,8 @@ var Brands = []string{"pertamina", "shell", "bp", "vivo", "akr", "total", "other
 // Station is one refuelling point.
 type Station struct {
 	ID    int64   `json:"id"`
-	Brand string  `json:"brand"`
-	Name  string  `json:"name,omitempty"`
+	Brand string  `json:"brand" enums:"pertamina,shell,bp,vivo,akr,total,other"`
+	Name  string  `json:"name,omitempty" validate:"optional"`
 	Lat   float64 `json:"lat"`
 	Lon   float64 `json:"lon"`
 }
@@ -98,7 +98,7 @@ func (h *Handler) brands(w http.ResponseWriter, r *http.Request) {
 
 // BrandCount is one brand and how many stations carry it.
 type BrandCount struct {
-	Brand string `json:"brand"`
+	Brand string `json:"brand" enums:"pertamina,shell,bp,vivo,akr,total,other"`
 	Count int64  `json:"count"`
 }
 

@@ -74,8 +74,7 @@ sqlc:
 
 # Regenerate OpenAPI spec from swaggo annotations.
 swagger:
-	@which swag >/dev/null 2>&1 || go install github.com/swaggo/swag/cmd/swag@latest
-	swag init -g main.go -d cmd/api,internal -o cmd/api/docs --parseDependency --parseInternal
+	go run github.com/swaggo/swag/cmd/swag@v1.16.4 init -g main.go -d cmd/api,internal -o cmd/api/docs --parseDependency --parseInternal --requiredByDefault
 	@echo "swagger spec regenerated."
 
 tidy:

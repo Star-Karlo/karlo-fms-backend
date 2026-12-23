@@ -172,7 +172,7 @@ func (u *Upstream) postRaw(ctx context.Context, path string, body any) (*TokenRe
 	// right check is how the check gets deleted later by somebody who tests
 	// the claim and finds it false.)
 	var env struct {
-		Success *bool  `json:"success"`
+		Success *bool  `json:"success" extensions:"x-nullable"`
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(raw, &env) == nil && env.Success != nil && !*env.Success {
@@ -323,7 +323,7 @@ func (u *Upstream) Me(ctx context.Context, bearer string, c *Claims) (*UserDTO, 
 	}
 
 	var body struct {
-		Success *bool `json:"success"`
+		Success *bool `json:"success" extensions:"x-nullable"`
 		Data    struct {
 			Email    string `json:"email"`
 			FullName string `json:"fullName"`

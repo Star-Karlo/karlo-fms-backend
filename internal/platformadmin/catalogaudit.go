@@ -39,8 +39,8 @@ type CatalogAuditValue struct {
 	// Match: "brand" | "truck_body" | "truck_head" with the catalogue entry it
 	// resolved to, or "none".
 	Match     string `json:"match"`
-	MatchID   string `json:"match_id,omitempty"`
-	MatchName string `json:"match_name,omitempty"`
+	MatchID   string `json:"match_id,omitempty" validate:"optional"`
+	MatchName string `json:"match_name,omitempty" validate:"optional"`
 }
 
 // CatalogAudit is the whole report.

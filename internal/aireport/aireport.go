@@ -82,14 +82,14 @@ func (h *Handler) Routes(r chi.Router) {
 
 type composeRequest struct {
 	Prompt string `json:"prompt"`
-	Locale string `json:"locale,omitempty"`
+	Locale string `json:"locale,omitempty" validate:"optional"`
 	// Headers and Sample come from a spreadsheet the user already uses, via
 	// inspect-file. Kept as plain data rather than a file here so composing is
 	// a normal JSON call and the upload happens once.
-	Headers []string `json:"headers,omitempty"`
-	Sample  string   `json:"sample,omitempty"`
+	Headers []string `json:"headers,omitempty" validate:"optional"`
+	Sample  string   `json:"sample,omitempty" validate:"optional"`
 	// Current is the report being edited, if any.
-	Current *customreport.Spec `json:"current,omitempty"`
+	Current *customreport.Spec `json:"current,omitempty" validate:"optional"`
 }
 
 type composeResponse struct {
@@ -97,8 +97,8 @@ type composeResponse struct {
 	// Unmapped names spreadsheet headers no report can supply. Surfaced rather
 	// than dropped: a report that quietly omits a column the user asked for is
 	// worse than one that says it cannot fill it.
-	Unmapped []string `json:"unmapped,omitempty"`
-	Notes    string   `json:"notes,omitempty"`
+	Unmapped []string `json:"unmapped,omitempty" validate:"optional"`
+	Notes    string   `json:"notes,omitempty" validate:"optional"`
 	Attempts int      `json:"attempts"`
 	Usage    usage    `json:"usage"`
 }

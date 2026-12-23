@@ -29,22 +29,22 @@ const liveBatchSize = 150
 type Position struct {
 	IMEI       string          `json:"imei"`
 	Time       time.Time       `json:"time"`
-	ReceivedAt *time.Time      `json:"received_at"`
-	Lat        *float64        `json:"lat"`
-	Lon        *float64        `json:"lon"`
-	Speed      *float64        `json:"speed"`
-	Bearing    *float64        `json:"bearing"`
-	Ignition   *bool           `json:"ignition"`
+	ReceivedAt *time.Time      `json:"received_at" extensions:"x-nullable"`
+	Lat        *float64        `json:"lat" extensions:"x-nullable"`
+	Lon        *float64        `json:"lon" extensions:"x-nullable"`
+	Speed      *float64        `json:"speed" extensions:"x-nullable"`
+	Bearing    *float64        `json:"bearing" extensions:"x-nullable"`
+	Ignition   *bool           `json:"ignition" extensions:"x-nullable"`
 	Kecamatan  string          `json:"kecamatan"`
 	Kelurahan  string          `json:"kelurahan"`
 	Kabupaten  string          `json:"kabupaten"`
 	Kota       string          `json:"kota"`
 	Provinsi   string          `json:"provinsi"`
 	Jalan      string          `json:"jalan"`
-	Metadata   json.RawMessage `json:"metadata,omitempty"`
+	Metadata   json.RawMessage `json:"metadata,omitempty" validate:"optional"`
 	// StateSince: when the device's drive state (moving/idle/parking) last
 	// changed, kept by the telemetry current-state upsert. Live reads only.
-	StateSince *time.Time `json:"state_since,omitempty"`
+	StateSince *time.Time `json:"state_since,omitempty" validate:"optional"`
 }
 
 // Client calls the telemetry read API.
@@ -309,8 +309,8 @@ type DashcamTrackPoint struct {
 type DashcamEvidenceClip struct {
 	Code    int       `json:"code"`
 	Time    time.Time `json:"time"`
-	Lat     *float64  `json:"lat"`
-	Lon     *float64  `json:"lon"`
+	Lat     *float64  `json:"lat" extensions:"x-nullable"`
+	Lon     *float64  `json:"lon" extensions:"x-nullable"`
 	Channel int       `json:"channel"`
 	AlarmID string    `json:"alarm_id"`
 }
@@ -346,7 +346,7 @@ type VehicleDay struct {
 	IdleS      int64    `json:"idle_s"`
 	ParkingS   int64    `json:"parking_s"`
 	DistanceKm float64  `json:"distance_km"`
-	MaxSpeed   *float64 `json:"max_speed"`
+	MaxSpeed   *float64 `json:"max_speed" extensions:"x-nullable"`
 	Samples    int64    `json:"samples"`
 }
 
@@ -439,11 +439,11 @@ func (e *StatusError) Error() string {
 type MobilePosition struct {
 	Driver     string     `json:"driver"`
 	Time       time.Time  `json:"time"`
-	ReceivedAt *time.Time `json:"received_at"`
-	Lat        *float64   `json:"lat"`
-	Lon        *float64   `json:"lon"`
-	Speed      *float64   `json:"speed"`
-	Bearing    *float64   `json:"bearing"`
+	ReceivedAt *time.Time `json:"received_at" extensions:"x-nullable"`
+	Lat        *float64   `json:"lat" extensions:"x-nullable"`
+	Lon        *float64   `json:"lon" extensions:"x-nullable"`
+	Speed      *float64   `json:"speed" extensions:"x-nullable"`
+	Bearing    *float64   `json:"bearing" extensions:"x-nullable"`
 	Kecamatan  string     `json:"kecamatan"`
 	Kelurahan  string     `json:"kelurahan"`
 	Kabupaten  string     `json:"kabupaten"`
@@ -451,7 +451,7 @@ type MobilePosition struct {
 	Provinsi   string     `json:"provinsi"`
 	Jalan      string     `json:"jalan"`
 	// Metadata is the app's extras (batteryLevel, altitude, gpsOn, status…).
-	Metadata json.RawMessage `json:"metadata,omitempty"`
+	Metadata json.RawMessage `json:"metadata,omitempty" validate:"optional"`
 }
 
 // MobileLiveMany returns the latest phone fix for each of the given drivers
@@ -473,8 +473,8 @@ type Dashcam struct {
 	ChannelNames string   `json:"channel_names"`
 	Online       bool     `json:"online"`
 	AccessMode   int      `json:"access_mode"`
-	Lat          *float64 `json:"lat"` // camera's own GPS, last known (nil = no fix)
-	Lon          *float64 `json:"lon"`
+	Lat          *float64 `json:"lat" extensions:"x-nullable"` // camera's own GPS, last known (nil = no fix)
+	Lon          *float64 `json:"lon" extensions:"x-nullable"`
 }
 
 // DashcamClip is one SD-card clip with its derived coordinate.
@@ -485,8 +485,8 @@ type DashcamClip struct {
 	Duration int      `json:"duration"`
 	Size     int64    `json:"size"`
 	Path     string   `json:"path"`
-	Lat      *float64 `json:"lat"`
-	Lon      *float64 `json:"lon"`
+	Lat      *float64 `json:"lat" extensions:"x-nullable"`
+	Lon      *float64 `json:"lon" extensions:"x-nullable"`
 }
 
 // Dashcams lists devices the camera platform knows about.
@@ -535,9 +535,9 @@ type DashcamDownloadReq struct {
 	Start   string `json:"start"`
 	Stop    string `json:"stop"`
 	// AlarmID copies exactly that event's uploaded clip; never the SD card.
-	AlarmID string `json:"alarm_id,omitempty"`
+	AlarmID string `json:"alarm_id,omitempty" validate:"optional"`
 	// Bucket overrides telemetry's default bucket (it must be on its allowlist).
-	Bucket string `json:"bucket,omitempty"`
+	Bucket string `json:"bucket,omitempty" validate:"optional"`
 }
 
 // StartDashcamDownload kicks off an async clip pull; returns the job id.
@@ -556,7 +556,7 @@ type DashcamDownloadStatus struct {
 	Status    string `json:"status"`
 	S3Key     string `json:"s3_key"`
 	Bucket    string `json:"bucket"`
-	SizeBytes *int64 `json:"size_bytes"`
+	SizeBytes *int64 `json:"size_bytes" extensions:"x-nullable"`
 	Error     string `json:"error"`
 }
 
@@ -599,11 +599,11 @@ type DashcamAlarm struct {
 	AlarmID    string   `json:"alarm_id"`
 	Code       int      `json:"code"`
 	OccurredAt string   `json:"occurred_at"`
-	Lat        *float64 `json:"lat"`
-	Lon        *float64 `json:"lon"`
-	Speed      *float64 `json:"speed"`
+	Lat        *float64 `json:"lat" extensions:"x-nullable"`
+	Lon        *float64 `json:"lon" extensions:"x-nullable"`
+	Speed      *float64 `json:"speed" extensions:"x-nullable"`
 	// Gforce is the peak acceleration a driving-behaviour event reported, or nil.
-	Gforce *float64 `json:"gforce"`
+	Gforce *float64 `json:"gforce" extensions:"x-nullable"`
 	// Files are the event's video clips on the camera server; empty = no video.
 	Files []DashcamAlarmFile `json:"files"`
 }
@@ -647,12 +647,12 @@ type GreenDrivingEvent struct {
 	EventType int    `json:"event_type"` // 1 accel, 2 brake, 3 corner
 	// Value is the raw Teltonika Green Driving Value (device units, g×100 for the
 	// accelerometer scenario). Convert to g before classifying severity.
-	Value      *float64 `json:"value"`
-	DurationMs *int     `json:"duration_ms"`
+	Value      *float64 `json:"value" extensions:"x-nullable"`
+	DurationMs *int     `json:"duration_ms" extensions:"x-nullable"`
 	OccurredAt string   `json:"occurred_at"`
-	Lat        *float64 `json:"lat"`
-	Lon        *float64 `json:"lon"`
-	Speed      *float64 `json:"speed"`
+	Lat        *float64 `json:"lat" extensions:"x-nullable"`
+	Lon        *float64 `json:"lon" extensions:"x-nullable"`
+	Speed      *float64 `json:"speed" extensions:"x-nullable"`
 }
 
 // GreenDrivingEvents returns tracker Green Driving events with id greater than

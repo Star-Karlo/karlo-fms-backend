@@ -20,7 +20,7 @@ type CatalogEntry struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Own is true for the company's private entry (as opposed to Karlo's).
-	Own bool `json:"own,omitempty"`
+	Own bool `json:"own,omitempty" validate:"optional"`
 }
 
 // catalogKinds maps the URL segment to the master-data catalogue and to

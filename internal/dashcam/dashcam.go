@@ -40,14 +40,14 @@ import (
 // DTO is a linked dashcam as the app sees it.
 type DTO struct {
 	ID           int64   `json:"id"`
-	VehicleID    *int64  `json:"vehicle_id"`
-	LicensePlate *string `json:"license_plate"`
-	VehicleType  *string `json:"vehicle_type"`
-	DriverName   *string `json:"driver_name"`
+	VehicleID    *int64  `json:"vehicle_id" extensions:"x-nullable"`
+	LicensePlate *string `json:"license_plate" extensions:"x-nullable"`
+	VehicleType  *string `json:"vehicle_type" extensions:"x-nullable"`
+	DriverName   *string `json:"driver_name" extensions:"x-nullable"`
 	VSSDeviceID  string  `json:"vss_device_id"`
-	DeviceName   *string `json:"device_name"`
+	DeviceName   *string `json:"device_name" extensions:"x-nullable"`
 	Channels     int     `json:"channels"`
-	ChannelNames *string `json:"channel_names"`
+	ChannelNames *string `json:"channel_names" extensions:"x-nullable"`
 	// IsDemo: a copy of another account's camera, shown here for a demo.
 	IsDemo bool `json:"is_demo"`
 	Online bool `json:"online"`
@@ -245,6 +245,12 @@ ORDER BY v.license_plate NULLS LAST, d.vss_device_id`)
 	httpx.JSON(w, http.StatusOK, httpx.List[DTO]{Items: items, Total: int64(len(items))})
 }
 
+// AvailableDevice is a camera platform device and the plate it is linked to.
+type AvailableDevice struct {
+	telemetry.Dashcam
+	LinkedTo string `json:"linked_to"` // empty when it is linked to no vehicle
+}
+
 // available godoc
 //
 //	@Summary		Devices the camera platform sees (install pick-list)
@@ -252,7 +258,7 @@ ORDER BY v.license_plate NULLS LAST, d.vss_device_id`)
 //	@Tags			dashcams
 //	@Security		BearerAuth
 //	@Produce		json
-//	@Success		200	{array}		map[string]interface{}
+//	@Success		200	{array}		dashcam.AvailableDevice
 //	@Failure		502	{object}	map[string]string
 //	@Router			/v1/dashcams/available [get]
 func (h *Handler) available(w http.ResponseWriter, r *http.Request) {
@@ -279,13 +285,9 @@ LEFT JOIN vehicles v ON v.id = d.vehicle_id`)
 		}
 		return rows.Err()
 	})
-	type avail struct {
-		telemetry.Dashcam
-		LinkedTo string `json:"linked_to"`
-	}
-	out := make([]avail, 0, len(devices))
+	out := make([]AvailableDevice, 0, len(devices))
 	for _, d := range devices {
-		out = append(out, avail{Dashcam: d, LinkedTo: linked[d.DeviceID]})
+		out = append(out, AvailableDevice{Dashcam: d, LinkedTo: linked[d.DeviceID]})
 	}
 	httpx.JSON(w, http.StatusOK, out)
 }
@@ -416,7 +418,16 @@ func (h *Handler) videos(w http.ResponseWriter, r *http.Request) {
 		h.gatewayError(w, err)
 		return
 	}
+	if clips == nil {
+		clips = []telemetry.DashcamClip{}
+	}
 	httpx.JSON(w, http.StatusOK, clips)
+}
+
+// ClipURL is a presigned link to a saved clip.
+type ClipURL struct {
+	URL              string `json:"url"`
+	ExpiresInSeconds int    `json:"expires_in_seconds"`
 }
 
 // clipURL godoc
@@ -429,7 +440,7 @@ func (h *Handler) videos(w http.ResponseWriter, r *http.Request) {
 //	@Produce		json
 //	@Param			id			path	int		true	"clip id"
 //	@Param			download	query	bool	false	"force download"
-//	@Success		200	{object}	map[string]string
+//	@Success		200	{object}	dashcam.ClipURL
 //	@Router			/v1/video-clips/{id}/url [get]
 func (h *Handler) clipURL(w http.ResponseWriter, r *http.Request) {
 	if h.presign == nil {
@@ -460,7 +471,7 @@ func (h *Handler) clipURL(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "could not create URL")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"url": signed.URL, "expires_in_seconds": 600})
+	httpx.JSON(w, http.StatusOK, ClipURL{URL: signed.URL, ExpiresInSeconds: 600})
 }
 
 func awsString(s string) *string { return &s }
@@ -541,16 +552,25 @@ type EvidenceDTO struct {
 	Name     string    `json:"name"`
 	Severity string    `json:"severity"`
 	Time     time.Time `json:"time"`
-	Lat      *float64  `json:"lat"`
-	Lon      *float64  `json:"lon"`
+	Lat      *float64  `json:"lat" extensions:"x-nullable"`
+	Lon      *float64  `json:"lon" extensions:"x-nullable"`
 	Channel  int       `json:"channel"`
 	// AlarmID matches the event to its auto-saved clip (video_clips.alarm_id).
-	AlarmID string `json:"alarm_id,omitempty"`
+	AlarmID string `json:"alarm_id,omitempty" validate:"optional"`
 }
 
 // evidence lists a camera's alarm-evidence clips for a date — the Recordings
 // source, with the REAL alarm time and a name, so every row saves fast from the
 // pre-uploaded clip.
+//
+//	@Summary	A dashcam's alarm-evidence clips for a date
+//	@Tags		dashcams
+//	@Security	BearerAuth
+//	@Produce	json
+//	@Param		id		path		int		true	"dashcam id"
+//	@Param		date	query		string	true	"YYYY-MM-DD"
+//	@Success	200		{object}	httpx.List[dashcam.EvidenceDTO]
+//	@Router		/v1/dashcams/{id}/evidence [get]
 func (h *Handler) evidence(w http.ResponseWriter, r *http.Request) {
 	dc, ok := h.resolve(w, r)
 	if !ok {
@@ -570,6 +590,11 @@ func (h *Handler) evidence(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, httpx.List[EvidenceDTO]{Items: out, Total: int64(len(out))})
 }
 
+// LiveURL is the embeddable live view of one camera.
+type LiveURL struct {
+	URL string `json:"url"`
+}
+
 // live godoc
 //
 //	@Summary	Live-view URL for a dashcam
@@ -579,7 +604,7 @@ func (h *Handler) evidence(w http.ResponseWriter, r *http.Request) {
 //	@Param		id		path	int		true	"dashcam id"
 //	@Param		channel	query	int		false	"camera channel: 1 = road, 2 = cabin"
 //	@Param		stream	query	string	false	"main or sub (default sub)"
-//	@Success	200		{object}	map[string]string
+//	@Success	200		{object}	dashcam.LiveURL
 //	@Router		/v1/dashcams/{id}/live [get]
 func (h *Handler) live(w http.ResponseWriter, r *http.Request) {
 	dc, ok := h.resolve(w, r)
@@ -591,7 +616,7 @@ func (h *Handler) live(w http.ResponseWriter, r *http.Request) {
 		h.gatewayError(w, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]string{"url": u})
+	httpx.JSON(w, http.StatusOK, LiveURL{URL: u})
 }
 
 // DownloadRequest asks for a clip to be saved to S3.
@@ -600,13 +625,21 @@ type DownloadRequest struct {
 	Path    string   `json:"path"`
 	Start   string   `json:"start"`
 	Stop    string   `json:"stop"`
-	Lat     *float64 `json:"lat"`
-	Lon     *float64 `json:"lon"`
+	Lat     *float64 `json:"lat" validate:"optional" extensions:"x-nullable"`
+	Lon     *float64 `json:"lon" validate:"optional" extensions:"x-nullable"`
 	Note    string   `json:"note"`
 	// AlarmID links an SD-card pull to the camera event it replaces, so the
 	// Saved Evidence summary counts that event as saved. Optional; it must be
 	// an event this camera already has a clip row for.
-	AlarmID *string `json:"alarm_id,omitempty"`
+	AlarmID *string `json:"alarm_id,omitempty" validate:"optional" extensions:"x-nullable"`
+}
+
+// DownloadStarted is the clip a save request created or found.
+type DownloadStarted struct {
+	JobID    string `json:"job_id"`
+	ClipID   int64  `json:"clip_id"`
+	Status   string `json:"status"`
+	Existing bool   `json:"existing"` // true when the same window was already saved or downloading
 }
 
 // download godoc
@@ -619,7 +652,8 @@ type DownloadRequest struct {
 //	@Produce		json
 //	@Param			id		path	int						true	"dashcam id"
 //	@Param			body	body	dashcam.DownloadRequest	true	"clip"
-//	@Success		202		{object}	map[string]string
+//	@Success		200		{object}	dashcam.DownloadStarted	"the clip is already saved or downloading"
+//	@Success		202		{object}	dashcam.DownloadStarted
 //	@Failure		400		{object}	map[string]string	"alarm_id is not an event of this camera"
 //	@Failure		409		{object}	map[string]string	"the event already has a video for that camera"
 //	@Router			/v1/dashcams/{id}/download [post]
@@ -642,7 +676,7 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 	if existing, err := h.lookupClip(r.Context(), auth.EffectiveTenant(r), dc.deviceID, req.Channel, req.Start); err != nil {
 		log.Printf("dashcam: lookup clip before download: %v", err)
 	} else if existing != nil && existing.Status != "failed" {
-		httpx.JSON(w, http.StatusOK, map[string]any{"job_id": existing.JobID, "clip_id": existing.ID, "status": existing.Status, "existing": true})
+		httpx.JSON(w, http.StatusOK, DownloadStarted{JobID: existing.JobID, ClipID: existing.ID, Status: existing.Status, Existing: true})
 		return
 	}
 	vehicleID := dc.vehicleID
@@ -680,7 +714,7 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "could not start the save")
 		return
 	}
-	httpx.JSON(w, http.StatusAccepted, map[string]any{"job_id": jobID, "clip_id": clipID, "status": "pending", "existing": false})
+	httpx.JSON(w, http.StatusAccepted, DownloadStarted{JobID: jobID, ClipID: clipID, Status: "pending"})
 }
 
 // checkPullAlarm vets an SD-card pull's alarm_id before anything is
@@ -746,6 +780,12 @@ func (h *Handler) findClip(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, c)
 }
 
+// DownloadStatus is the state of a save-to-S3 job; error only when it failed.
+type DownloadStatus struct {
+	Status string `json:"status"`
+	Error  string `json:"error,omitempty" validate:"optional"`
+}
+
 // downloadStatus godoc
 //
 //	@Summary		Poll a save-to-S3 job
@@ -754,7 +794,7 @@ func (h *Handler) findClip(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			jobId	path	string	true	"job id"
-//	@Success		200		{object}	map[string]interface{}
+//	@Success		200		{object}	dashcam.DownloadStatus
 //	@Router			/v1/dashcams/downloads/{jobId} [get]
 func (h *Handler) downloadStatus(w http.ResponseWriter, r *http.Request) {
 	jobID := chi.URLParam(r, "jobId")
@@ -766,11 +806,7 @@ func (h *Handler) downloadStatus(w http.ResponseWriter, r *http.Request) {
 	// The clip row is recorded and completed server-side (insertPendingClip +
 	// the reconciler), so this just relays the live job status for any caller
 	// that wants immediate feedback.
-	resp := map[string]any{"status": st.Status}
-	if st.Error != "" {
-		resp["error"] = st.Error
-	}
-	httpx.JSON(w, http.StatusOK, resp)
+	httpx.JSON(w, http.StatusOK, DownloadStatus{Status: st.Status, Error: st.Error})
 }
 
 // listClips godoc
@@ -896,32 +932,32 @@ func dayWindow(fromDay, toDay string) (from, to *time.Time, err error) {
 // ClipDTO is a saved clip.
 type ClipDTO struct {
 	ID           int64   `json:"id"`
-	VehicleID    *int64  `json:"vehicle_id"`
-	LicensePlate *string `json:"license_plate"`
+	VehicleID    *int64  `json:"vehicle_id" extensions:"x-nullable"`
+	LicensePlate *string `json:"license_plate" extensions:"x-nullable"`
 	VSSDeviceID  string  `json:"vss_device_id"`
 	Channel      int     `json:"channel"`
 	ClipStart    string  `json:"clip_start"`
 	// ClipStop is the clip's end on the same clock; nil when it was never stored.
-	ClipStop  *string `json:"clip_stop"`
-	DurationS *int32  `json:"duration_s"`
+	ClipStop  *string `json:"clip_stop" extensions:"x-nullable"`
+	DurationS *int32  `json:"duration_s" extensions:"x-nullable"`
 	// pending | ready | failed | no_clip | deleted. s3_key/bucket are null until ready.
 	Status    string   `json:"status"`
-	Error     *string  `json:"error"`
-	S3Bucket  *string  `json:"s3_bucket"`
-	S3Key     *string  `json:"s3_key"`
-	SizeBytes *int64   `json:"size_bytes"`
-	Lat       *float64 `json:"lat"`
-	Lon       *float64 `json:"lon"`
+	Error     *string  `json:"error" extensions:"x-nullable"`
+	S3Bucket  *string  `json:"s3_bucket" extensions:"x-nullable"`
+	S3Key     *string  `json:"s3_key" extensions:"x-nullable"`
+	SizeBytes *int64   `json:"size_bytes" extensions:"x-nullable"`
+	Lat       *float64 `json:"lat" extensions:"x-nullable"`
+	Lon       *float64 `json:"lon" extensions:"x-nullable"`
 	Reason    string   `json:"reason"`
-	Note      *string  `json:"note"`
+	Note      *string  `json:"note" extensions:"x-nullable"`
 	CreatedAt string   `json:"created_at"`
 	// AlarmID is the camera event an auto-saved clip belongs to; EventCode and
 	// EventName name it. All nil for manual saves.
-	AlarmID   *string `json:"alarm_id"`
-	EventCode *int    `json:"event_code"`
-	EventName *string `json:"event_name"`
+	AlarmID   *string `json:"alarm_id" extensions:"x-nullable"`
+	EventCode *int    `json:"event_code" extensions:"x-nullable"`
+	EventName *string `json:"event_name" extensions:"x-nullable"`
 	// JobID of the telemetry download, for polling live stage while pending. Empty on list.
-	JobID string `json:"job_id,omitempty"`
+	JobID string `json:"job_id,omitempty" validate:"optional"`
 }
 
 // resolved is the tenant-scoped device behind a dashcam id.

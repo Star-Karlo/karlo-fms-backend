@@ -28,7 +28,7 @@ type UnassignResponse struct {
 	DTO
 	// PreviousVehicleID is the truck it came off, so a caller can say what
 	// changed rather than just that something did.
-	PreviousVehicleID *int64 `json:"previous_vehicle_id"`
+	PreviousVehicleID *int64 `json:"previous_vehicle_id" extensions:"x-nullable"`
 }
 
 // unassign godoc
@@ -99,7 +99,7 @@ type TransferResponse struct {
 	FromName  string `json:"from"`
 	ToName    string `json:"to"`
 	// Unassigned is the vehicle it was taken off on the way out, if any.
-	Unassigned *int64 `json:"unassigned_from_vehicle,omitempty"`
+	Unassigned *int64 `json:"unassigned_from_vehicle,omitempty" validate:"optional"`
 	// Note explains what the caller should expect to see next.
 	Note string `json:"note"`
 }

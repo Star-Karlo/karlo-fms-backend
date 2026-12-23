@@ -63,14 +63,14 @@ var Catalog = []Meta{
 type TripRow struct {
 	Date     time.Time `json:"date"`
 	Plate    string    `json:"license_plate"`
-	Type     *string   `json:"vehicle_type"`
+	Type     *string   `json:"vehicle_type" extensions:"x-nullable"`
 	IMEI     string    `json:"imei"`
-	Driver   *string   `json:"driver"`
-	Lat      *float64  `json:"lat"`
-	Lon      *float64  `json:"lon"`
+	Driver   *string   `json:"driver" extensions:"x-nullable"`
+	Lat      *float64  `json:"lat" extensions:"x-nullable"`
+	Lon      *float64  `json:"lon" extensions:"x-nullable"`
 	Location string    `json:"location"`
-	Speed    *float64  `json:"speed"`
-	Ignition *bool     `json:"acc"`
+	Speed    *float64  `json:"speed" extensions:"x-nullable"`
+	Ignition *bool     `json:"acc" extensions:"x-nullable"`
 }
 
 // TripRequest parameters the trip-history report.
@@ -206,14 +206,14 @@ func joinLoc(p telemetry.Position) string {
 // AlertRow is one row of the Vehicle Alerts History report.
 type AlertRow struct {
 	Date        time.Time `json:"date"`
-	Plate       *string   `json:"license_plate"`
-	AlertCode   *string   `json:"alert_code"`
-	AlertName   *string   `json:"alert_name"`
-	Severity    *string   `json:"severity"`
-	Actual      *float64  `json:"actual"`
-	Limit       *float64  `json:"limit"`
-	Address     *string   `json:"address"`
-	CheckStatus string    `json:"check_status"`
+	Plate       *string   `json:"license_plate" extensions:"x-nullable"`
+	AlertCode   *string   `json:"alert_code" extensions:"x-nullable"`
+	AlertName   *string   `json:"alert_name" extensions:"x-nullable"`
+	Severity    *string   `json:"severity" extensions:"x-nullable"`
+	Actual      *float64  `json:"actual" extensions:"x-nullable"`
+	Limit       *float64  `json:"limit" extensions:"x-nullable"`
+	Address     *string   `json:"address" extensions:"x-nullable"`
+	CheckStatus string    `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
 }
 
 // alertsHistory godoc

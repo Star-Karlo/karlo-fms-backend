@@ -14,10 +14,10 @@ import (
 // lifetime engine hours, latest odometer, and service context.
 type VehicleState struct {
 	EngineHours    float64  `json:"engine_hours"` // lifetime ignition-on hours
-	OdometerKm     *float64 `json:"odometer_km"`
-	LastServiceKm  *float64 `json:"last_service_km"`
-	LastServiceAt  *string  `json:"last_service_at"`
-	KmSinceService *float64 `json:"km_since_service"`
+	OdometerKm     *float64 `json:"odometer_km" extensions:"x-nullable"`
+	LastServiceKm  *float64 `json:"last_service_km" extensions:"x-nullable"`
+	LastServiceAt  *string  `json:"last_service_at" extensions:"x-nullable"`
+	KmSinceService *float64 `json:"km_since_service" extensions:"x-nullable"`
 }
 
 // VehicleAnalytics bundles a vehicle's history-derived calculations for one
@@ -29,11 +29,11 @@ type VehicleAnalytics struct {
 	VehicleID int64             `json:"vehicle_id"`
 	From      time.Time         `json:"from"`
 	To        time.Time         `json:"to"`
-	Fuel      *FuelTrip         `json:"fuel"`     // distance, litres, cost, km/L, Rp/km, Rp/hour, refuels, engine/idle/moving hours
-	Behavior  *BehaviorResult   `json:"behavior"` // overspeed, harsh accel/brake, idle stops (GPS)
-	Driving   *DrivingHistory   `json:"driving"`  // harsh events by axis (accelerometer)
-	State     *VehicleState     `json:"state"`    // lifetime engine hours, odometer, service context
-	Errors    map[string]string `json:"errors,omitempty"`
+	Fuel      *FuelTrip         `json:"fuel" extensions:"x-nullable"`     // distance, litres, cost, km/L, Rp/km, Rp/hour, refuels, engine/idle/moving hours
+	Behavior  *BehaviorResult   `json:"behavior" extensions:"x-nullable"` // overspeed, harsh accel/brake, idle stops (GPS)
+	Driving   *DrivingHistory   `json:"driving" extensions:"x-nullable"`  // harsh events by axis (accelerometer)
+	State     *VehicleState     `json:"state" extensions:"x-nullable"`    // lifetime engine hours, odometer, service context
+	Errors    map[string]string `json:"errors,omitempty" validate:"optional"`
 }
 
 // VehicleState reads the accumulated telemetry + service context for a vehicle.

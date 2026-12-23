@@ -132,7 +132,7 @@ type orsResponse struct {
 	Error *struct {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
-	} `json:"error"`
+	} `json:"error" extensions:"x-nullable"`
 }
 
 // Route asks OpenRouteService for a truck route between two points.

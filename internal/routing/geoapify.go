@@ -270,7 +270,7 @@ type Matcher interface {
 
 type matchWaypoint struct {
 	Location  [2]float64 `json:"location"`
-	Timestamp string     `json:"timestamp,omitempty"`
+	Timestamp string     `json:"timestamp,omitempty" validate:"optional"`
 }
 
 type matchRequest struct {

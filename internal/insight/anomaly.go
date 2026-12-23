@@ -46,7 +46,7 @@ type Anomaly struct {
 	FleetGroup   string   `json:"fleet_group"`
 	Severity     Severity `json:"severity"`
 	// Metric is which measure moved: idle_pct | distance | moving_hours | stopped.
-	Metric string `json:"metric"`
+	Metric string `json:"metric" enums:"idle_pct,distance,moving_hours,stopped"`
 	// Headline is a ready-to-display sentence, built server-side so every client
 	// and the AI narrator describe a finding identically.
 	Headline  string  `json:"headline"`
@@ -69,7 +69,7 @@ type Anomaly struct {
 type AnomalyResponse struct {
 	Items        []Anomaly `json:"items"`
 	BaselineDays int       `json:"baseline_days"`
-	Note         string    `json:"note,omitempty"`
+	Note         string    `json:"note,omitempty" validate:"optional"`
 }
 
 // Significance settings.

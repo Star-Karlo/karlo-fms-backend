@@ -21,11 +21,11 @@ type DTO struct {
 	ID           int64   `json:"id"`
 	OwnerType    string  `json:"owner_type"`
 	OwnerID      int64   `json:"owner_id"`
-	VehiclePlate *string `json:"vehicle_plate"`
-	DriverName   *string `json:"driver_name"`
-	Kind         *string `json:"kind"`
-	Number       *string `json:"number"`
-	Expiry       *string `json:"expiry"`
+	VehiclePlate *string `json:"vehicle_plate" extensions:"x-nullable"`
+	DriverName   *string `json:"driver_name" extensions:"x-nullable"`
+	Kind         *string `json:"kind" extensions:"x-nullable"`
+	Number       *string `json:"number" extensions:"x-nullable"`
+	Expiry       *string `json:"expiry" extensions:"x-nullable"`
 	Status       string  `json:"status"` // expired | will_expire | valid | unidentified
 }
 

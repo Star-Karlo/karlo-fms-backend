@@ -19,25 +19,25 @@ import (
 // (they were joins at query time) and are re-attached from the hot master data.
 type coldAlert struct {
 	ID           int64      `json:"id"`
-	VehicleID    *int64     `json:"vehicle_id"`
-	DriverID     *int64     `json:"driver_id"`
-	Source       *string    `json:"source"`
-	DeviceSource *string    `json:"device_source"`
-	AlertCode    *string    `json:"alert_code"`
-	AlertName    *string    `json:"alert_name"`
-	Severity     *string    `json:"severity"`
-	OccurredAt   *time.Time `json:"occurred_at"`
-	ActualValue  *float64   `json:"actual_value"`
-	LimitValue   *float64   `json:"limit_value"`
-	Lat          *float64   `json:"lat"`
-	Lon          *float64   `json:"lon"`
-	MediaURL     *string    `json:"media_url"`
-	Address      *string    `json:"address"`
+	VehicleID    *int64     `json:"vehicle_id" extensions:"x-nullable"`
+	DriverID     *int64     `json:"driver_id" extensions:"x-nullable"`
+	Source       *string    `json:"source" extensions:"x-nullable"`
+	DeviceSource *string    `json:"device_source" extensions:"x-nullable"`
+	AlertCode    *string    `json:"alert_code" extensions:"x-nullable"`
+	AlertName    *string    `json:"alert_name" extensions:"x-nullable"`
+	Severity     *string    `json:"severity" extensions:"x-nullable"`
+	OccurredAt   *time.Time `json:"occurred_at" extensions:"x-nullable"`
+	ActualValue  *float64   `json:"actual_value" extensions:"x-nullable"`
+	LimitValue   *float64   `json:"limit_value" extensions:"x-nullable"`
+	Lat          *float64   `json:"lat" extensions:"x-nullable"`
+	Lon          *float64   `json:"lon" extensions:"x-nullable"`
+	MediaURL     *string    `json:"media_url" extensions:"x-nullable"`
+	Address      *string    `json:"address" extensions:"x-nullable"`
 	CheckStatus  string     `json:"check_status"`
-	Note         *string    `json:"note"`
-	CheckedAt    *time.Time `json:"checked_at"`
+	Note         *string    `json:"note" extensions:"x-nullable"`
+	CheckedAt    *time.Time `json:"checked_at" extensions:"x-nullable"`
 
-	CheckedByName *string         `json:"checked_by_name"`
+	CheckedByName *string         `json:"checked_by_name" extensions:"x-nullable"`
 	Payload       json.RawMessage `json:"payload"`
 }
 

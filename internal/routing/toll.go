@@ -65,7 +65,7 @@ type TollQuote struct {
 	// Cilegon Barat->Serang Timur at 37.500 plus Ciujung->Cikupa at 46.000 is
 	// exactly the 83.500 total. Surfaced because a disputed figure is argued
 	// about per gate, not in aggregate.
-	Segments []TollSegment `json:"segments,omitempty"`
+	Segments []TollSegment `json:"segments,omitempty" validate:"optional"`
 
 	// UnpricedGates names the gates no tariff covered. When this is non-empty
 	// the totals in ByGolongan are an UNDERSTATEMENT: those gates contributed
@@ -75,7 +75,7 @@ type TollQuote struct {
 	// tell a cheap route from an unmeasured one, which the figure alone cannot
 	// say. And each name is a tariff someone can look up — so this doubles as
 	// the work list for closing the gaps.
-	UnpricedGates []string `json:"unpriced_gates,omitempty"`
+	UnpricedGates []string `json:"unpriced_gates,omitempty" validate:"optional"`
 
 	Provider string `json:"provider"`
 
@@ -94,8 +94,8 @@ type TollQuote struct {
 	// EMPTY MEANS THE QUESTION DOES NOT ARISE — an in-process quote, or a
 	// direct call to the toll service with no gateway in between. Do not read
 	// an empty PricedBy as "local".
-	PricedBy string `json:"priced_by,omitempty"`
-	FellBack bool   `json:"fell_back,omitempty"`
+	PricedBy string `json:"priced_by,omitempty" validate:"optional"`
+	FellBack bool   `json:"fell_back,omitempty" validate:"optional"`
 }
 
 // TollSegment is one toll charge within a journey.
@@ -104,9 +104,9 @@ type TollSegment struct {
 	// JORR, for instance — takes one tap and a fixed amount, so there is no
 	// exit to name. Those are real charges, not truncated records: one
 	// measured journey carried five of them in a row.
-	FromGate   string        `json:"from_gate,omitempty"`
-	ToGate     string        `json:"to_gate,omitempty"`
-	ByGolongan map[int]int64 `json:"by_golongan,omitempty"`
+	FromGate   string        `json:"from_gate,omitempty" validate:"optional"`
+	ToGate     string        `json:"to_gate,omitempty" validate:"optional"`
+	ByGolongan map[int]int64 `json:"by_golongan,omitempty" validate:"optional"`
 }
 
 // Golongan is the toll class for a goods vehicle, from its axle count.
@@ -175,11 +175,11 @@ type mapidTollRequest struct {
 
 // mapidTollPrices is MAPID's per-class price object.
 type mapidTollPrices struct {
-	G1 *int64 `json:"golongan_1"`
-	G2 *int64 `json:"golongan_2"`
-	G3 *int64 `json:"golongan_3"`
-	G4 *int64 `json:"golongan_4"`
-	G5 *int64 `json:"golongan_5"`
+	G1 *int64 `json:"golongan_1" extensions:"x-nullable"`
+	G2 *int64 `json:"golongan_2" extensions:"x-nullable"`
+	G3 *int64 `json:"golongan_3" extensions:"x-nullable"`
+	G4 *int64 `json:"golongan_4" extensions:"x-nullable"`
+	G5 *int64 `json:"golongan_5" extensions:"x-nullable"`
 }
 
 // toMap drops absent classes AND an all-zero answer.
@@ -221,11 +221,11 @@ type mapidTollGate struct {
 }
 
 type mapidTollResponse struct {
-	Prices  *mapidTollPrices `json:"prices"`
+	Prices  *mapidTollPrices `json:"prices" extensions:"x-nullable"`
 	Details []struct {
-		From  *mapidTollGate   `json:"from"`
-		To    *mapidTollGate   `json:"to"`
-		Price *mapidTollPrices `json:"price"`
+		From  *mapidTollGate   `json:"from" extensions:"x-nullable"`
+		To    *mapidTollGate   `json:"to" extensions:"x-nullable"`
+		Price *mapidTollPrices `json:"price" extensions:"x-nullable"`
 	} `json:"details"`
 	Distance float64 `json:"distance"`
 	// MAPID reports a refusal as a body, not only a status.

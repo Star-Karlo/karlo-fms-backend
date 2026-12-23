@@ -69,7 +69,8 @@ func fill(ctx context.Context, route routeFunc, m MatchedTrace, points []TracePo
 // [from, to]. Points that Match cannot use (fewer than two, or all apart by
 // silences) are not an error: the window is GPS off.
 func (v *Valhalla) MatchFillingSilences(ctx context.Context, points []TracePoint, from, to time.Time) (*FilledTrace, error) {
-	m := MatchedTrace{PointsIn: len(points), Provider: v.Name(), RawDistanceM: rawTraceDistanceM(points)}
+	m := MatchedTrace{PointsIn: len(points), Provider: v.Name(), RawDistanceM: rawTraceDistanceM(points),
+		Geometry: [][2]float64{}, PieceStarts: []int{}}
 	if len(chunkTrace(points)) > 0 {
 		matched, err := v.Match(ctx, points)
 		if err != nil {
