@@ -33,6 +33,11 @@ const (
 	MasterDataService_GetTrucksByDriver_FullMethodName     = "/karlo.masterdata.v1.MasterDataService/GetTrucksByDriver"
 	MasterDataService_GetWarehouse_FullMethodName          = "/karlo.masterdata.v1.MasterDataService/GetWarehouse"
 	MasterDataService_ListWarehouses_FullMethodName        = "/karlo.masterdata.v1.MasterDataService/ListWarehouses"
+	MasterDataService_BatchGetTrucks_FullMethodName        = "/karlo.masterdata.v1.MasterDataService/BatchGetTrucks"
+	MasterDataService_BatchGetDrivers_FullMethodName       = "/karlo.masterdata.v1.MasterDataService/BatchGetDrivers"
+	MasterDataService_BatchGetWarehouses_FullMethodName    = "/karlo.masterdata.v1.MasterDataService/BatchGetWarehouses"
+	MasterDataService_CreateWarehouse_FullMethodName       = "/karlo.masterdata.v1.MasterDataService/CreateWarehouse"
+	MasterDataService_CreateCatalogItem_FullMethodName     = "/karlo.masterdata.v1.MasterDataService/CreateCatalogItem"
 )
 
 // MasterDataServiceClient is the client API for MasterDataService service.
@@ -93,6 +98,28 @@ type MasterDataServiceClient interface {
 	GetTrucksByDriver(ctx context.Context, in *GetTrucksByDriverRequest, opts ...grpc.CallOption) (*GetTrucksByDriverResponse, error)
 	GetWarehouse(ctx context.Context, in *GetWarehouseRequest, opts ...grpc.CallOption) (*GetWarehouseResponse, error)
 	ListWarehouses(ctx context.Context, in *ListWarehousesRequest, opts ...grpc.CallOption) (*ListWarehousesResponse, error)
+	// The Batch reads resolve many ids in one round trip, for a caller naming a
+	// list of rows (filter choices, list labels) rather than one record. Ids that
+	// do not resolve are left out of the response rather than failing the call;
+	// more than 500 ids is InvalidArgument.
+	BatchGetTrucks(ctx context.Context, in *BatchGetTrucksRequest, opts ...grpc.CallOption) (*BatchGetTrucksResponse, error)
+	BatchGetDrivers(ctx context.Context, in *BatchGetDriversRequest, opts ...grpc.CallOption) (*BatchGetDriversResponse, error)
+	BatchGetWarehouses(ctx context.Context, in *BatchGetWarehousesRequest, opts ...grpc.CallOption) (*BatchGetWarehousesResponse, error)
+	// The create calls are for another service creating master data under its
+	// own key, source_ref (Buisness-Service at a Feasibility Order's approval,
+	// with the draft's id). Asking again with the same key answers the record
+	// the first call made; a record of the same name already in the register is
+	// answered instead of a duplicate. reused says the record was found, not
+	// created. created_by_user_id is set to actor_user_id on a new record.
+	//
+	// CreateWarehouse matches a name by the site rule: same company, site type
+	// and customer (customer_company_id empty = the company's own).
+	CreateWarehouse(ctx context.Context, in *CreateWarehouseRequest, opts ...grpc.CallOption) (*CreateWarehouseResponse, error)
+	// CreateCatalogItem creates a cargo type, or a cargo item under parent_id
+	// (its cargo type id); no other kind. A cargo type matches a name among the
+	// entries the company sees; a cargo item among the company's items of that
+	// cargo type.
+	CreateCatalogItem(ctx context.Context, in *CreateCatalogItemRequest, opts ...grpc.CallOption) (*CreateCatalogItemResponse, error)
 }
 
 type masterDataServiceClient struct {
@@ -243,6 +270,56 @@ func (c *masterDataServiceClient) ListWarehouses(ctx context.Context, in *ListWa
 	return out, nil
 }
 
+func (c *masterDataServiceClient) BatchGetTrucks(ctx context.Context, in *BatchGetTrucksRequest, opts ...grpc.CallOption) (*BatchGetTrucksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchGetTrucksResponse)
+	err := c.cc.Invoke(ctx, MasterDataService_BatchGetTrucks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *masterDataServiceClient) BatchGetDrivers(ctx context.Context, in *BatchGetDriversRequest, opts ...grpc.CallOption) (*BatchGetDriversResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchGetDriversResponse)
+	err := c.cc.Invoke(ctx, MasterDataService_BatchGetDrivers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *masterDataServiceClient) BatchGetWarehouses(ctx context.Context, in *BatchGetWarehousesRequest, opts ...grpc.CallOption) (*BatchGetWarehousesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchGetWarehousesResponse)
+	err := c.cc.Invoke(ctx, MasterDataService_BatchGetWarehouses_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *masterDataServiceClient) CreateWarehouse(ctx context.Context, in *CreateWarehouseRequest, opts ...grpc.CallOption) (*CreateWarehouseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateWarehouseResponse)
+	err := c.cc.Invoke(ctx, MasterDataService_CreateWarehouse_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *masterDataServiceClient) CreateCatalogItem(ctx context.Context, in *CreateCatalogItemRequest, opts ...grpc.CallOption) (*CreateCatalogItemResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateCatalogItemResponse)
+	err := c.cc.Invoke(ctx, MasterDataService_CreateCatalogItem_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MasterDataServiceServer is the server API for MasterDataService service.
 // All implementations must embed UnimplementedMasterDataServiceServer
 // for forward compatibility.
@@ -301,6 +378,28 @@ type MasterDataServiceServer interface {
 	GetTrucksByDriver(context.Context, *GetTrucksByDriverRequest) (*GetTrucksByDriverResponse, error)
 	GetWarehouse(context.Context, *GetWarehouseRequest) (*GetWarehouseResponse, error)
 	ListWarehouses(context.Context, *ListWarehousesRequest) (*ListWarehousesResponse, error)
+	// The Batch reads resolve many ids in one round trip, for a caller naming a
+	// list of rows (filter choices, list labels) rather than one record. Ids that
+	// do not resolve are left out of the response rather than failing the call;
+	// more than 500 ids is InvalidArgument.
+	BatchGetTrucks(context.Context, *BatchGetTrucksRequest) (*BatchGetTrucksResponse, error)
+	BatchGetDrivers(context.Context, *BatchGetDriversRequest) (*BatchGetDriversResponse, error)
+	BatchGetWarehouses(context.Context, *BatchGetWarehousesRequest) (*BatchGetWarehousesResponse, error)
+	// The create calls are for another service creating master data under its
+	// own key, source_ref (Buisness-Service at a Feasibility Order's approval,
+	// with the draft's id). Asking again with the same key answers the record
+	// the first call made; a record of the same name already in the register is
+	// answered instead of a duplicate. reused says the record was found, not
+	// created. created_by_user_id is set to actor_user_id on a new record.
+	//
+	// CreateWarehouse matches a name by the site rule: same company, site type
+	// and customer (customer_company_id empty = the company's own).
+	CreateWarehouse(context.Context, *CreateWarehouseRequest) (*CreateWarehouseResponse, error)
+	// CreateCatalogItem creates a cargo type, or a cargo item under parent_id
+	// (its cargo type id); no other kind. A cargo type matches a name among the
+	// entries the company sees; a cargo item among the company's items of that
+	// cargo type.
+	CreateCatalogItem(context.Context, *CreateCatalogItemRequest) (*CreateCatalogItemResponse, error)
 	mustEmbedUnimplementedMasterDataServiceServer()
 }
 
@@ -352,6 +451,21 @@ func (UnimplementedMasterDataServiceServer) GetWarehouse(context.Context, *GetWa
 }
 func (UnimplementedMasterDataServiceServer) ListWarehouses(context.Context, *ListWarehousesRequest) (*ListWarehousesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListWarehouses not implemented")
+}
+func (UnimplementedMasterDataServiceServer) BatchGetTrucks(context.Context, *BatchGetTrucksRequest) (*BatchGetTrucksResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BatchGetTrucks not implemented")
+}
+func (UnimplementedMasterDataServiceServer) BatchGetDrivers(context.Context, *BatchGetDriversRequest) (*BatchGetDriversResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BatchGetDrivers not implemented")
+}
+func (UnimplementedMasterDataServiceServer) BatchGetWarehouses(context.Context, *BatchGetWarehousesRequest) (*BatchGetWarehousesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BatchGetWarehouses not implemented")
+}
+func (UnimplementedMasterDataServiceServer) CreateWarehouse(context.Context, *CreateWarehouseRequest) (*CreateWarehouseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateWarehouse not implemented")
+}
+func (UnimplementedMasterDataServiceServer) CreateCatalogItem(context.Context, *CreateCatalogItemRequest) (*CreateCatalogItemResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateCatalogItem not implemented")
 }
 func (UnimplementedMasterDataServiceServer) mustEmbedUnimplementedMasterDataServiceServer() {}
 func (UnimplementedMasterDataServiceServer) testEmbeddedByValue()                           {}
@@ -626,6 +740,96 @@ func _MasterDataService_ListWarehouses_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MasterDataService_BatchGetTrucks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchGetTrucksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MasterDataServiceServer).BatchGetTrucks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MasterDataService_BatchGetTrucks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MasterDataServiceServer).BatchGetTrucks(ctx, req.(*BatchGetTrucksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MasterDataService_BatchGetDrivers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchGetDriversRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MasterDataServiceServer).BatchGetDrivers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MasterDataService_BatchGetDrivers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MasterDataServiceServer).BatchGetDrivers(ctx, req.(*BatchGetDriversRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MasterDataService_BatchGetWarehouses_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchGetWarehousesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MasterDataServiceServer).BatchGetWarehouses(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MasterDataService_BatchGetWarehouses_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MasterDataServiceServer).BatchGetWarehouses(ctx, req.(*BatchGetWarehousesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MasterDataService_CreateWarehouse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateWarehouseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MasterDataServiceServer).CreateWarehouse(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MasterDataService_CreateWarehouse_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MasterDataServiceServer).CreateWarehouse(ctx, req.(*CreateWarehouseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MasterDataService_CreateCatalogItem_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateCatalogItemRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MasterDataServiceServer).CreateCatalogItem(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MasterDataService_CreateCatalogItem_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MasterDataServiceServer).CreateCatalogItem(ctx, req.(*CreateCatalogItemRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // MasterDataService_ServiceDesc is the grpc.ServiceDesc for MasterDataService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -688,6 +892,26 @@ var MasterDataService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListWarehouses",
 			Handler:    _MasterDataService_ListWarehouses_Handler,
+		},
+		{
+			MethodName: "BatchGetTrucks",
+			Handler:    _MasterDataService_BatchGetTrucks_Handler,
+		},
+		{
+			MethodName: "BatchGetDrivers",
+			Handler:    _MasterDataService_BatchGetDrivers_Handler,
+		},
+		{
+			MethodName: "BatchGetWarehouses",
+			Handler:    _MasterDataService_BatchGetWarehouses_Handler,
+		},
+		{
+			MethodName: "CreateWarehouse",
+			Handler:    _MasterDataService_CreateWarehouse_Handler,
+		},
+		{
+			MethodName: "CreateCatalogItem",
+			Handler:    _MasterDataService_CreateCatalogItem_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

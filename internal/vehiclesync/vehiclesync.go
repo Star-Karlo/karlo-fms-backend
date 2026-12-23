@@ -480,7 +480,7 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			//       and this statement is a no-op, which is why it can ship
 			//       before the upstream field exists.
 			//
-			//       The truck type and the body's cargo types ride along here
+			//       The truck type and the cargo types ride along here
 			//       because this statement runs for every truck, and one more
 			//       per truck is what makes a pass slow. They keep their ids:
 			//       an SOP event's scope is a list of master-data ids.
@@ -488,7 +488,15 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			if v.TruckTypeID != "" {
 				truckType = &v.TruckTypeID
 			}
-			cargoTypes, _ := s.cat.CargoTypes(ctx, c.CompanyID, v.TruckBodyID) // nil = not known: keep
+			// A truck's own cargo types win over its body's. With neither the
+			// column is cleared, or types an admin removed would stay for good.
+			cargoTypes := v.CargoTypeIDs
+			if len(cargoTypes) == 0 {
+				cargoTypes = []string{}
+				if v.TruckBodyID != "" {
+					cargoTypes, _ = s.cat.CargoTypes(ctx, c.CompanyID, v.TruckBodyID) // nil = not known: keep
+				}
+			}
 			ct, err = tx.Exec(ctx, `
 				UPDATE vehicles SET axles         = COALESCE($2, axles),
 				                    length_m      = COALESCE($3, length_m),

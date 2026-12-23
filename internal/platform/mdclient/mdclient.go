@@ -65,6 +65,9 @@ type Vehicle struct {
 	// ListCatalogItems; FMS stores the names.
 	BrandID, TruckBodyID, TruckHeadID string
 	TruckTypeID                       string
+	// CargoTypeIDs are the cargo types picked on the truck itself; empty
+	// means none, and its truck body's apply.
+	CargoTypeIDs []string
 	// TruckGroupID is the vehicle group (FMS: fleet group); empty = none.
 	TruckGroupID string
 
@@ -270,6 +273,7 @@ func (c *Client) ListVehicles(ctx context.Context, companyID string) ([]Vehicle,
 				TruckBodyID:   t.GetTruckBodyId(),
 				TruckHeadID:   t.GetTruckHeadId(),
 				TruckTypeID:   t.GetTruckTypeId(),
+				CargoTypeIDs:  t.GetCargoTypeIds(),
 				TruckGroupID:  t.GetTruckGroupId(),
 				// NOT GetX(): the generated getters return the zero value for
 				// an absent optional, which is exactly the distinction the

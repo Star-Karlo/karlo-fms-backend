@@ -481,11 +481,15 @@ func (x *ListCatalogItemsResponse) GetPageInfo() *v1.PageInfo {
 	return nil
 }
 
-// CatalogRef names one entry to resolve.
+// CatalogRef names one entry to resolve, by id or by code.
 type CatalogRef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          CatalogKind            `protobuf:"varint,1,opt,name=kind,proto3,enum=karlo.masterdata.v1.CatalogKind" json:"kind,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  CatalogKind            `protobuf:"varint,1,opt,name=kind,proto3,enum=karlo.masterdata.v1.CatalogKind" json:"kind,omitempty"`
+	Id    string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	// code resolves by the entry's code instead of its id, and wins when both
+	// are set. Regions (PROVINSI, KOTA, DISTRICT) are referenced this way: their
+	// Kemendagri code ("3604") is the same in every environment, unlike an id.
+	Code          string `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -530,6 +534,13 @@ func (x *CatalogRef) GetKind() CatalogKind {
 func (x *CatalogRef) GetId() string {
 	if x != nil {
 		return x.Id
+	}
+	return ""
+}
+
+func (x *CatalogRef) GetCode() string {
+	if x != nil {
+		return x.Code
 	}
 	return ""
 }
@@ -805,10 +816,13 @@ type Truck struct {
 	// the height, width and weight restrictions it reads from OpenStreetMap,
 	// but only for a truck whose figures it has. Metres and kilograms, matching
 	// what the engine expects so nothing converts on the way.
-	LengthM       *float64 `protobuf:"fixed64,27,opt,name=length_m,json=lengthM,proto3,oneof" json:"length_m,omitempty"`
-	WidthM        *float64 `protobuf:"fixed64,28,opt,name=width_m,json=widthM,proto3,oneof" json:"width_m,omitempty"`
-	HeightM       *float64 `protobuf:"fixed64,29,opt,name=height_m,json=heightM,proto3,oneof" json:"height_m,omitempty"`
-	MaxWeightKg   *float64 `protobuf:"fixed64,30,opt,name=max_weight_kg,json=maxWeightKg,proto3,oneof" json:"max_weight_kg,omitempty"`
+	LengthM     *float64 `protobuf:"fixed64,27,opt,name=length_m,json=lengthM,proto3,oneof" json:"length_m,omitempty"`
+	WidthM      *float64 `protobuf:"fixed64,28,opt,name=width_m,json=widthM,proto3,oneof" json:"width_m,omitempty"`
+	HeightM     *float64 `protobuf:"fixed64,29,opt,name=height_m,json=heightM,proto3,oneof" json:"height_m,omitempty"`
+	MaxWeightKg *float64 `protobuf:"fixed64,30,opt,name=max_weight_kg,json=maxWeightKg,proto3,oneof" json:"max_weight_kg,omitempty"`
+	// The cargo types picked on the truck itself. Empty when none were, and then
+	// the truck body's cargoTypeIds attribute is the answer to fall back to.
+	CargoTypeIds  []string `protobuf:"bytes,31,rep,name=cargo_type_ids,json=cargoTypeIds,proto3" json:"cargo_type_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1051,6 +1065,13 @@ func (x *Truck) GetMaxWeightKg() float64 {
 		return *x.MaxWeightKg
 	}
 	return 0
+}
+
+func (x *Truck) GetCargoTypeIds() []string {
+	if x != nil {
+		return x.CargoTypeIds
+	}
+	return nil
 }
 
 type GetTruckRequest struct {
@@ -2404,15 +2425,17 @@ func (x *GetTrucksByDriverResponse) GetTrucks() []*Truck {
 
 // Warehouse is company-owned master data: loading and unloading points.
 type Warehouse struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	CompanyId  string                 `protobuf:"bytes,2,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
-	Name       string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Address    string                 `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
-	CityId     string                 `protobuf:"bytes,5,opt,name=city_id,json=cityId,proto3" json:"city_id,omitempty"`
-	ProvinceId string                 `protobuf:"bytes,6,opt,name=province_id,json=provinceId,proto3" json:"province_id,omitempty"`
-	Latitude   float64                `protobuf:"fixed64,7,opt,name=latitude,proto3" json:"latitude,omitempty"`
-	Longitude  float64                `protobuf:"fixed64,8,opt,name=longitude,proto3" json:"longitude,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	CompanyId string                 `protobuf:"bytes,2,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
+	Name      string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Address   string                 `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
+	// city_id and province_id carry the site's typed NAMES, not ids, as they
+	// always have. The codes below are the reference to match on.
+	CityId     string  `protobuf:"bytes,5,opt,name=city_id,json=cityId,proto3" json:"city_id,omitempty"`
+	ProvinceId string  `protobuf:"bytes,6,opt,name=province_id,json=provinceId,proto3" json:"province_id,omitempty"`
+	Latitude   float64 `protobuf:"fixed64,7,opt,name=latitude,proto3" json:"latitude,omitempty"`
+	Longitude  float64 `protobuf:"fixed64,8,opt,name=longitude,proto3" json:"longitude,omitempty"`
 	// geofence_radius_meters drives the finish-with-geofencing company setting.
 	GeofenceRadiusMeters int32                  `protobuf:"varint,9,opt,name=geofence_radius_meters,json=geofenceRadiusMeters,proto3" json:"geofence_radius_meters,omitempty"`
 	PicName              string                 `protobuf:"bytes,10,opt,name=pic_name,json=picName,proto3" json:"pic_name,omitempty"`
@@ -2426,9 +2449,19 @@ type Warehouse struct {
 	PicUserIds []string `protobuf:"bytes,15,rep,name=pic_user_ids,json=picUserIds,proto3" json:"pic_user_ids,omitempty"`
 	// Everyone on the gate list, so a driver whose named PIC is not the one on
 	// duty can pick a registered colleague instead of typing a number.
-	Pics          []*SitePIC `protobuf:"bytes,16,rep,name=pics,proto3" json:"pics,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Pics []*SitePIC `protobuf:"bytes,16,rep,name=pics,proto3" json:"pics,omitempty"`
+	// Kemendagri codes for the site's province ("36"), city ("3604") and
+	// district ("360401"): the stored ones, or, for a site saved before codes
+	// existed, worked out from its names when it is read. Empty when the names
+	// don't resolve, or are ambiguous (a bare "Serang" is a kota and a kabupaten).
+	ProvinceCode string `protobuf:"bytes,17,opt,name=province_code,json=provinceCode,proto3" json:"province_code,omitempty"`
+	CityCode     string `protobuf:"bytes,18,opt,name=city_code,json=cityCode,proto3" json:"city_code,omitempty"`
+	DistrictCode string `protobuf:"bytes,19,opt,name=district_code,json=districtCode,proto3" json:"district_code,omitempty"`
+	// The customer this site belongs to; empty for the company's own sites
+	// (ports, depots, pools, its garages).
+	CustomerCompanyId string `protobuf:"bytes,20,opt,name=customer_company_id,json=customerCompanyId,proto3" json:"customer_company_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Warehouse) Reset() {
@@ -2571,6 +2604,34 @@ func (x *Warehouse) GetPics() []*SitePIC {
 		return x.Pics
 	}
 	return nil
+}
+
+func (x *Warehouse) GetProvinceCode() string {
+	if x != nil {
+		return x.ProvinceCode
+	}
+	return ""
+}
+
+func (x *Warehouse) GetCityCode() string {
+	if x != nil {
+		return x.CityCode
+	}
+	return ""
+}
+
+func (x *Warehouse) GetDistrictCode() string {
+	if x != nil {
+		return x.DistrictCode
+	}
+	return ""
+}
+
+func (x *Warehouse) GetCustomerCompanyId() string {
+	if x != nil {
+		return x.CustomerCompanyId
+	}
+	return ""
 }
 
 // SitePIC is one contact at a site.
@@ -2730,6 +2791,636 @@ func (x *GetWarehouseResponse) GetWarehouse() *Warehouse {
 	return nil
 }
 
+type BatchGetTrucksRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ids   []string               `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
+	// Same meaning, and the same opt-in default, as GetTruckRequest.include_deleted.
+	IncludeDeleted bool `protobuf:"varint,2,opt,name=include_deleted,json=includeDeleted,proto3" json:"include_deleted,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *BatchGetTrucksRequest) Reset() {
+	*x = BatchGetTrucksRequest{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetTrucksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetTrucksRequest) ProtoMessage() {}
+
+func (x *BatchGetTrucksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetTrucksRequest.ProtoReflect.Descriptor instead.
+func (*BatchGetTrucksRequest) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *BatchGetTrucksRequest) GetIds() []string {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
+func (x *BatchGetTrucksRequest) GetIncludeDeleted() bool {
+	if x != nil {
+		return x.IncludeDeleted
+	}
+	return false
+}
+
+type BatchGetTrucksResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Trucks        []*Truck               `protobuf:"bytes,1,rep,name=trucks,proto3" json:"trucks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchGetTrucksResponse) Reset() {
+	*x = BatchGetTrucksResponse{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetTrucksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetTrucksResponse) ProtoMessage() {}
+
+func (x *BatchGetTrucksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetTrucksResponse.ProtoReflect.Descriptor instead.
+func (*BatchGetTrucksResponse) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *BatchGetTrucksResponse) GetTrucks() []*Truck {
+	if x != nil {
+		return x.Trucks
+	}
+	return nil
+}
+
+type BatchGetDriversRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ids   []string               `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
+	// Same meaning, and the same opt-in default, as GetDriverRequest.include_deleted.
+	IncludeDeleted bool `protobuf:"varint,2,opt,name=include_deleted,json=includeDeleted,proto3" json:"include_deleted,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *BatchGetDriversRequest) Reset() {
+	*x = BatchGetDriversRequest{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetDriversRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetDriversRequest) ProtoMessage() {}
+
+func (x *BatchGetDriversRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetDriversRequest.ProtoReflect.Descriptor instead.
+func (*BatchGetDriversRequest) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *BatchGetDriversRequest) GetIds() []string {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
+func (x *BatchGetDriversRequest) GetIncludeDeleted() bool {
+	if x != nil {
+		return x.IncludeDeleted
+	}
+	return false
+}
+
+type BatchGetDriversResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Drivers       []*Driver              `protobuf:"bytes,1,rep,name=drivers,proto3" json:"drivers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchGetDriversResponse) Reset() {
+	*x = BatchGetDriversResponse{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetDriversResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetDriversResponse) ProtoMessage() {}
+
+func (x *BatchGetDriversResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetDriversResponse.ProtoReflect.Descriptor instead.
+func (*BatchGetDriversResponse) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *BatchGetDriversResponse) GetDrivers() []*Driver {
+	if x != nil {
+		return x.Drivers
+	}
+	return nil
+}
+
+type BatchGetWarehousesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ids   []string               `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
+	// Include soft-deleted sites. Off by default, matching GetWarehouse, which
+	// reports a deleted site as missing.
+	IncludeDeleted bool `protobuf:"varint,2,opt,name=include_deleted,json=includeDeleted,proto3" json:"include_deleted,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *BatchGetWarehousesRequest) Reset() {
+	*x = BatchGetWarehousesRequest{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetWarehousesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetWarehousesRequest) ProtoMessage() {}
+
+func (x *BatchGetWarehousesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetWarehousesRequest.ProtoReflect.Descriptor instead.
+func (*BatchGetWarehousesRequest) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *BatchGetWarehousesRequest) GetIds() []string {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
+func (x *BatchGetWarehousesRequest) GetIncludeDeleted() bool {
+	if x != nil {
+		return x.IncludeDeleted
+	}
+	return false
+}
+
+type BatchGetWarehousesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Warehouses    []*Warehouse           `protobuf:"bytes,1,rep,name=warehouses,proto3" json:"warehouses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchGetWarehousesResponse) Reset() {
+	*x = BatchGetWarehousesResponse{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetWarehousesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetWarehousesResponse) ProtoMessage() {}
+
+func (x *BatchGetWarehousesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetWarehousesResponse.ProtoReflect.Descriptor instead.
+func (*BatchGetWarehousesResponse) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *BatchGetWarehousesResponse) GetWarehouses() []*Warehouse {
+	if x != nil {
+		return x.Warehouses
+	}
+	return nil
+}
+
+type CreateWarehouseRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ActorUserId string                 `protobuf:"bytes,1,opt,name=actor_user_id,json=actorUserId,proto3" json:"actor_user_id,omitempty"`
+	CompanyId   string                 `protobuf:"bytes,2,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
+	// Empty for the company's own site.
+	CustomerCompanyId string  `protobuf:"bytes,3,opt,name=customer_company_id,json=customerCompanyId,proto3" json:"customer_company_id,omitempty"`
+	SourceRef         string  `protobuf:"bytes,4,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`
+	Name              string  `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	Address           string  `protobuf:"bytes,6,opt,name=address,proto3" json:"address,omitempty"`
+	Latitude          float64 `protobuf:"fixed64,7,opt,name=latitude,proto3" json:"latitude,omitempty"`
+	Longitude         float64 `protobuf:"fixed64,8,opt,name=longitude,proto3" json:"longitude,omitempty"`
+	ProvinceCode      string  `protobuf:"bytes,9,opt,name=province_code,json=provinceCode,proto3" json:"province_code,omitempty"`
+	CityCode          string  `protobuf:"bytes,10,opt,name=city_code,json=cityCode,proto3" json:"city_code,omitempty"`
+	DistrictCode      string  `protobuf:"bytes,11,opt,name=district_code,json=districtCode,proto3" json:"district_code,omitempty"`
+	// Names as picked, for a code that does not resolve.
+	City          string     `protobuf:"bytes,12,opt,name=city,proto3" json:"city,omitempty"`
+	District      string     `protobuf:"bytes,13,opt,name=district,proto3" json:"district,omitempty"`
+	Pics          []*SitePIC `protobuf:"bytes,14,rep,name=pics,proto3" json:"pics,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateWarehouseRequest) Reset() {
+	*x = CreateWarehouseRequest{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateWarehouseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateWarehouseRequest) ProtoMessage() {}
+
+func (x *CreateWarehouseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateWarehouseRequest.ProtoReflect.Descriptor instead.
+func (*CreateWarehouseRequest) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *CreateWarehouseRequest) GetActorUserId() string {
+	if x != nil {
+		return x.ActorUserId
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetCompanyId() string {
+	if x != nil {
+		return x.CompanyId
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetCustomerCompanyId() string {
+	if x != nil {
+		return x.CustomerCompanyId
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetSourceRef() string {
+	if x != nil {
+		return x.SourceRef
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetLatitude() float64 {
+	if x != nil {
+		return x.Latitude
+	}
+	return 0
+}
+
+func (x *CreateWarehouseRequest) GetLongitude() float64 {
+	if x != nil {
+		return x.Longitude
+	}
+	return 0
+}
+
+func (x *CreateWarehouseRequest) GetProvinceCode() string {
+	if x != nil {
+		return x.ProvinceCode
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetCityCode() string {
+	if x != nil {
+		return x.CityCode
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetDistrictCode() string {
+	if x != nil {
+		return x.DistrictCode
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetCity() string {
+	if x != nil {
+		return x.City
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetDistrict() string {
+	if x != nil {
+		return x.District
+	}
+	return ""
+}
+
+func (x *CreateWarehouseRequest) GetPics() []*SitePIC {
+	if x != nil {
+		return x.Pics
+	}
+	return nil
+}
+
+type CreateWarehouseResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Warehouse     *Warehouse             `protobuf:"bytes,1,opt,name=warehouse,proto3" json:"warehouse,omitempty"`
+	Reused        bool                   `protobuf:"varint,2,opt,name=reused,proto3" json:"reused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateWarehouseResponse) Reset() {
+	*x = CreateWarehouseResponse{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateWarehouseResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateWarehouseResponse) ProtoMessage() {}
+
+func (x *CreateWarehouseResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateWarehouseResponse.ProtoReflect.Descriptor instead.
+func (*CreateWarehouseResponse) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *CreateWarehouseResponse) GetWarehouse() *Warehouse {
+	if x != nil {
+		return x.Warehouse
+	}
+	return nil
+}
+
+func (x *CreateWarehouseResponse) GetReused() bool {
+	if x != nil {
+		return x.Reused
+	}
+	return false
+}
+
+type CreateCatalogItemRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ActorUserId   string                 `protobuf:"bytes,1,opt,name=actor_user_id,json=actorUserId,proto3" json:"actor_user_id,omitempty"`
+	CompanyId     string                 `protobuf:"bytes,2,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
+	Kind          CatalogKind            `protobuf:"varint,3,opt,name=kind,proto3,enum=karlo.masterdata.v1.CatalogKind" json:"kind,omitempty"`
+	ParentId      string                 `protobuf:"bytes,4,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	Name          string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	SourceRef     string                 `protobuf:"bytes,6,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateCatalogItemRequest) Reset() {
+	*x = CreateCatalogItemRequest{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateCatalogItemRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateCatalogItemRequest) ProtoMessage() {}
+
+func (x *CreateCatalogItemRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateCatalogItemRequest.ProtoReflect.Descriptor instead.
+func (*CreateCatalogItemRequest) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *CreateCatalogItemRequest) GetActorUserId() string {
+	if x != nil {
+		return x.ActorUserId
+	}
+	return ""
+}
+
+func (x *CreateCatalogItemRequest) GetCompanyId() string {
+	if x != nil {
+		return x.CompanyId
+	}
+	return ""
+}
+
+func (x *CreateCatalogItemRequest) GetKind() CatalogKind {
+	if x != nil {
+		return x.Kind
+	}
+	return CatalogKind_CATALOG_KIND_UNSPECIFIED
+}
+
+func (x *CreateCatalogItemRequest) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
+func (x *CreateCatalogItemRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateCatalogItemRequest) GetSourceRef() string {
+	if x != nil {
+		return x.SourceRef
+	}
+	return ""
+}
+
+type CreateCatalogItemResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Item          *CatalogItem           `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	Reused        bool                   `protobuf:"varint,2,opt,name=reused,proto3" json:"reused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateCatalogItemResponse) Reset() {
+	*x = CreateCatalogItemResponse{}
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateCatalogItemResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateCatalogItemResponse) ProtoMessage() {}
+
+func (x *CreateCatalogItemResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateCatalogItemResponse.ProtoReflect.Descriptor instead.
+func (*CreateCatalogItemResponse) Descriptor() ([]byte, []int) {
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *CreateCatalogItemResponse) GetItem() *CatalogItem {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *CreateCatalogItemResponse) GetReused() bool {
+	if x != nil {
+		return x.Reused
+	}
+	return false
+}
+
 type ListWarehousesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CompanyId     string                 `protobuf:"bytes,1,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
@@ -2740,7 +3431,7 @@ type ListWarehousesRequest struct {
 
 func (x *ListWarehousesRequest) Reset() {
 	*x = ListWarehousesRequest{}
-	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[35]
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2752,7 +3443,7 @@ func (x *ListWarehousesRequest) String() string {
 func (*ListWarehousesRequest) ProtoMessage() {}
 
 func (x *ListWarehousesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[35]
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2765,7 +3456,7 @@ func (x *ListWarehousesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWarehousesRequest.ProtoReflect.Descriptor instead.
 func (*ListWarehousesRequest) Descriptor() ([]byte, []int) {
-	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{35}
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ListWarehousesRequest) GetCompanyId() string {
@@ -2792,7 +3483,7 @@ type ListWarehousesResponse struct {
 
 func (x *ListWarehousesResponse) Reset() {
 	*x = ListWarehousesResponse{}
-	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[36]
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2804,7 +3495,7 @@ func (x *ListWarehousesResponse) String() string {
 func (*ListWarehousesResponse) ProtoMessage() {}
 
 func (x *ListWarehousesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[36]
+	mi := &file_karlo_masterdata_v1_masterdata_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2817,7 +3508,7 @@ func (x *ListWarehousesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWarehousesResponse.ProtoReflect.Descriptor instead.
 func (*ListWarehousesResponse) Descriptor() ([]byte, []int) {
-	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{36}
+	return file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListWarehousesResponse) GetWarehouses() []*Warehouse {
@@ -2871,11 +3562,12 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"company_id\x18\x04 \x01(\tR\tcompanyId\"\x8a\x01\n" +
 	"\x18ListCatalogItemsResponse\x126\n" +
 	"\x05items\x18\x01 \x03(\v2 .karlo.masterdata.v1.CatalogItemR\x05items\x126\n" +
-	"\tpage_info\x18\x02 \x01(\v2\x19.karlo.common.v1.PageInfoR\bpageInfo\"R\n" +
+	"\tpage_info\x18\x02 \x01(\v2\x19.karlo.common.v1.PageInfoR\bpageInfo\"f\n" +
 	"\n" +
 	"CatalogRef\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2 .karlo.masterdata.v1.CatalogKindR\x04kind\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"p\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
+	"\x04code\x18\x03 \x01(\tR\x04code\"p\n" +
 	"\x1aResolveCatalogItemsRequest\x123\n" +
 	"\x04refs\x18\x01 \x03(\v2\x1f.karlo.masterdata.v1.CatalogRefR\x04refs\x12\x1d\n" +
 	"\n" +
@@ -2888,7 +3580,7 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"company_id\x18\x02 \x01(\tR\tcompanyId\"m\n" +
 	"\x1aValidateReferencesResponse\x12\x14\n" +
 	"\x05valid\x18\x01 \x01(\bR\x05valid\x129\n" +
-	"\ainvalid\x18\x02 \x03(\v2\x1f.karlo.masterdata.v1.CatalogRefR\ainvalid\"\xc8\t\n" +
+	"\ainvalid\x18\x02 \x03(\v2\x1f.karlo.masterdata.v1.CatalogRefR\ainvalid\"\xee\t\n" +
 	"\x05Truck\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -2926,7 +3618,8 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"\awidth_m\x18\x1c \x01(\x01H\bR\x06widthM\x88\x01\x01\x12\x1e\n" +
 	"\bheight_m\x18\x1d \x01(\x01H\tR\aheightM\x88\x01\x01\x12'\n" +
 	"\rmax_weight_kg\x18\x1e \x01(\x01H\n" +
-	"R\vmaxWeightKg\x88\x01\x01B\b\n" +
+	"R\vmaxWeightKg\x88\x01\x01\x12$\n" +
+	"\x0ecargo_type_ids\x18\x1f \x03(\tR\fcargoTypeIdsB\b\n" +
 	"\x06_colorB\x0e\n" +
 	"\f_odometer_kmB\x12\n" +
 	"\x10_hourmeter_hoursB\x13\n" +
@@ -3053,7 +3746,7 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"\x18GetTrucksByDriverRequest\x12\x1b\n" +
 	"\tdriver_id\x18\x01 \x01(\tR\bdriverId\"O\n" +
 	"\x19GetTrucksByDriverResponse\x122\n" +
-	"\x06trucks\x18\x01 \x03(\v2\x1a.karlo.masterdata.v1.TruckR\x06trucks\"\xae\x04\n" +
+	"\x06trucks\x18\x01 \x03(\v2\x1a.karlo.masterdata.v1.TruckR\x06trucks\"\xc5\x05\n" +
 	"\tWarehouse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -3076,7 +3769,11 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12 \n" +
 	"\fpic_user_ids\x18\x0f \x03(\tR\n" +
 	"picUserIds\x120\n" +
-	"\x04pics\x18\x10 \x03(\v2\x1c.karlo.masterdata.v1.SitePICR\x04pics\"b\n" +
+	"\x04pics\x18\x10 \x03(\v2\x1c.karlo.masterdata.v1.SitePICR\x04pics\x12#\n" +
+	"\rprovince_code\x18\x11 \x01(\tR\fprovinceCode\x12\x1b\n" +
+	"\tcity_code\x18\x12 \x01(\tR\bcityCode\x12#\n" +
+	"\rdistrict_code\x18\x13 \x01(\tR\fdistrictCode\x12.\n" +
+	"\x13customer_company_id\x18\x14 \x01(\tR\x11customerCompanyId\"b\n" +
 	"\aSitePIC\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -3086,7 +3783,57 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"\x13GetWarehouseRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"T\n" +
 	"\x14GetWarehouseResponse\x12<\n" +
-	"\twarehouse\x18\x01 \x01(\v2\x1e.karlo.masterdata.v1.WarehouseR\twarehouse\"d\n" +
+	"\twarehouse\x18\x01 \x01(\v2\x1e.karlo.masterdata.v1.WarehouseR\twarehouse\"R\n" +
+	"\x15BatchGetTrucksRequest\x12\x10\n" +
+	"\x03ids\x18\x01 \x03(\tR\x03ids\x12'\n" +
+	"\x0finclude_deleted\x18\x02 \x01(\bR\x0eincludeDeleted\"L\n" +
+	"\x16BatchGetTrucksResponse\x122\n" +
+	"\x06trucks\x18\x01 \x03(\v2\x1a.karlo.masterdata.v1.TruckR\x06trucks\"S\n" +
+	"\x16BatchGetDriversRequest\x12\x10\n" +
+	"\x03ids\x18\x01 \x03(\tR\x03ids\x12'\n" +
+	"\x0finclude_deleted\x18\x02 \x01(\bR\x0eincludeDeleted\"P\n" +
+	"\x17BatchGetDriversResponse\x125\n" +
+	"\adrivers\x18\x01 \x03(\v2\x1b.karlo.masterdata.v1.DriverR\adrivers\"V\n" +
+	"\x19BatchGetWarehousesRequest\x12\x10\n" +
+	"\x03ids\x18\x01 \x03(\tR\x03ids\x12'\n" +
+	"\x0finclude_deleted\x18\x02 \x01(\bR\x0eincludeDeleted\"\\\n" +
+	"\x1aBatchGetWarehousesResponse\x12>\n" +
+	"\n" +
+	"warehouses\x18\x01 \x03(\v2\x1e.karlo.masterdata.v1.WarehouseR\n" +
+	"warehouses\"\xdb\x03\n" +
+	"\x16CreateWarehouseRequest\x12\"\n" +
+	"\ractor_user_id\x18\x01 \x01(\tR\vactorUserId\x12\x1d\n" +
+	"\n" +
+	"company_id\x18\x02 \x01(\tR\tcompanyId\x12.\n" +
+	"\x13customer_company_id\x18\x03 \x01(\tR\x11customerCompanyId\x12\x1d\n" +
+	"\n" +
+	"source_ref\x18\x04 \x01(\tR\tsourceRef\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x12\x18\n" +
+	"\aaddress\x18\x06 \x01(\tR\aaddress\x12\x1a\n" +
+	"\blatitude\x18\a \x01(\x01R\blatitude\x12\x1c\n" +
+	"\tlongitude\x18\b \x01(\x01R\tlongitude\x12#\n" +
+	"\rprovince_code\x18\t \x01(\tR\fprovinceCode\x12\x1b\n" +
+	"\tcity_code\x18\n" +
+	" \x01(\tR\bcityCode\x12#\n" +
+	"\rdistrict_code\x18\v \x01(\tR\fdistrictCode\x12\x12\n" +
+	"\x04city\x18\f \x01(\tR\x04city\x12\x1a\n" +
+	"\bdistrict\x18\r \x01(\tR\bdistrict\x120\n" +
+	"\x04pics\x18\x0e \x03(\v2\x1c.karlo.masterdata.v1.SitePICR\x04pics\"o\n" +
+	"\x17CreateWarehouseResponse\x12<\n" +
+	"\twarehouse\x18\x01 \x01(\v2\x1e.karlo.masterdata.v1.WarehouseR\twarehouse\x12\x16\n" +
+	"\x06reused\x18\x02 \x01(\bR\x06reused\"\xe3\x01\n" +
+	"\x18CreateCatalogItemRequest\x12\"\n" +
+	"\ractor_user_id\x18\x01 \x01(\tR\vactorUserId\x12\x1d\n" +
+	"\n" +
+	"company_id\x18\x02 \x01(\tR\tcompanyId\x124\n" +
+	"\x04kind\x18\x03 \x01(\x0e2 .karlo.masterdata.v1.CatalogKindR\x04kind\x12\x1b\n" +
+	"\tparent_id\x18\x04 \x01(\tR\bparentId\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"source_ref\x18\x06 \x01(\tR\tsourceRef\"i\n" +
+	"\x19CreateCatalogItemResponse\x124\n" +
+	"\x04item\x18\x01 \x01(\v2 .karlo.masterdata.v1.CatalogItemR\x04item\x12\x16\n" +
+	"\x06reused\x18\x02 \x01(\bR\x06reused\"d\n" +
 	"\x15ListWarehousesRequest\x12\x1d\n" +
 	"\n" +
 	"company_id\x18\x01 \x01(\tR\tcompanyId\x12,\n" +
@@ -3118,7 +3865,7 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"\x17CATALOG_KIND_TRUCK_HEAD\x10\x11\x12\x1b\n" +
 	"\x17CATALOG_KIND_TRUCK_TYPE\x10\x12\x12\x14\n" +
 	"\x10CATALOG_KIND_FAQ\x10\x13\x12\x1c\n" +
-	"\x18CATALOG_KIND_JOB_VACANCY\x10\x142\xed\v\n" +
+	"\x18CATALOG_KIND_JOB_VACANCY\x10\x142\x9f\x10\n" +
 	"\x11MasterDataService\x12i\n" +
 	"\x0eGetCatalogItem\x12*.karlo.masterdata.v1.GetCatalogItemRequest\x1a+.karlo.masterdata.v1.GetCatalogItemResponse\x12o\n" +
 	"\x10ListCatalogItems\x12,.karlo.masterdata.v1.ListCatalogItemsRequest\x1a-.karlo.masterdata.v1.ListCatalogItemsResponse\x12x\n" +
@@ -3134,7 +3881,12 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"\tGetDriver\x12%.karlo.masterdata.v1.GetDriverRequest\x1a&.karlo.masterdata.v1.GetDriverResponse\x12r\n" +
 	"\x11GetTrucksByDriver\x12-.karlo.masterdata.v1.GetTrucksByDriverRequest\x1a..karlo.masterdata.v1.GetTrucksByDriverResponse\x12c\n" +
 	"\fGetWarehouse\x12(.karlo.masterdata.v1.GetWarehouseRequest\x1a).karlo.masterdata.v1.GetWarehouseResponse\x12i\n" +
-	"\x0eListWarehouses\x12*.karlo.masterdata.v1.ListWarehousesRequest\x1a+.karlo.masterdata.v1.ListWarehousesResponseB\xf2\x01\n" +
+	"\x0eListWarehouses\x12*.karlo.masterdata.v1.ListWarehousesRequest\x1a+.karlo.masterdata.v1.ListWarehousesResponse\x12i\n" +
+	"\x0eBatchGetTrucks\x12*.karlo.masterdata.v1.BatchGetTrucksRequest\x1a+.karlo.masterdata.v1.BatchGetTrucksResponse\x12l\n" +
+	"\x0fBatchGetDrivers\x12+.karlo.masterdata.v1.BatchGetDriversRequest\x1a,.karlo.masterdata.v1.BatchGetDriversResponse\x12u\n" +
+	"\x12BatchGetWarehouses\x12..karlo.masterdata.v1.BatchGetWarehousesRequest\x1a/.karlo.masterdata.v1.BatchGetWarehousesResponse\x12l\n" +
+	"\x0fCreateWarehouse\x12+.karlo.masterdata.v1.CreateWarehouseRequest\x1a,.karlo.masterdata.v1.CreateWarehouseResponse\x12r\n" +
+	"\x11CreateCatalogItem\x12-.karlo.masterdata.v1.CreateCatalogItemRequest\x1a..karlo.masterdata.v1.CreateCatalogItemResponseB\xf2\x01\n" +
 	"\x17com.karlo.masterdata.v1B\x0fMasterdataProtoP\x01ZXgithub.com/karlo/fms-backend/internal/platform/genproto/karlo/masterdata/v1;masterdatav1\xa2\x02\x03KMX\xaa\x02\x13Karlo.Masterdata.V1\xca\x02\x13Karlo\\Masterdata\\V1\xe2\x02\x1fKarlo\\Masterdata\\V1\\GPBMetadata\xea\x02\x15Karlo::Masterdata::V1b\x06proto3"
 
 var (
@@ -3150,7 +3902,7 @@ func file_karlo_masterdata_v1_masterdata_proto_rawDescGZIP() []byte {
 }
 
 var file_karlo_masterdata_v1_masterdata_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_karlo_masterdata_v1_masterdata_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_karlo_masterdata_v1_masterdata_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_karlo_masterdata_v1_masterdata_proto_goTypes = []any{
 	(CatalogKind)(0),                      // 0: karlo.masterdata.v1.CatalogKind
 	(*CatalogItem)(nil),                   // 1: karlo.masterdata.v1.CatalogItem
@@ -3188,97 +3940,124 @@ var file_karlo_masterdata_v1_masterdata_proto_goTypes = []any{
 	(*SitePIC)(nil),                       // 33: karlo.masterdata.v1.SitePIC
 	(*GetWarehouseRequest)(nil),           // 34: karlo.masterdata.v1.GetWarehouseRequest
 	(*GetWarehouseResponse)(nil),          // 35: karlo.masterdata.v1.GetWarehouseResponse
-	(*ListWarehousesRequest)(nil),         // 36: karlo.masterdata.v1.ListWarehousesRequest
-	(*ListWarehousesResponse)(nil),        // 37: karlo.masterdata.v1.ListWarehousesResponse
-	(*structpb.Struct)(nil),               // 38: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),         // 39: google.protobuf.Timestamp
-	(*v1.Query)(nil),                      // 40: karlo.common.v1.Query
-	(*v1.PageInfo)(nil),                   // 41: karlo.common.v1.PageInfo
+	(*BatchGetTrucksRequest)(nil),         // 36: karlo.masterdata.v1.BatchGetTrucksRequest
+	(*BatchGetTrucksResponse)(nil),        // 37: karlo.masterdata.v1.BatchGetTrucksResponse
+	(*BatchGetDriversRequest)(nil),        // 38: karlo.masterdata.v1.BatchGetDriversRequest
+	(*BatchGetDriversResponse)(nil),       // 39: karlo.masterdata.v1.BatchGetDriversResponse
+	(*BatchGetWarehousesRequest)(nil),     // 40: karlo.masterdata.v1.BatchGetWarehousesRequest
+	(*BatchGetWarehousesResponse)(nil),    // 41: karlo.masterdata.v1.BatchGetWarehousesResponse
+	(*CreateWarehouseRequest)(nil),        // 42: karlo.masterdata.v1.CreateWarehouseRequest
+	(*CreateWarehouseResponse)(nil),       // 43: karlo.masterdata.v1.CreateWarehouseResponse
+	(*CreateCatalogItemRequest)(nil),      // 44: karlo.masterdata.v1.CreateCatalogItemRequest
+	(*CreateCatalogItemResponse)(nil),     // 45: karlo.masterdata.v1.CreateCatalogItemResponse
+	(*ListWarehousesRequest)(nil),         // 46: karlo.masterdata.v1.ListWarehousesRequest
+	(*ListWarehousesResponse)(nil),        // 47: karlo.masterdata.v1.ListWarehousesResponse
+	(*structpb.Struct)(nil),               // 48: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),         // 49: google.protobuf.Timestamp
+	(*v1.Query)(nil),                      // 50: karlo.common.v1.Query
+	(*v1.PageInfo)(nil),                   // 51: karlo.common.v1.PageInfo
 }
 var file_karlo_masterdata_v1_masterdata_proto_depIdxs = []int32{
 	0,  // 0: karlo.masterdata.v1.CatalogItem.kind:type_name -> karlo.masterdata.v1.CatalogKind
-	38, // 1: karlo.masterdata.v1.CatalogItem.attributes:type_name -> google.protobuf.Struct
-	39, // 2: karlo.masterdata.v1.CatalogItem.created_at:type_name -> google.protobuf.Timestamp
-	39, // 3: karlo.masterdata.v1.CatalogItem.updated_at:type_name -> google.protobuf.Timestamp
+	48, // 1: karlo.masterdata.v1.CatalogItem.attributes:type_name -> google.protobuf.Struct
+	49, // 2: karlo.masterdata.v1.CatalogItem.created_at:type_name -> google.protobuf.Timestamp
+	49, // 3: karlo.masterdata.v1.CatalogItem.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 4: karlo.masterdata.v1.GetCatalogItemRequest.kind:type_name -> karlo.masterdata.v1.CatalogKind
 	1,  // 5: karlo.masterdata.v1.GetCatalogItemResponse.item:type_name -> karlo.masterdata.v1.CatalogItem
 	0,  // 6: karlo.masterdata.v1.ListCatalogItemsRequest.kind:type_name -> karlo.masterdata.v1.CatalogKind
-	40, // 7: karlo.masterdata.v1.ListCatalogItemsRequest.query:type_name -> karlo.common.v1.Query
+	50, // 7: karlo.masterdata.v1.ListCatalogItemsRequest.query:type_name -> karlo.common.v1.Query
 	1,  // 8: karlo.masterdata.v1.ListCatalogItemsResponse.items:type_name -> karlo.masterdata.v1.CatalogItem
-	41, // 9: karlo.masterdata.v1.ListCatalogItemsResponse.page_info:type_name -> karlo.common.v1.PageInfo
+	51, // 9: karlo.masterdata.v1.ListCatalogItemsResponse.page_info:type_name -> karlo.common.v1.PageInfo
 	0,  // 10: karlo.masterdata.v1.CatalogRef.kind:type_name -> karlo.masterdata.v1.CatalogKind
 	6,  // 11: karlo.masterdata.v1.ResolveCatalogItemsRequest.refs:type_name -> karlo.masterdata.v1.CatalogRef
 	1,  // 12: karlo.masterdata.v1.ResolveCatalogItemsResponse.items:type_name -> karlo.masterdata.v1.CatalogItem
 	6,  // 13: karlo.masterdata.v1.ValidateReferencesRequest.refs:type_name -> karlo.masterdata.v1.CatalogRef
 	6,  // 14: karlo.masterdata.v1.ValidateReferencesResponse.invalid:type_name -> karlo.masterdata.v1.CatalogRef
-	38, // 15: karlo.masterdata.v1.Truck.documents:type_name -> google.protobuf.Struct
-	39, // 16: karlo.masterdata.v1.Truck.created_at:type_name -> google.protobuf.Timestamp
-	39, // 17: karlo.masterdata.v1.Truck.updated_at:type_name -> google.protobuf.Timestamp
+	48, // 15: karlo.masterdata.v1.Truck.documents:type_name -> google.protobuf.Struct
+	49, // 16: karlo.masterdata.v1.Truck.created_at:type_name -> google.protobuf.Timestamp
+	49, // 17: karlo.masterdata.v1.Truck.updated_at:type_name -> google.protobuf.Timestamp
 	11, // 18: karlo.masterdata.v1.GetTruckResponse.truck:type_name -> karlo.masterdata.v1.Truck
-	39, // 19: karlo.masterdata.v1.ListDriversRequest.updated_since:type_name -> google.protobuf.Timestamp
+	49, // 19: karlo.masterdata.v1.ListDriversRequest.updated_since:type_name -> google.protobuf.Timestamp
 	18, // 20: karlo.masterdata.v1.ListDriversResponse.drivers:type_name -> karlo.masterdata.v1.Driver
 	18, // 21: karlo.masterdata.v1.GetDriverResponse.driver:type_name -> karlo.masterdata.v1.Driver
-	39, // 22: karlo.masterdata.v1.Driver.license_expiry:type_name -> google.protobuf.Timestamp
-	39, // 23: karlo.masterdata.v1.Driver.created_at:type_name -> google.protobuf.Timestamp
-	39, // 24: karlo.masterdata.v1.Driver.updated_at:type_name -> google.protobuf.Timestamp
-	40, // 25: karlo.masterdata.v1.ListTrucksRequest.query:type_name -> karlo.common.v1.Query
-	40, // 26: karlo.masterdata.v1.ListTrackersRequest.query:type_name -> karlo.common.v1.Query
+	49, // 22: karlo.masterdata.v1.Driver.license_expiry:type_name -> google.protobuf.Timestamp
+	49, // 23: karlo.masterdata.v1.Driver.created_at:type_name -> google.protobuf.Timestamp
+	49, // 24: karlo.masterdata.v1.Driver.updated_at:type_name -> google.protobuf.Timestamp
+	50, // 25: karlo.masterdata.v1.ListTrucksRequest.query:type_name -> karlo.common.v1.Query
+	50, // 26: karlo.masterdata.v1.ListTrackersRequest.query:type_name -> karlo.common.v1.Query
 	28, // 27: karlo.masterdata.v1.ListTrackersResponse.trackers:type_name -> karlo.masterdata.v1.Tracker
-	41, // 28: karlo.masterdata.v1.ListTrackersResponse.page_info:type_name -> karlo.common.v1.PageInfo
-	39, // 29: karlo.masterdata.v1.ListDeviceAssignmentsRequest.from:type_name -> google.protobuf.Timestamp
-	39, // 30: karlo.masterdata.v1.ListDeviceAssignmentsRequest.to:type_name -> google.protobuf.Timestamp
-	39, // 31: karlo.masterdata.v1.DeviceAssignment.fitted_at:type_name -> google.protobuf.Timestamp
-	39, // 32: karlo.masterdata.v1.DeviceAssignment.unfitted_at:type_name -> google.protobuf.Timestamp
+	51, // 28: karlo.masterdata.v1.ListTrackersResponse.page_info:type_name -> karlo.common.v1.PageInfo
+	49, // 29: karlo.masterdata.v1.ListDeviceAssignmentsRequest.from:type_name -> google.protobuf.Timestamp
+	49, // 30: karlo.masterdata.v1.ListDeviceAssignmentsRequest.to:type_name -> google.protobuf.Timestamp
+	49, // 31: karlo.masterdata.v1.DeviceAssignment.fitted_at:type_name -> google.protobuf.Timestamp
+	49, // 32: karlo.masterdata.v1.DeviceAssignment.unfitted_at:type_name -> google.protobuf.Timestamp
 	23, // 33: karlo.masterdata.v1.ListDeviceAssignmentsResponse.assignments:type_name -> karlo.masterdata.v1.DeviceAssignment
 	27, // 34: karlo.masterdata.v1.ListTruckGroupsResponse.groups:type_name -> karlo.masterdata.v1.TruckGroup
-	39, // 35: karlo.masterdata.v1.TruckGroup.updated_at:type_name -> google.protobuf.Timestamp
-	39, // 36: karlo.masterdata.v1.Tracker.fitted_at:type_name -> google.protobuf.Timestamp
-	38, // 37: karlo.masterdata.v1.Tracker.attributes:type_name -> google.protobuf.Struct
-	39, // 38: karlo.masterdata.v1.Tracker.created_at:type_name -> google.protobuf.Timestamp
-	39, // 39: karlo.masterdata.v1.Tracker.updated_at:type_name -> google.protobuf.Timestamp
+	49, // 35: karlo.masterdata.v1.TruckGroup.updated_at:type_name -> google.protobuf.Timestamp
+	49, // 36: karlo.masterdata.v1.Tracker.fitted_at:type_name -> google.protobuf.Timestamp
+	48, // 37: karlo.masterdata.v1.Tracker.attributes:type_name -> google.protobuf.Struct
+	49, // 38: karlo.masterdata.v1.Tracker.created_at:type_name -> google.protobuf.Timestamp
+	49, // 39: karlo.masterdata.v1.Tracker.updated_at:type_name -> google.protobuf.Timestamp
 	11, // 40: karlo.masterdata.v1.ListTrucksResponse.trucks:type_name -> karlo.masterdata.v1.Truck
-	41, // 41: karlo.masterdata.v1.ListTrucksResponse.page_info:type_name -> karlo.common.v1.PageInfo
+	51, // 41: karlo.masterdata.v1.ListTrucksResponse.page_info:type_name -> karlo.common.v1.PageInfo
 	11, // 42: karlo.masterdata.v1.GetTrucksByDriverResponse.trucks:type_name -> karlo.masterdata.v1.Truck
-	39, // 43: karlo.masterdata.v1.Warehouse.created_at:type_name -> google.protobuf.Timestamp
-	39, // 44: karlo.masterdata.v1.Warehouse.updated_at:type_name -> google.protobuf.Timestamp
+	49, // 43: karlo.masterdata.v1.Warehouse.created_at:type_name -> google.protobuf.Timestamp
+	49, // 44: karlo.masterdata.v1.Warehouse.updated_at:type_name -> google.protobuf.Timestamp
 	33, // 45: karlo.masterdata.v1.Warehouse.pics:type_name -> karlo.masterdata.v1.SitePIC
 	32, // 46: karlo.masterdata.v1.GetWarehouseResponse.warehouse:type_name -> karlo.masterdata.v1.Warehouse
-	40, // 47: karlo.masterdata.v1.ListWarehousesRequest.query:type_name -> karlo.common.v1.Query
-	32, // 48: karlo.masterdata.v1.ListWarehousesResponse.warehouses:type_name -> karlo.masterdata.v1.Warehouse
-	41, // 49: karlo.masterdata.v1.ListWarehousesResponse.page_info:type_name -> karlo.common.v1.PageInfo
-	2,  // 50: karlo.masterdata.v1.MasterDataService.GetCatalogItem:input_type -> karlo.masterdata.v1.GetCatalogItemRequest
-	4,  // 51: karlo.masterdata.v1.MasterDataService.ListCatalogItems:input_type -> karlo.masterdata.v1.ListCatalogItemsRequest
-	7,  // 52: karlo.masterdata.v1.MasterDataService.ResolveCatalogItems:input_type -> karlo.masterdata.v1.ResolveCatalogItemsRequest
-	9,  // 53: karlo.masterdata.v1.MasterDataService.ValidateReferences:input_type -> karlo.masterdata.v1.ValidateReferencesRequest
-	12, // 54: karlo.masterdata.v1.MasterDataService.GetTruck:input_type -> karlo.masterdata.v1.GetTruckRequest
-	19, // 55: karlo.masterdata.v1.MasterDataService.ListTrucks:input_type -> karlo.masterdata.v1.ListTrucksRequest
-	20, // 56: karlo.masterdata.v1.MasterDataService.ListTrackers:input_type -> karlo.masterdata.v1.ListTrackersRequest
-	22, // 57: karlo.masterdata.v1.MasterDataService.ListDeviceAssignments:input_type -> karlo.masterdata.v1.ListDeviceAssignmentsRequest
-	25, // 58: karlo.masterdata.v1.MasterDataService.ListTruckGroups:input_type -> karlo.masterdata.v1.ListTruckGroupsRequest
-	14, // 59: karlo.masterdata.v1.MasterDataService.ListDrivers:input_type -> karlo.masterdata.v1.ListDriversRequest
-	16, // 60: karlo.masterdata.v1.MasterDataService.GetDriver:input_type -> karlo.masterdata.v1.GetDriverRequest
-	30, // 61: karlo.masterdata.v1.MasterDataService.GetTrucksByDriver:input_type -> karlo.masterdata.v1.GetTrucksByDriverRequest
-	34, // 62: karlo.masterdata.v1.MasterDataService.GetWarehouse:input_type -> karlo.masterdata.v1.GetWarehouseRequest
-	36, // 63: karlo.masterdata.v1.MasterDataService.ListWarehouses:input_type -> karlo.masterdata.v1.ListWarehousesRequest
-	3,  // 64: karlo.masterdata.v1.MasterDataService.GetCatalogItem:output_type -> karlo.masterdata.v1.GetCatalogItemResponse
-	5,  // 65: karlo.masterdata.v1.MasterDataService.ListCatalogItems:output_type -> karlo.masterdata.v1.ListCatalogItemsResponse
-	8,  // 66: karlo.masterdata.v1.MasterDataService.ResolveCatalogItems:output_type -> karlo.masterdata.v1.ResolveCatalogItemsResponse
-	10, // 67: karlo.masterdata.v1.MasterDataService.ValidateReferences:output_type -> karlo.masterdata.v1.ValidateReferencesResponse
-	13, // 68: karlo.masterdata.v1.MasterDataService.GetTruck:output_type -> karlo.masterdata.v1.GetTruckResponse
-	29, // 69: karlo.masterdata.v1.MasterDataService.ListTrucks:output_type -> karlo.masterdata.v1.ListTrucksResponse
-	21, // 70: karlo.masterdata.v1.MasterDataService.ListTrackers:output_type -> karlo.masterdata.v1.ListTrackersResponse
-	24, // 71: karlo.masterdata.v1.MasterDataService.ListDeviceAssignments:output_type -> karlo.masterdata.v1.ListDeviceAssignmentsResponse
-	26, // 72: karlo.masterdata.v1.MasterDataService.ListTruckGroups:output_type -> karlo.masterdata.v1.ListTruckGroupsResponse
-	15, // 73: karlo.masterdata.v1.MasterDataService.ListDrivers:output_type -> karlo.masterdata.v1.ListDriversResponse
-	17, // 74: karlo.masterdata.v1.MasterDataService.GetDriver:output_type -> karlo.masterdata.v1.GetDriverResponse
-	31, // 75: karlo.masterdata.v1.MasterDataService.GetTrucksByDriver:output_type -> karlo.masterdata.v1.GetTrucksByDriverResponse
-	35, // 76: karlo.masterdata.v1.MasterDataService.GetWarehouse:output_type -> karlo.masterdata.v1.GetWarehouseResponse
-	37, // 77: karlo.masterdata.v1.MasterDataService.ListWarehouses:output_type -> karlo.masterdata.v1.ListWarehousesResponse
-	64, // [64:78] is the sub-list for method output_type
-	50, // [50:64] is the sub-list for method input_type
-	50, // [50:50] is the sub-list for extension type_name
-	50, // [50:50] is the sub-list for extension extendee
-	0,  // [0:50] is the sub-list for field type_name
+	11, // 47: karlo.masterdata.v1.BatchGetTrucksResponse.trucks:type_name -> karlo.masterdata.v1.Truck
+	18, // 48: karlo.masterdata.v1.BatchGetDriversResponse.drivers:type_name -> karlo.masterdata.v1.Driver
+	32, // 49: karlo.masterdata.v1.BatchGetWarehousesResponse.warehouses:type_name -> karlo.masterdata.v1.Warehouse
+	33, // 50: karlo.masterdata.v1.CreateWarehouseRequest.pics:type_name -> karlo.masterdata.v1.SitePIC
+	32, // 51: karlo.masterdata.v1.CreateWarehouseResponse.warehouse:type_name -> karlo.masterdata.v1.Warehouse
+	0,  // 52: karlo.masterdata.v1.CreateCatalogItemRequest.kind:type_name -> karlo.masterdata.v1.CatalogKind
+	1,  // 53: karlo.masterdata.v1.CreateCatalogItemResponse.item:type_name -> karlo.masterdata.v1.CatalogItem
+	50, // 54: karlo.masterdata.v1.ListWarehousesRequest.query:type_name -> karlo.common.v1.Query
+	32, // 55: karlo.masterdata.v1.ListWarehousesResponse.warehouses:type_name -> karlo.masterdata.v1.Warehouse
+	51, // 56: karlo.masterdata.v1.ListWarehousesResponse.page_info:type_name -> karlo.common.v1.PageInfo
+	2,  // 57: karlo.masterdata.v1.MasterDataService.GetCatalogItem:input_type -> karlo.masterdata.v1.GetCatalogItemRequest
+	4,  // 58: karlo.masterdata.v1.MasterDataService.ListCatalogItems:input_type -> karlo.masterdata.v1.ListCatalogItemsRequest
+	7,  // 59: karlo.masterdata.v1.MasterDataService.ResolveCatalogItems:input_type -> karlo.masterdata.v1.ResolveCatalogItemsRequest
+	9,  // 60: karlo.masterdata.v1.MasterDataService.ValidateReferences:input_type -> karlo.masterdata.v1.ValidateReferencesRequest
+	12, // 61: karlo.masterdata.v1.MasterDataService.GetTruck:input_type -> karlo.masterdata.v1.GetTruckRequest
+	19, // 62: karlo.masterdata.v1.MasterDataService.ListTrucks:input_type -> karlo.masterdata.v1.ListTrucksRequest
+	20, // 63: karlo.masterdata.v1.MasterDataService.ListTrackers:input_type -> karlo.masterdata.v1.ListTrackersRequest
+	22, // 64: karlo.masterdata.v1.MasterDataService.ListDeviceAssignments:input_type -> karlo.masterdata.v1.ListDeviceAssignmentsRequest
+	25, // 65: karlo.masterdata.v1.MasterDataService.ListTruckGroups:input_type -> karlo.masterdata.v1.ListTruckGroupsRequest
+	14, // 66: karlo.masterdata.v1.MasterDataService.ListDrivers:input_type -> karlo.masterdata.v1.ListDriversRequest
+	16, // 67: karlo.masterdata.v1.MasterDataService.GetDriver:input_type -> karlo.masterdata.v1.GetDriverRequest
+	30, // 68: karlo.masterdata.v1.MasterDataService.GetTrucksByDriver:input_type -> karlo.masterdata.v1.GetTrucksByDriverRequest
+	34, // 69: karlo.masterdata.v1.MasterDataService.GetWarehouse:input_type -> karlo.masterdata.v1.GetWarehouseRequest
+	46, // 70: karlo.masterdata.v1.MasterDataService.ListWarehouses:input_type -> karlo.masterdata.v1.ListWarehousesRequest
+	36, // 71: karlo.masterdata.v1.MasterDataService.BatchGetTrucks:input_type -> karlo.masterdata.v1.BatchGetTrucksRequest
+	38, // 72: karlo.masterdata.v1.MasterDataService.BatchGetDrivers:input_type -> karlo.masterdata.v1.BatchGetDriversRequest
+	40, // 73: karlo.masterdata.v1.MasterDataService.BatchGetWarehouses:input_type -> karlo.masterdata.v1.BatchGetWarehousesRequest
+	42, // 74: karlo.masterdata.v1.MasterDataService.CreateWarehouse:input_type -> karlo.masterdata.v1.CreateWarehouseRequest
+	44, // 75: karlo.masterdata.v1.MasterDataService.CreateCatalogItem:input_type -> karlo.masterdata.v1.CreateCatalogItemRequest
+	3,  // 76: karlo.masterdata.v1.MasterDataService.GetCatalogItem:output_type -> karlo.masterdata.v1.GetCatalogItemResponse
+	5,  // 77: karlo.masterdata.v1.MasterDataService.ListCatalogItems:output_type -> karlo.masterdata.v1.ListCatalogItemsResponse
+	8,  // 78: karlo.masterdata.v1.MasterDataService.ResolveCatalogItems:output_type -> karlo.masterdata.v1.ResolveCatalogItemsResponse
+	10, // 79: karlo.masterdata.v1.MasterDataService.ValidateReferences:output_type -> karlo.masterdata.v1.ValidateReferencesResponse
+	13, // 80: karlo.masterdata.v1.MasterDataService.GetTruck:output_type -> karlo.masterdata.v1.GetTruckResponse
+	29, // 81: karlo.masterdata.v1.MasterDataService.ListTrucks:output_type -> karlo.masterdata.v1.ListTrucksResponse
+	21, // 82: karlo.masterdata.v1.MasterDataService.ListTrackers:output_type -> karlo.masterdata.v1.ListTrackersResponse
+	24, // 83: karlo.masterdata.v1.MasterDataService.ListDeviceAssignments:output_type -> karlo.masterdata.v1.ListDeviceAssignmentsResponse
+	26, // 84: karlo.masterdata.v1.MasterDataService.ListTruckGroups:output_type -> karlo.masterdata.v1.ListTruckGroupsResponse
+	15, // 85: karlo.masterdata.v1.MasterDataService.ListDrivers:output_type -> karlo.masterdata.v1.ListDriversResponse
+	17, // 86: karlo.masterdata.v1.MasterDataService.GetDriver:output_type -> karlo.masterdata.v1.GetDriverResponse
+	31, // 87: karlo.masterdata.v1.MasterDataService.GetTrucksByDriver:output_type -> karlo.masterdata.v1.GetTrucksByDriverResponse
+	35, // 88: karlo.masterdata.v1.MasterDataService.GetWarehouse:output_type -> karlo.masterdata.v1.GetWarehouseResponse
+	47, // 89: karlo.masterdata.v1.MasterDataService.ListWarehouses:output_type -> karlo.masterdata.v1.ListWarehousesResponse
+	37, // 90: karlo.masterdata.v1.MasterDataService.BatchGetTrucks:output_type -> karlo.masterdata.v1.BatchGetTrucksResponse
+	39, // 91: karlo.masterdata.v1.MasterDataService.BatchGetDrivers:output_type -> karlo.masterdata.v1.BatchGetDriversResponse
+	41, // 92: karlo.masterdata.v1.MasterDataService.BatchGetWarehouses:output_type -> karlo.masterdata.v1.BatchGetWarehousesResponse
+	43, // 93: karlo.masterdata.v1.MasterDataService.CreateWarehouse:output_type -> karlo.masterdata.v1.CreateWarehouseResponse
+	45, // 94: karlo.masterdata.v1.MasterDataService.CreateCatalogItem:output_type -> karlo.masterdata.v1.CreateCatalogItemResponse
+	76, // [76:95] is the sub-list for method output_type
+	57, // [57:76] is the sub-list for method input_type
+	57, // [57:57] is the sub-list for extension type_name
+	57, // [57:57] is the sub-list for extension extendee
+	0,  // [0:57] is the sub-list for field type_name
 }
 
 func init() { file_karlo_masterdata_v1_masterdata_proto_init() }
@@ -3293,7 +4072,7 @@ func file_karlo_masterdata_v1_masterdata_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_karlo_masterdata_v1_masterdata_proto_rawDesc), len(file_karlo_masterdata_v1_masterdata_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   37,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -71,6 +71,30 @@ service MasterDataService {
 
   rpc GetWarehouse(GetWarehouseRequest) returns (GetWarehouseResponse);
   rpc ListWarehouses(ListWarehousesRequest) returns (ListWarehousesResponse);
+
+  // The Batch reads resolve many ids in one round trip, for a caller naming a
+  // list of rows (filter choices, list labels) rather than one record. Ids that
+  // do not resolve are left out of the response rather than failing the call;
+  // more than 500 ids is InvalidArgument.
+  rpc BatchGetTrucks(BatchGetTrucksRequest) returns (BatchGetTrucksResponse);
+  rpc BatchGetDrivers(BatchGetDriversRequest) returns (BatchGetDriversResponse);
+  rpc BatchGetWarehouses(BatchGetWarehousesRequest) returns (BatchGetWarehousesResponse);
+
+  // The create calls are for another service creating master data under its
+  // own key, source_ref (Buisness-Service at a Feasibility Order's approval,
+  // with the draft's id). Asking again with the same key answers the record
+  // the first call made; a record of the same name already in the register is
+  // answered instead of a duplicate. reused says the record was found, not
+  // created. created_by_user_id is set to actor_user_id on a new record.
+  //
+  // CreateWarehouse matches a name by the site rule: same company, site type
+  // and customer (customer_company_id empty = the company's own).
+  rpc CreateWarehouse(CreateWarehouseRequest) returns (CreateWarehouseResponse);
+  // CreateCatalogItem creates a cargo type, or a cargo item under parent_id
+  // (its cargo type id); no other kind. A cargo type matches a name among the
+  // entries the company sees; a cargo item among the company's items of that
+  // cargo type.
+  rpc CreateCatalogItem(CreateCatalogItemRequest) returns (CreateCatalogItemResponse);
 }
 
 // CatalogKind enumerates the global catalogues. Keeping them behind one RPC
@@ -146,10 +170,14 @@ message ListCatalogItemsResponse {
   karlo.common.v1.PageInfo page_info = 2;
 }
 
-// CatalogRef names one entry to resolve.
+// CatalogRef names one entry to resolve, by id or by code.
 message CatalogRef {
   CatalogKind kind = 1;
   string id = 2;
+  // code resolves by the entry's code instead of its id, and wins when both
+  // are set. Regions (PROVINSI, KOTA, DISTRICT) are referenced this way: their
+  // Kemendagri code ("3604") is the same in every environment, unlike an id.
+  string code = 3;
 }
 
 message ResolveCatalogItemsRequest {
@@ -272,6 +300,10 @@ message Truck {
   optional double width_m = 28;
   optional double height_m = 29;
   optional double max_weight_kg = 30;
+
+  // The cargo types picked on the truck itself. Empty when none were, and then
+  // the truck body's cargoTypeIds attribute is the answer to fall back to.
+  repeated string cargo_type_ids = 31;
 }
 
 message GetTruckRequest {
@@ -474,6 +506,8 @@ message Warehouse {
   string company_id = 2;
   string name = 3;
   string address = 4;
+  // city_id and province_id carry the site's typed NAMES, not ids, as they
+  // always have. The codes below are the reference to match on.
   string city_id = 5;
   string province_id = 6;
   double latitude = 7;
@@ -492,6 +526,16 @@ message Warehouse {
   // Everyone on the gate list, so a driver whose named PIC is not the one on
   // duty can pick a registered colleague instead of typing a number.
   repeated SitePIC pics = 16;
+  // Kemendagri codes for the site's province ("36"), city ("3604") and
+  // district ("360401"): the stored ones, or, for a site saved before codes
+  // existed, worked out from its names when it is read. Empty when the names
+  // don't resolve, or are ambiguous (a bare "Serang" is a kota and a kabupaten).
+  string province_code = 17;
+  string city_code = 18;
+  string district_code = 19;
+  // The customer this site belongs to; empty for the company's own sites
+  // (ports, depots, pools, its garages).
+  string customer_company_id = 20;
 }
 
 // SitePIC is one contact at a site.
@@ -508,6 +552,75 @@ message GetWarehouseRequest {
 
 message GetWarehouseResponse {
   Warehouse warehouse = 1;
+}
+
+message BatchGetTrucksRequest {
+  repeated string ids = 1;
+  // Same meaning, and the same opt-in default, as GetTruckRequest.include_deleted.
+  bool include_deleted = 2;
+}
+
+message BatchGetTrucksResponse {
+  repeated Truck trucks = 1;
+}
+
+message BatchGetDriversRequest {
+  repeated string ids = 1;
+  // Same meaning, and the same opt-in default, as GetDriverRequest.include_deleted.
+  bool include_deleted = 2;
+}
+
+message BatchGetDriversResponse {
+  repeated Driver drivers = 1;
+}
+
+message BatchGetWarehousesRequest {
+  repeated string ids = 1;
+  // Include soft-deleted sites. Off by default, matching GetWarehouse, which
+  // reports a deleted site as missing.
+  bool include_deleted = 2;
+}
+
+message BatchGetWarehousesResponse {
+  repeated Warehouse warehouses = 1;
+}
+
+message CreateWarehouseRequest {
+  string actor_user_id = 1;
+  string company_id = 2;
+  // Empty for the company's own site.
+  string customer_company_id = 3;
+  string source_ref = 4;
+  string name = 5;
+  string address = 6;
+  double latitude = 7;
+  double longitude = 8;
+  string province_code = 9;
+  string city_code = 10;
+  string district_code = 11;
+  // Names as picked, for a code that does not resolve.
+  string city = 12;
+  string district = 13;
+  repeated SitePIC pics = 14;
+}
+
+message CreateWarehouseResponse {
+  Warehouse warehouse = 1;
+  bool reused = 2;
+}
+
+message CreateCatalogItemRequest {
+  string actor_user_id = 1;
+  string company_id = 2;
+  CatalogKind kind = 3;
+  string parent_id = 4;
+  string name = 5;
+  string source_ref = 6;
+}
+
+message CreateCatalogItemResponse {
+  CatalogItem item = 1;
+  bool reused = 2;
 }
 
 message ListWarehousesRequest {
