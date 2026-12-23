@@ -679,7 +679,8 @@ type BehaviorSummary struct {
 
 // IdleStop is a place the vehicle stood still for at least the request's
 // idle threshold: consecutive GPS points staying within 60 m of where the
-// stop began. Shorter stops are not listed.
+// stop began. Two such runs at the same place at most 5 minutes apart are one
+// stop. Shorter stops are not listed.
 type IdleStop struct {
 	// Lat and Lon are the average position of the stop's points.
 	Lat *float64 `json:"lat"`
@@ -808,6 +809,10 @@ func haversine(lat1, lon1, lat2, lon2 float64) float64 {
 // place". Mirrors the frontend (tripAnalysis.ts) so the API and UI agree.
 const stopRadiusM = 60.0
 
+// stopJoinGap: two stops at the same place this close in time are one, the truck
+// only shifted in the yard.
+const stopJoinGap = 5 * time.Minute
+
 // stopCluster is a run of consecutive co-located points (the vehicle sat still);
 // DwellMin is the time span across the cluster.
 type stopCluster struct {
@@ -836,13 +841,31 @@ func stopClusters(pts []TripPoint) []stopCluster {
 			sumLon += *pts[j].Lon
 			n++
 		}
-		out = append(out, stopCluster{
+		out = joinStop(out, stopCluster{
 			StartIdx: i, EndIdx: j, Lat: sumLat / float64(n), Lon: sumLon / float64(n),
 			Start: pts[i].Time, End: pts[j].Time, DwellMin: pts[j].Time.Sub(pts[i].Time).Minutes(),
 		})
 		i = j + 1
 	}
 	return out
+}
+
+func joinStop(out []stopCluster, c stopCluster) []stopCluster {
+	if c.EndIdx > c.StartIdx {
+		for k := len(out) - 1; k >= 0 && c.Start.Sub(out[k].End) <= stopJoinGap; k-- {
+			prev := out[k]
+			if prev.EndIdx == prev.StartIdx || haversine(prev.Lat, prev.Lon, c.Lat, c.Lon)*1000 > stopRadiusM {
+				continue
+			}
+			if prev.DwellMin > c.DwellMin {
+				c.Lat, c.Lon = prev.Lat, prev.Lon
+			}
+			c.StartIdx, c.Start = prev.StartIdx, prev.Start
+			c.DwellMin = c.End.Sub(c.Start).Minutes()
+			return append(out[:k], c)
+		}
+	}
+	return append(out, c)
 }
 
 // behavior godoc
