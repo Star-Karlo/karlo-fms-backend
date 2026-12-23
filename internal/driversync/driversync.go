@@ -33,6 +33,7 @@ package driversync
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -126,9 +127,9 @@ type Result struct {
 
 // Once reconciles every FMS company's drivers.
 //
-// One transaction per company, for the reason vehiclesync gives: a customer
-// whose data trips a constraint should cost that customer's refresh, not the
-// whole platform's.
+// One transaction per company, so a customer whose pass fails costs that
+// customer's refresh and nothing else. Inside it, a driver whose data the
+// database refuses is skipped and logged, for the reason vehiclesync gives.
 func (s *Syncer) Once(ctx context.Context) error {
 	companies, err := s.dir.List(ctx)
 	if err != nil {
@@ -186,17 +187,29 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 		return r, nil
 	}
 
-	err = db.Tx(ctx, s.pool, c.ID, func(tx pgx.Tx) error {
-		for _, d := range drivers {
-			name := strings.TrimSpace(d.FullName)
-			if d.Deleted {
-				continue // handled by the retire pass below
-			}
-			if name == "" {
-				r.Skipped++
-				continue
-			}
+	var numbered, numbers []string
+	for _, d := range drivers {
+		if !d.Deleted && d.EmployeeNo != "" && strings.TrimSpace(d.FullName) != "" {
+			numbered, numbers = append(numbered, d.ID), append(numbers, d.EmployeeNo)
+		}
+	}
 
+	err = db.Tx(ctx, s.pool, c.ID, func(tx pgx.Tx) error {
+		// Master data lets a number be reused once its driver is deleted; the
+		// unique key here covers retired rows too. Rows known only to FMS keep
+		// theirs: master data has no say over those.
+		ct, err := tx.Exec(ctx, `
+			UPDATE employees SET employee_no = NULL, updated_at = now()
+			  FROM unnest($2::text[], $3::text[]) AS n(id, employee_no)
+			 WHERE employees.tenant_id = $1
+			   AND employees.employee_no = n.employee_no
+			   AND employees.master_data_id <> n.id`, c.ID, numbered, numbers)
+		if err != nil {
+			return fmt.Errorf("free reused employee numbers: %w", err)
+		}
+		r.Updated += int(ct.RowsAffected())
+
+		saveDriver := func(tx pgx.Tx, d mdclient.Driver, name string) error {
 			// 1. ADOPT AN EXISTING ROW.
 			//
 			// Two ways in, tried in order of how much they prove.
@@ -215,7 +228,8 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			if d.FMSEmployeeID > 0 {
 				ct, err := tx.Exec(ctx, `
 					UPDATE employees SET master_data_id = $1, updated_at = now()
-					 WHERE tenant_id = $2 AND id = $3 AND master_data_id IS NULL`,
+					 WHERE tenant_id = $2 AND id = $3 AND master_data_id IS NULL
+					   AND NOT EXISTS (SELECT 1 FROM employees w WHERE w.master_data_id = $1)`,
 					d.ID, c.ID, d.FMSEmployeeID)
 				if err != nil {
 					return err
@@ -240,7 +254,8 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 					      AND master_data_id IS NULL
 					      AND lower(btrim(full_name)) = lower(btrim($3))
 					    HAVING count(*) = 1
-					 )`, d.ID, c.ID, name)
+					 )
+					   AND NOT EXISTS (SELECT 1 FROM employees w WHERE w.master_data_id = $1)`, d.ID, c.ID, name)
 				if err != nil {
 					return err
 				}
@@ -307,6 +322,29 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 				}
 				r.Restored += int(ct.RowsAffected())
 			}
+			return nil
+		}
+
+		for _, d := range drivers {
+			name := strings.TrimSpace(d.FullName)
+			if d.Deleted {
+				continue // handled by the retire pass below
+			}
+			if name == "" {
+				r.Skipped++
+				continue
+			}
+			before := r
+			err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return saveDriver(tx, d, name) })
+			if db.IsDataError(err) {
+				r = before
+				r.Skipped++
+				log.Printf("driversync: %s (tenant %d): driver %s skipped: %v", c.Name, c.ID, d.ID, err)
+				continue
+			}
+			if err != nil {
+				return err
+			}
 		}
 
 		// 4. RETIRE, never delete.
@@ -326,7 +364,7 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 				live = append(live, d.ID)
 			}
 		}
-		ct, err := tx.Exec(ctx, `
+		ct, err = tx.Exec(ctx, `
 			UPDATE employees SET status = 'inactive', updated_at = now()
 			 WHERE tenant_id = $1
 			   AND master_data_id IS NOT NULL
