@@ -18,7 +18,8 @@ type ScopeVehicle struct {
 
 // Applies reports whether the event type counts for the truck: it is switched
 // on, and the truck matches every scope list that is not empty (for cargo, any
-// of the truck's cargo types). ListAlerts and CountAlerts hold the same rule in SQL.
+// of the truck's cargo types). The list, count and search queries in
+// db/queries/alerts.sql hold the same rule in SQL.
 func Applies(events []EventSetting, v ScopeVehicle, key string) bool {
 	for _, e := range events {
 		if e.Key != key {

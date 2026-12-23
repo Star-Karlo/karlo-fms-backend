@@ -168,6 +168,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/alerts/analytics", h.analytics)
 	r.Get("/v1/alerts/summary", h.summary)
 	r.Get("/v1/alerts", h.list)
+	r.Post("/v1/alerts/search", h.search)
 	r.Get("/v1/alerts/{id}", h.get)
 	r.Patch("/v1/alerts/{id}/check", h.check)
 	r.Group(func(mr chi.Router) {

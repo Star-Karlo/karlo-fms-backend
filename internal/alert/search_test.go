@@ -1,0 +1,63 @@
+package alert
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func TestSearchRefusesBadBody(t *testing.T) {
+	r := chi.NewRouter()
+	NewHandler(nil, nil, 0).Routes(r) // no pool: a body that passes would panic
+	const truck = `{"vehicle_id":1,"from":"2026-12-22T13:05:00Z"}`
+	with := func(rest string) string { return `{"vehicles":[` + truck + `],` + rest + `}` }
+	many := make([]string, searchMaxVehicles+1)
+	for i := range many {
+		many[i] = fmt.Sprintf(`{"vehicle_id":%d,"from":"2026-12-22T13:05:00Z"}`, i+1)
+	}
+	for _, c := range []struct{ name, body, field string }{
+		{"not JSON", `{`, ""},
+		{"unknown field", with(`"to":"2026-12-23T00:00:00Z"`), ""},
+		{"no vehicles", `{}`, "vehicles"},
+		{"empty vehicles", `{"vehicles":[]}`, "vehicles"},
+		{"too many vehicles", `{"vehicles":[` + strings.Join(many, ",") + `]}`, "vehicles"},
+		{"vehicle twice", `{"vehicles":[` + truck + `,` + truck + `]}`, "vehicles.1.vehicle_id"},
+		{"no vehicle id", `{"vehicles":[{"from":"2026-12-22T13:05:00Z"}]}`, "vehicles.0.vehicle_id"},
+		{"vehicle id as text", `{"vehicles":[{"vehicle_id":"1","from":"2026-12-22T13:05:00Z"}]}`, "vehicles.vehicle_id"},
+		{"no start", `{"vehicles":[` + truck + `,{"vehicle_id":2}]}`, "vehicles.1.from"},
+		{"start without a timezone", `{"vehicles":[{"vehicle_id":1,"from":"2026-12-22T13:05:00"}]}`, "vehicles.0.from"},
+		{"empty event keys", with(`"event_keys":[]`), "event_keys"},
+		{"unknown event key", with(`"event_keys":["overspeed","speeding"]`), "event_keys"},
+		{"limit 0", with(`"limit":0`), "limit"},
+		{"limit 501", with(`"limit":501`), "limit"},
+		{"negative offset", with(`"offset":-1`), "offset"},
+		{"offset past what the database takes", with(`"offset":3000000000`), "offset"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/alerts/search", strings.NewReader(c.body)))
+			var e struct{ Error, Code, Field string }
+			_ = json.Unmarshal(w.Body.Bytes(), &e)
+			if w.Code != http.StatusBadRequest || e.Code != "INVALID_BODY" || e.Field != c.field || e.Error == "" {
+				t.Fatalf("got %d %s, want 400 INVALID_BODY %q", w.Code, w.Body, c.field)
+			}
+		})
+	}
+}
+
+func TestSearchParams(t *testing.T) {
+	one := []SearchVehicle{{VehicleID: 7, From: "2026-12-22T20:05:00+07:00"}}
+	p, bad := SearchRequest{Vehicles: one}.params()
+	if bad != nil || p.Lim != 50 || p.Off != 0 || len(p.EventCodes) != 14 || p.Froms[0].Time.UTC().Hour() != 13 {
+		t.Fatalf("defaults: %+v %v", p, bad)
+	}
+	p, bad = SearchRequest{Vehicles: one, EventKeys: []string{"stop", "harsh"}}.params()
+	if got := fmt.Sprint(p.EventCodes, p.EventKeys); bad != nil || got != "[HARSH_BRAKING HARSH_ACCEL SHARP_TURN SOP_LONG_STOP] [harsh harsh harsh stop]" {
+		t.Fatalf("codes of two events: %s %v", got, bad)
+	}
+}
