@@ -39,14 +39,12 @@ package vehiclesync
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/karlo/fms-backend/internal/platform/catalog"
 	"github.com/karlo/fms-backend/internal/platform/db"
@@ -211,13 +209,6 @@ func (s *Syncer) Once(ctx context.Context) error {
 			total.Seen, total.Companies, total.Linked, total.Inserted, total.Updated, total.Archived, total.Restored, total.Released, total.Paired, total.Grouped)
 	}
 	return nil
-}
-
-// isDataError reports whether Postgres refused the values themselves: SQLSTATE
-// class 22 (data exception) or 23 (constraint violation).
-func isDataError(err error) bool {
-	var pe *pgconn.PgError
-	return errors.As(err, &pe) && (strings.HasPrefix(pe.Code, "22") || strings.HasPrefix(pe.Code, "23"))
 }
 
 func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error) {
@@ -603,7 +594,7 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			// that truck its refresh, not the whole company.
 			before := r
 			err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return saveTruck(tx, v, plate) })
-			if isDataError(err) {
+			if db.IsDataError(err) {
 				r = before
 				r.Skipped++
 				log.Printf("vehiclesync: %s (tenant %d): truck %s skipped: %v", c.Name, c.ID, v.ID, err)
