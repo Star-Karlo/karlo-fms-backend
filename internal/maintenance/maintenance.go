@@ -21,17 +21,17 @@ import (
 // DTO is a service-schedule row with joined vehicle context.
 type DTO struct {
 	ID               int64    `json:"id"`
-	VehicleID        *int64   `json:"vehicle_id"`
-	LicensePlate     *string  `json:"license_plate"`
-	VehicleType      *string  `json:"vehicle_type"`
-	Component        *string  `json:"component"`
-	Scheduler        *string  `json:"scheduler"`
-	KmInterval       *float64 `json:"km_interval"`
-	DayInterval      *int32   `json:"day_interval"`
-	NextDueAt        *string  `json:"next_due_at"`
+	VehicleID        *int64   `json:"vehicle_id" extensions:"x-nullable"`
+	LicensePlate     *string  `json:"license_plate" extensions:"x-nullable"`
+	VehicleType      *string  `json:"vehicle_type" extensions:"x-nullable"`
+	Component        *string  `json:"component" extensions:"x-nullable"`
+	Scheduler        *string  `json:"scheduler" extensions:"x-nullable"`
+	KmInterval       *float64 `json:"km_interval" extensions:"x-nullable"`
+	DayInterval      *int32   `json:"day_interval" extensions:"x-nullable"`
+	NextDueAt        *string  `json:"next_due_at" extensions:"x-nullable"`
 	Status           string   `json:"status"`
-	CurrentOdometer  *float64 `json:"current_odometer"`
-	CurrentHourmeter *float64 `json:"current_hourmeter"`
+	CurrentOdometer  *float64 `json:"current_odometer" extensions:"x-nullable"`
+	CurrentHourmeter *float64 `json:"current_hourmeter" extensions:"x-nullable"`
 }
 
 // Counts is the reminder-dashboard summary.
@@ -51,24 +51,24 @@ type Response struct {
 
 // CreateRequest is the create-schedule body.
 type CreateRequest struct {
-	VehicleID   *int64   `json:"vehicle_id"`
-	Component   *string  `json:"component"`
-	Scheduler   *string  `json:"scheduler"`
-	KmInterval  *float64 `json:"km_interval"`
-	KmReminder  *float64 `json:"km_reminder"`
-	DayInterval *int32   `json:"day_interval"`
-	DayReminder *int32   `json:"day_reminder"`
-	NextDueAt   *string  `json:"next_due_at"`
-	Status      *string  `json:"status"`
+	VehicleID   *int64   `json:"vehicle_id" validate:"optional" extensions:"x-nullable"`
+	Component   *string  `json:"component" validate:"optional" extensions:"x-nullable"`
+	Scheduler   *string  `json:"scheduler" validate:"optional" extensions:"x-nullable"`
+	KmInterval  *float64 `json:"km_interval" validate:"optional" extensions:"x-nullable"`
+	KmReminder  *float64 `json:"km_reminder" validate:"optional" extensions:"x-nullable"`
+	DayInterval *int32   `json:"day_interval" validate:"optional" extensions:"x-nullable"`
+	DayReminder *int32   `json:"day_reminder" validate:"optional" extensions:"x-nullable"`
+	NextDueAt   *string  `json:"next_due_at" validate:"optional" extensions:"x-nullable"`
+	Status      *string  `json:"status" validate:"optional" extensions:"x-nullable"`
 	// When the last service happened and the odometer reading at that time —
 	// this is what "km since last service" everywhere is computed from.
-	LastDoneAt   *string  `json:"last_done_at"`
-	LastOdometer *float64 `json:"last_odometer"`
+	LastDoneAt   *string  `json:"last_done_at" validate:"optional" extensions:"x-nullable"`
+	LastOdometer *float64 `json:"last_odometer" validate:"optional" extensions:"x-nullable"`
 	// HangarID books the work into a maintenance hangar. Optional: plenty of
 	// service happens roadside or at a third party, and forcing a hangar would
 	// make the field a lie rather than a fact. Setting it is what puts the
 	// vehicle on that hangar's list and makes it routable there.
-	HangarID *int64 `json:"hangar_id"`
+	HangarID *int64 `json:"hangar_id" validate:"optional" extensions:"x-nullable"`
 }
 
 func fromRow(s store.ListServiceSchedulesRow) DTO {
@@ -156,6 +156,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, resp)
 }
 
+// CreateResponse is the new service schedule's id.
+type CreateResponse struct {
+	ID int64 `json:"id"`
+}
+
 // create godoc
 //
 //	@Summary	Create a service schedule
@@ -164,7 +169,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 //	@Accept		json
 //	@Produce	json
 //	@Param		body	body		maintenance.CreateRequest	true	"schedule"
-//	@Success	201		{object}	map[string]int64
+//	@Success	201		{object}	maintenance.CreateResponse
 //	@Router		/v1/service-schedules [post]
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var req CreateRequest
@@ -202,7 +207,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, e.Error())
 		return
 	}
-	httpx.JSON(w, http.StatusCreated, map[string]int64{"id": id})
+	httpx.JSON(w, http.StatusCreated, CreateResponse{ID: id})
 }
 
 // del godoc

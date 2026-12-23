@@ -95,7 +95,7 @@ type sourceEntry struct {
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
 	Columns     []string `json:"columns"`
-	Needs       []string `json:"needs,omitempty"`
+	Needs       []string `json:"needs,omitempty" validate:"optional"`
 }
 
 // perVehicle mirrors the report runner's own requirement. Kept as a list here

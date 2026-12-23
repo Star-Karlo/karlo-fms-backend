@@ -31,7 +31,7 @@ func (h *Handler) Routes(r chi.Router) {
 
 // LayoutResponse is the saved layout (an empty object when the user has none).
 type LayoutResponse struct {
-	Layout json.RawMessage `json:"layout"`
+	Layout json.RawMessage `json:"layout" swaggertype:"object"`
 }
 
 // get godoc

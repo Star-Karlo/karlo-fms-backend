@@ -44,19 +44,19 @@ type Response struct {
 type Row struct {
 	// ID is the truck's master-data ObjectId. Null for a vehicle the
 	// master-data projection has not paired yet.
-	ID           *string `json:"_id" example:"60192bfd28e7a4430e73d8ee"`
+	ID           *string `json:"_id" example:"60192bfd28e7a4430e73d8ee" extensions:"x-nullable"`
 	PoliceNumber string  `json:"policeNumber" example:"H-9070-OH"`
 	// LastLocation is the tracker's latest fix — or the assigned driver's
 	// phone fix when that is newer than anything the tracker has sent (the
 	// legacy rule; the distance is then 0). Null when neither has a fix.
-	LastLocation *TruckLocation `json:"lastLocation"`
+	LastLocation *TruckLocation `json:"lastLocation" extensions:"x-nullable"`
 	// Driver is the assigned driver's master-data ObjectId. Absent when the
 	// truck has no driver assigned, as in the legacy feed.
-	Driver             string          `json:"driver,omitempty" example:"66debc0562e3db0b259024ee"`
-	DriverLastLocation *DriverLocation `json:"driverLastLocation"`
+	Driver             string          `json:"driver,omitempty" example:"66debc0562e3db0b259024ee" validate:"optional"`
+	DriverLastLocation *DriverLocation `json:"driverLastLocation" extensions:"x-nullable"`
 	// DistanceDriverToTruck is the straight-line distance in metres between
 	// lastLocation and driverLastLocation. Null unless both are present.
-	DistanceDriverToTruck *float64 `json:"distanceDriverToTruck" example:"14528.75"`
+	DistanceDriverToTruck *float64 `json:"distanceDriverToTruck" example:"14528.75" extensions:"x-nullable"`
 }
 
 // TruckLocation is the truck's position as the legacy feed described it.
@@ -66,29 +66,29 @@ type Row struct {
 type TruckLocation struct {
 	Latitude     float64   `json:"latitude" example:"-6.3676866"`
 	Longitude    float64   `json:"longitude" example:"107.3623933"`
-	Altitude     *float64  `json:"altitude,omitempty" example:"49"`
+	Altitude     *float64  `json:"altitude,omitempty" example:"49" validate:"optional"`
 	Speed        float64   `json:"speed" example:"0"`
 	Bearing      float64   `json:"bearing" example:"280"`
-	BatteryLevel *float64  `json:"batteryLevel,omitempty" example:"25.575"` // tracker: external supply in volts; phone: percent
-	Status       string    `json:"status,omitempty" example:"Stop"`         // Moving | Idle | Stop (tracker only)
-	GPSError     *bool     `json:"gpsError,omitempty" example:"false"`
+	BatteryLevel *float64  `json:"batteryLevel,omitempty" example:"25.575" validate:"optional"` // tracker: external supply in volts; phone: percent
+	Status       string    `json:"status,omitempty" example:"Stop" validate:"optional"`         // Moving | Idle | Stop (tracker only)
+	GPSError     *bool     `json:"gpsError,omitempty" example:"false" validate:"optional"`
 	ErrorDesc    []string  `json:"errorDesc" example:"NORMAL"`                   // NORMAL | BATT_WARNING | BATT_LOW, plus LOST_GPS
 	UpdatedAt    time.Time `json:"updatedAt" example:"2026-11-24T02:17:24.264Z"` // when the position was received
 	// LastGPS is the tracker's own latest fix time, even when the position
 	// shown is the phone's. Null when the tracker has never reported.
-	LastGPS *time.Time `json:"lastGPS" example:"2026-11-24T02:17:24.264Z"`
+	LastGPS *time.Time `json:"lastGPS" example:"2026-11-24T02:17:24.264Z" extensions:"x-nullable"`
 }
 
 // DriverLocation is the driver's latest K-Trip phone fix.
 type DriverLocation struct {
 	Latitude     float64   `json:"latitude" example:"-6.4258087"`
 	Longitude    float64   `json:"longitude" example:"107.4801472"`
-	Altitude     *float64  `json:"altitude,omitempty" example:"91.2"`
+	Altitude     *float64  `json:"altitude,omitempty" example:"91.2" validate:"optional"`
 	Speed        float64   `json:"speed" example:"0"`
 	Bearing      float64   `json:"bearing" example:"0"`
-	BatteryLevel *float64  `json:"batteryLevel,omitempty" example:"27"` // phone battery, percent
-	GPSOn        *bool     `json:"gpsOn,omitempty" example:"true"`
-	Status       string    `json:"status,omitempty" example:"Idle"`
+	BatteryLevel *float64  `json:"batteryLevel,omitempty" example:"27" validate:"optional"` // phone battery, percent
+	GPSOn        *bool     `json:"gpsOn,omitempty" example:"true" validate:"optional"`
+	Status       string    `json:"status,omitempty" example:"Idle" validate:"optional"`
 	UpdatedAt    time.Time `json:"updatedAt" example:"2026-11-21T22:28:07.241Z"`
 }
 

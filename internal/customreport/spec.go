@@ -31,7 +31,7 @@ const SpecVersion = 1
 type Spec struct {
 	Version int    `json:"version"`
 	Name    string `json:"name"`
-	Notes   string `json:"notes,omitempty"` // free text printed under the title
+	Notes   string `json:"notes,omitempty" validate:"optional"` // free text printed under the title
 
 	Range    Range     `json:"range"`
 	Sections []Section `json:"sections"`
@@ -43,14 +43,14 @@ type Spec struct {
 	// for xlsx/csv. Nil means "use the default", which is almost always right —
 	// the point is that the same saved report gives an executive a readable
 	// document and an analyst a spreadsheet, without being configured twice.
-	Narrative *bool `json:"narrative,omitempty"`
+	Narrative *bool `json:"narrative,omitempty" validate:"optional"`
 }
 
 // Section is one block of the report: one underlying report, run with params.
 type Section struct {
 	Title  string         `json:"title"`
 	Source string         `json:"source"` // a catalog key, e.g. "vehicle-trip-summary"
-	Params map[string]any `json:"params,omitempty"`
+	Params map[string]any `json:"params,omitempty" validate:"optional"`
 
 	// Columns optionally narrows and reorders the source's columns, and can
 	// rename them. Empty means "all of them, as the source ordered them".
@@ -59,16 +59,16 @@ type Section struct {
 	// often that someone downstream expects "Nopol" where we say
 	// "license_plate", and forcing them to rename it every month is exactly
 	// the friction this feature exists to remove.
-	Columns []Column `json:"columns,omitempty"`
+	Columns []Column `json:"columns,omitempty" validate:"optional"`
 
 	// Note is printed under the section, for context the numbers do not carry.
-	Note string `json:"note,omitempty"`
+	Note string `json:"note,omitempty" validate:"optional"`
 }
 
 // Column selects a source column and optionally relabels it.
 type Column struct {
 	Key   string `json:"key"`
-	Label string `json:"label,omitempty"` // empty = the source's own label
+	Label string `json:"label,omitempty" validate:"optional"` // empty = the source's own label
 }
 
 // Range is the window the report covers.
@@ -78,9 +78,9 @@ type Column struct {
 // forever. Absolute is still allowed for a one-off.
 type Range struct {
 	// Preset is one of the RangePreset values. When set, From/To are ignored.
-	Preset RangePreset `json:"preset,omitempty"`
-	From   string      `json:"from,omitempty"` // RFC3339, only when Preset is empty
-	To     string      `json:"to,omitempty"`
+	Preset RangePreset `json:"preset,omitempty" validate:"optional"`
+	From   string      `json:"from,omitempty" validate:"optional"` // RFC3339, only when Preset is empty
+	To     string      `json:"to,omitempty" validate:"optional"`
 }
 
 type RangePreset string

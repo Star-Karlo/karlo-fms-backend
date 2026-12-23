@@ -25,43 +25,43 @@ import (
 // DTO is the JSON shape of an alert (with joined plate/driver + taxonomy label).
 type DTO struct {
 	ID           int64      `json:"id"`
-	VehicleID    *int64     `json:"vehicle_id"`
-	LicensePlate *string    `json:"license_plate"`
-	DriverID     *int64     `json:"driver_id"`
-	DriverName   *string    `json:"driver_name"`
-	Source       *string    `json:"source"`
-	DeviceSource *string    `json:"device_source"`
-	AlertCode    *string    `json:"alert_code"`
-	AlertName    *string    `json:"alert_name"`
+	VehicleID    *int64     `json:"vehicle_id" extensions:"x-nullable"`
+	LicensePlate *string    `json:"license_plate" extensions:"x-nullable"`
+	DriverID     *int64     `json:"driver_id" extensions:"x-nullable"`
+	DriverName   *string    `json:"driver_name" extensions:"x-nullable"`
+	Source       *string    `json:"source" extensions:"x-nullable"`
+	DeviceSource *string    `json:"device_source" extensions:"x-nullable"`
+	AlertCode    *string    `json:"alert_code" extensions:"x-nullable"`
+	AlertName    *string    `json:"alert_name" extensions:"x-nullable"`
 	NameEN       string     `json:"name_en"`
-	Severity     *string    `json:"severity"`
-	OccurredAt   *time.Time `json:"occurred_at"`
-	ActualValue  *float64   `json:"actual_value"`
-	LimitValue   *float64   `json:"limit_value"`
-	Lat          *float64   `json:"lat"`
-	Lon          *float64   `json:"lon"`
-	MediaURL     *string    `json:"media_url"`
-	Address      *string    `json:"address"`
-	CheckStatus  string     `json:"check_status"`
-	Note         *string    `json:"note"`
-	CheckedAt    *time.Time `json:"checked_at"`
+	Severity     *string    `json:"severity" extensions:"x-nullable"`
+	OccurredAt   *time.Time `json:"occurred_at" extensions:"x-nullable"`
+	ActualValue  *float64   `json:"actual_value" extensions:"x-nullable"`
+	LimitValue   *float64   `json:"limit_value" extensions:"x-nullable"`
+	Lat          *float64   `json:"lat" extensions:"x-nullable"`
+	Lon          *float64   `json:"lon" extensions:"x-nullable"`
+	MediaURL     *string    `json:"media_url" extensions:"x-nullable"`
+	Address      *string    `json:"address" extensions:"x-nullable"`
+	CheckStatus  string     `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
+	Note         *string    `json:"note" extensions:"x-nullable"`
+	CheckedAt    *time.Time `json:"checked_at" extensions:"x-nullable"`
 	// Who last changed check_status: the FMS user id, nil for a TMS user, who has none.
-	CheckedBy *int64 `json:"checked_by"`
+	CheckedBy *int64 `json:"checked_by" extensions:"x-nullable"`
 	// CheckedByName is their name when they did it; nil when it was not known then.
-	CheckedByName *string `json:"checked_by_name"`
+	CheckedByName *string `json:"checked_by_name" extensions:"x-nullable"`
 	// EventKey is the SOP event type of alert_code; nil for a code that has none.
-	EventKey *string `json:"event_key"`
+	EventKey *string `json:"event_key" extensions:"x-nullable"`
 	// AlarmID is the camera alarm behind the alert; its clips carry the same id.
-	AlarmID *string `json:"alarm_id"`
+	AlarmID *string `json:"alarm_id" extensions:"x-nullable"`
 	// LimitKmh is the speed limit in force when an SOP overspeed was raised
 	// (its limit_value holds minutes).
-	LimitKmh *float64 `json:"limit_kmh"`
+	LimitKmh *float64 `json:"limit_kmh" extensions:"x-nullable"`
 }
 
 // Payload is what an alert stores beside its columns.
 type Payload struct {
-	AlarmID  *string  `json:"alarm_id,omitempty"`
-	LimitKmh *float64 `json:"limit_kmh,omitempty"`
+	AlarmID  *string  `json:"alarm_id,omitempty" validate:"optional"`
+	LimitKmh *float64 `json:"limit_kmh,omitempty" validate:"optional"`
 }
 
 // JSON is the stored form.
@@ -83,12 +83,12 @@ func readPayload(b []byte) Payload {
 // HistoryItem is a compact alert entry for the detail timeline.
 type HistoryItem struct {
 	ID         int64      `json:"id"`
-	AlertCode  *string    `json:"alert_code"`
-	AlertName  *string    `json:"alert_name"`
-	Severity   *string    `json:"severity"`
-	OccurredAt *time.Time `json:"occurred_at"`
-	Lat        *float64   `json:"lat"`
-	Lon        *float64   `json:"lon"`
+	AlertCode  *string    `json:"alert_code" extensions:"x-nullable"`
+	AlertName  *string    `json:"alert_name" extensions:"x-nullable"`
+	Severity   *string    `json:"severity" extensions:"x-nullable"`
+	OccurredAt *time.Time `json:"occurred_at" extensions:"x-nullable"`
+	Lat        *float64   `json:"lat" extensions:"x-nullable"`
+	Lon        *float64   `json:"lon" extensions:"x-nullable"`
 }
 
 // Detail is the notification-detail payload: the alert plus its surrounding
@@ -100,8 +100,8 @@ type Detail struct {
 
 // CheckRequest updates an alert's check status.
 type CheckRequest struct {
-	CheckStatus string  `json:"check_status"` // unchecked (open) | followed_up | checked (resolved) | false_alert
-	Note        *string `json:"note"`
+	CheckStatus string  `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"` // unchecked (open) | followed_up | checked (resolved) | false_alert
+	Note        *string `json:"note" validate:"optional" extensions:"x-nullable"`
 }
 
 func nameEN(code *string) string {
@@ -179,13 +179,18 @@ func (h *Handler) Routes(r chi.Router) {
 	})
 }
 
+// CheckAllResult is how many alerts were marked as checked.
+type CheckAllResult struct {
+	Checked int64 `json:"checked"`
+}
+
 // checkAll godoc
 //
 //	@Summary	Mark all unchecked alerts as checked (mark all read)
 //	@Tags		alerts
 //	@Security	BearerAuth
 //	@Produce	json
-//	@Success	200	{object}	map[string]int64
+//	@Success	200	{object}	alert.CheckAllResult
 //	@Router		/v1/notifications/mark-all-read [post]
 func (h *Handler) checkAll(w http.ResponseWriter, r *http.Request) {
 	tid := auth.TenantID(r.Context())
@@ -200,7 +205,7 @@ func (h *Handler) checkAll(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]int64{"checked": n})
+	httpx.JSON(w, http.StatusOK, CheckAllResult{Checked: n})
 }
 
 // caller is who to record as having checked an alert. The id is nil for a TMS
@@ -288,7 +293,7 @@ type DayCount struct {
 
 // VehCount is a per-vehicle count.
 type VehCount struct {
-	VehicleID *int64 `json:"vehicle_id"`
+	VehicleID *int64 `json:"vehicle_id" extensions:"x-nullable"`
 	Plate     string `json:"license_plate"`
 	Count     int64  `json:"count"`
 }
@@ -539,7 +544,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tid := auth.TenantID(r.Context())
-	var detail Detail
+	detail := Detail{History: []HistoryItem{}}
 	found := false
 	err = db.Tx(r.Context(), h.pool, tid, func(tx pgx.Tx) error {
 		st := store.New(tx)

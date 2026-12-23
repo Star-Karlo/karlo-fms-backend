@@ -39,26 +39,26 @@ const (
 // its stored value. Settings' read-only fields are accepted and ignored, so a
 // client may send back what it read.
 type UpdateRequest struct {
-	SpeedLimitKmh   *float64        `json:"speed_limit_kmh"`
-	OverspeedMin    *int32          `json:"overspeed_min"`
-	StopMaxMin      *int32          `json:"stop_max_min"`
-	IdleMin         *int32          `json:"idle_min"`
-	DrivingLimitMin *int32          `json:"driving_limit_min"`
-	RestResetMin    *int32          `json:"rest_reset_min"`
-	ScorePeriod     *string         `json:"score_period" enums:"daily,weekly,monthly"`
-	Events          []EventUpdate   `json:"events"`
-	Sensors         *SensorsUpdate  `json:"sensors"`
-	FuelTheftMinL   *float64        `json:"fuel_theft_min_l"`
-	DoorMinMin      *int32          `json:"door_min_min"`
-	TempMaxC        *float64        `json:"temp_max_c"`
-	SopEnabled      *bool           `json:"sop_enabled"`
-	OfflineMin      *int32          `json:"offline_min"`
-	SensorTimeout   *int32          `json:"sensor_timeout_min"`
-	FuelType        *string         `json:"fuel_type"`
-	IdleLph         *float64        `json:"idle_lph"`
-	CustomFuelPrice json.RawMessage `json:"custom_fuel_price" swaggertype:"number"` // null = follow the national price
+	SpeedLimitKmh   *float64        `json:"speed_limit_kmh" validate:"optional"`
+	OverspeedMin    *int32          `json:"overspeed_min" validate:"optional"`
+	StopMaxMin      *int32          `json:"stop_max_min" validate:"optional"`
+	IdleMin         *int32          `json:"idle_min" validate:"optional"`
+	DrivingLimitMin *int32          `json:"driving_limit_min" validate:"optional"`
+	RestResetMin    *int32          `json:"rest_reset_min" validate:"optional"`
+	ScorePeriod     *string         `json:"score_period" enums:"daily,weekly,monthly" validate:"optional"`
+	Events          []EventUpdate   `json:"events" validate:"optional"`
+	Sensors         *SensorsUpdate  `json:"sensors" validate:"optional"`
+	FuelTheftMinL   *float64        `json:"fuel_theft_min_l" validate:"optional"`
+	DoorMinMin      *int32          `json:"door_min_min" validate:"optional"`
+	TempMaxC        *float64        `json:"temp_max_c" validate:"optional"`
+	SopEnabled      *bool           `json:"sop_enabled" validate:"optional"`
+	OfflineMin      *int32          `json:"offline_min" validate:"optional"`
+	SensorTimeout   *int32          `json:"sensor_timeout_min" validate:"optional"`
+	FuelType        *string         `json:"fuel_type" validate:"optional"`
+	IdleLph         *float64        `json:"idle_lph" validate:"optional"`
+	CustomFuelPrice json.RawMessage `json:"custom_fuel_price" swaggertype:"number" validate:"optional" extensions:"x-nullable"` // null = follow the national price
 	// UpdatedAt is the version the caller loaded, checked when If-Match is absent.
-	UpdatedAt json.RawMessage `json:"updated_at" swaggertype:"string"`
+	UpdatedAt json.RawMessage `json:"updated_at" swaggertype:"string" validate:"optional" extensions:"x-nullable"`
 
 	UpdatedByName     json.RawMessage `json:"updated_by_name" swaggerignore:"true"`
 	FuelPricePerLitre json.RawMessage `json:"fuel_price_per_litre" swaggerignore:"true"`
@@ -69,20 +69,21 @@ type UpdateRequest struct {
 
 // SensorsUpdate is the switches sent; one left out keeps its value.
 type SensorsUpdate struct {
-	Refuel    *bool `json:"refuel"`
-	FuelTheft *bool `json:"fuel_theft"`
-	Door      *bool `json:"door"`
-	Temp      *bool `json:"temp"`
+	Refuel    *bool `json:"refuel" validate:"optional"`
+	FuelTheft *bool `json:"fuel_theft" validate:"optional"`
+	Door      *bool `json:"door" validate:"optional"`
+	Temp      *bool `json:"temp" validate:"optional"`
 }
 
 // EventUpdate changes one event type. Scope, when sent, replaces the whole scope.
 type EventUpdate struct {
-	Key       string          `json:"key"`
-	Active    *bool           `json:"active"`
-	Scored    *bool           `json:"scored"`
-	Weight    *float64        `json:"weight"`
-	Recording *float64        `json:"recording_s"` // a float so 10.5 is reported as a bad value
-	Scope     *Scope          `json:"scope"`
+	Key    string   `json:"key"`
+	Active *bool    `json:"active" validate:"optional"`
+	Scored *bool    `json:"scored" validate:"optional"`
+	Weight *float64 `json:"weight" validate:"optional"`
+	// Recording may be null only for a driving event; a dashcam event refuses it.
+	Recording *float64        `json:"recording_s" validate:"optional" extensions:"x-nullable"` // a float so 10.5 is reported as a bad value
+	Scope     *Scope          `json:"scope" validate:"optional"`
 	Group     json.RawMessage `json:"group" swaggerignore:"true"`
 }
 
@@ -339,8 +340,8 @@ func sameTime(a, b pgtype.Timestamptz) bool {
 type conflict struct {
 	Error         string  `json:"error"`
 	Code          string  `json:"code"`
-	UpdatedByName *string `json:"updated_by_name"`
-	UpdatedAt     *string `json:"updated_at"`
+	UpdatedByName *string `json:"updated_by_name" extensions:"x-nullable"`
+	UpdatedAt     *string `json:"updated_at" extensions:"x-nullable"`
 }
 
 func conflictFor(row store.CompanySopSetting) *conflict {

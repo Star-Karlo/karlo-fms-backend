@@ -184,10 +184,7 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/retention.RestoreStarted"
                         }
                     },
                     "400": {
@@ -1373,10 +1370,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/company.LogoURL"
                         }
                     },
                     "404": {
@@ -1422,8 +1416,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/company.LogoUpload"
                         }
                     },
                     "400": {
@@ -1826,8 +1819,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "type": "object",
-                                "additionalProperties": true
+                                "$ref": "#/definitions/dashcam.AvailableDevice"
                             }
                         }
                     },
@@ -1871,8 +1863,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dashcam.DownloadStatus"
                         }
                     }
                 }
@@ -1999,13 +1990,16 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "the clip is already saved or downloading",
+                        "schema": {
+                            "$ref": "#/definitions/dashcam.DownloadStarted"
+                        }
+                    },
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/dashcam.DownloadStarted"
                         }
                     },
                     "400": {
@@ -2024,6 +2018,46 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/dashcams/{id}/evidence": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashcams"
+                ],
+                "summary": "A dashcam's alarm-evidence clips for a date",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "dashcam id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD",
+                        "name": "date",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_EvidenceDTO"
                         }
                     }
                 }
@@ -2068,10 +2102,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/dashcam.LiveURL"
                         }
                     }
                 }
@@ -2368,10 +2399,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/document.DownloadURL"
                         }
                     },
                     "404": {
@@ -2497,10 +2525,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/scorecard.RecalculateResult"
                         }
                     },
                     "503": {
@@ -3984,8 +4009,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/insight.BatteryService"
                         }
                     },
                     "400": {
@@ -4210,6 +4234,42 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/me/features": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "features"
+                ],
+                "summary": "The caller's features, each on or off",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/notification-rules": {
             "get": {
                 "security": [
@@ -4389,11 +4449,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "integer",
-                                "format": "int64"
-                            }
+                            "$ref": "#/definitions/alert.CheckAllResult"
                         }
                     }
                 }
@@ -4628,8 +4684,7 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/platformadmin.SyncRequested"
                         }
                     },
                     "503": {
@@ -5218,10 +5273,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/customreport.TestScheduleResult"
                         }
                     },
                     "400": {
@@ -5437,11 +5489,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "integer",
-                                "format": "int64"
-                            }
+                            "$ref": "#/definitions/maintenance.CreateResponse"
                         }
                     }
                 }
@@ -7977,10 +8025,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/dashcam.ClipURL"
                         }
                     }
                 }
@@ -8134,8 +8179,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/webhook.TestResult"
                         }
                     }
                 }
@@ -8145,6 +8189,12 @@ const docTemplate = `{
     "definitions": {
         "aidash.composeRequest": {
             "type": "object",
+            "required": [
+                "catalog",
+                "current",
+                "locale",
+                "prompt"
+            ],
             "properties": {
                 "catalog": {
                     "description": "built client-side from the metric registry",
@@ -8165,6 +8215,11 @@ const docTemplate = `{
         },
         "aidash.composeResponse": {
             "type": "object",
+            "required": [
+                "attempts",
+                "tiles",
+                "usage"
+            ],
             "properties": {
                 "attempts": {
                     "type": "integer"
@@ -8173,7 +8228,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "tiles": {
-                    "type": "object"
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
                 },
                 "usage": {
                     "$ref": "#/definitions/aidash.usage"
@@ -8182,6 +8240,10 @@ const docTemplate = `{
         },
         "aidash.usage": {
             "type": "object",
+            "required": [
+                "input_tokens",
+                "output_tokens"
+            ],
             "properties": {
                 "input_tokens": {
                     "type": "integer"
@@ -8193,6 +8255,11 @@ const docTemplate = `{
         },
         "aireport.composeResponse": {
             "type": "object",
+            "required": [
+                "attempts",
+                "spec",
+                "usage"
+            ],
             "properties": {
                 "attempts": {
                     "type": "integer"
@@ -8217,6 +8284,12 @@ const docTemplate = `{
         },
         "aireport.inspectResponse": {
             "type": "object",
+            "required": [
+                "headers",
+                "rows",
+                "sample",
+                "sheet"
+            ],
             "properties": {
                 "headers": {
                     "type": "array",
@@ -8237,6 +8310,10 @@ const docTemplate = `{
         },
         "aireport.usage": {
             "type": "object",
+            "required": [
+                "input_tokens",
+                "output_tokens"
+            ],
             "properties": {
                 "input_tokens": {
                     "type": "integer"
@@ -8248,6 +8325,10 @@ const docTemplate = `{
         },
         "airule.composeRequest": {
             "type": "object",
+            "required": [
+                "locale",
+                "prompt"
+            ],
             "properties": {
                 "locale": {
                     "type": "string"
@@ -8259,6 +8340,11 @@ const docTemplate = `{
         },
         "airule.composeResponse": {
             "type": "object",
+            "required": [
+                "attempts",
+                "rules",
+                "usage"
+            ],
             "properties": {
                 "attempts": {
                     "type": "integer"
@@ -8269,7 +8355,7 @@ const docTemplate = `{
                 "rules": {
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "object"
                     }
                 },
                 "usage": {
@@ -8279,6 +8365,10 @@ const docTemplate = `{
         },
         "airule.usage": {
             "type": "object",
+            "required": [
+                "input_tokens",
+                "output_tokens"
+            ],
             "properties": {
                 "input_tokens": {
                     "type": "integer"
@@ -8290,21 +8380,27 @@ const docTemplate = `{
         },
         "alert.AlertSummary": {
             "type": "object",
+            "required": [
+                "by_code",
+                "by_event_key",
+                "from",
+                "items",
+                "to",
+                "total"
+            ],
             "properties": {
                 "by_code": {
                     "description": "ByCode is the fleet-wide tally, for a headline that does not need the\nper-vehicle breakdown summed client-side.",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "by_event_key": {
                     "description": "ByEventKey is the fleet-wide tally by SOP event type; codes that belong\nto none are left out.",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "from": {
@@ -8326,6 +8422,14 @@ const docTemplate = `{
         },
         "alert.AlertType": {
             "type": "object",
+            "required": [
+                "code",
+                "name",
+                "name_en",
+                "scorecard",
+                "severity",
+                "source"
+            ],
             "properties": {
                 "code": {
                     "type": "string"
@@ -8354,6 +8458,14 @@ const docTemplate = `{
         },
         "alert.Analytics": {
             "type": "object",
+            "required": [
+                "by_day",
+                "by_hour",
+                "by_severity",
+                "by_type",
+                "top_vehicles",
+                "total"
+            ],
             "properties": {
                 "by_day": {
                     "type": "array",
@@ -8392,6 +8504,11 @@ const docTemplate = `{
         },
         "alert.Bucket": {
             "type": "object",
+            "required": [
+                "count",
+                "key",
+                "label"
+            ],
             "properties": {
                 "count": {
                     "type": "integer"
@@ -8404,108 +8521,190 @@ const docTemplate = `{
                 }
             }
         },
+        "alert.CheckAllResult": {
+            "type": "object",
+            "required": [
+                "checked"
+            ],
+            "properties": {
+                "checked": {
+                    "type": "integer"
+                }
+            }
+        },
         "alert.CheckRequest": {
             "type": "object",
+            "required": [
+                "check_status"
+            ],
             "properties": {
                 "check_status": {
                     "description": "unchecked (open) | followed_up | checked (resolved) | false_alert",
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "unchecked",
+                        "followed_up",
+                        "checked",
+                        "false_alert"
+                    ]
                 },
                 "note": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "alert.DTO": {
             "type": "object",
+            "required": [
+                "actual_value",
+                "address",
+                "alarm_id",
+                "alert_code",
+                "alert_name",
+                "check_status",
+                "checked_at",
+                "checked_by",
+                "checked_by_name",
+                "device_source",
+                "driver_id",
+                "driver_name",
+                "event_key",
+                "id",
+                "lat",
+                "license_plate",
+                "limit_kmh",
+                "limit_value",
+                "lon",
+                "media_url",
+                "name_en",
+                "note",
+                "occurred_at",
+                "severity",
+                "source",
+                "vehicle_id"
+            ],
             "properties": {
                 "actual_value": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "address": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "alarm_id": {
                     "description": "AlarmID is the camera alarm behind the alert; its clips carry the same id.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "alert_code": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "alert_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "check_status": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "unchecked",
+                        "followed_up",
+                        "checked",
+                        "false_alert"
+                    ]
                 },
                 "checked_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "checked_by": {
                     "description": "Who last changed check_status: the FMS user id, nil for a TMS user, who has none.",
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "checked_by_name": {
                     "description": "CheckedByName is their name when they did it; nil when it was not known then.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "device_source": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "driver_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "driver_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "event_key": {
                     "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "limit_kmh": {
                     "description": "LimitKmh is the speed limit in force when an SOP overspeed was raised\n(its limit_value holds minutes).",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "limit_value": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "media_url": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "name_en": {
                     "type": "string"
                 },
                 "note": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "occurred_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "severity": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "source": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
         "alert.DayCount": {
             "type": "object",
+            "required": [
+                "count",
+                "day"
+            ],
             "properties": {
                 "count": {
                     "type": "integer"
@@ -8517,6 +8716,10 @@ const docTemplate = `{
         },
         "alert.Detail": {
             "type": "object",
+            "required": [
+                "alert",
+                "history"
+            ],
             "properties": {
                 "alert": {
                     "$ref": "#/definitions/alert.DTO"
@@ -8531,32 +8734,51 @@ const docTemplate = `{
         },
         "alert.HistoryItem": {
             "type": "object",
+            "required": [
+                "alert_code",
+                "alert_name",
+                "id",
+                "lat",
+                "lon",
+                "occurred_at",
+                "severity"
+            ],
             "properties": {
                 "alert_code": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "alert_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "occurred_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "severity": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "alert.HourCount": {
             "type": "object",
+            "required": [
+                "count",
+                "hour"
+            ],
             "properties": {
                 "count": {
                     "type": "integer"
@@ -8568,6 +8790,9 @@ const docTemplate = `{
         },
         "alert.SearchRequest": {
             "type": "object",
+            "required": [
+                "vehicles"
+            ],
             "properties": {
                 "event_keys": {
                     "description": "SOP event types; left out = all of them",
@@ -8578,7 +8803,8 @@ const docTemplate = `{
                 },
                 "limit": {
                     "description": "1-500, default 50",
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "offset": {
                     "type": "integer"
@@ -8594,12 +8820,17 @@ const docTemplate = `{
         },
         "alert.SearchResult": {
             "type": "object",
+            "required": [
+                "by_event_key",
+                "by_vehicle",
+                "items",
+                "total"
+            ],
             "properties": {
                 "by_event_key": {
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "by_vehicle": {
@@ -8622,6 +8853,10 @@ const docTemplate = `{
         },
         "alert.SearchVehicle": {
             "type": "object",
+            "required": [
+                "from",
+                "vehicle_id"
+            ],
             "properties": {
                 "from": {
                     "description": "RFC3339",
@@ -8634,6 +8869,11 @@ const docTemplate = `{
         },
         "alert.VehCount": {
             "type": "object",
+            "required": [
+                "count",
+                "license_plate",
+                "vehicle_id"
+            ],
             "properties": {
                 "count": {
                     "type": "integer"
@@ -8642,27 +8882,33 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
         "alert.VehicleAlertCounts": {
             "type": "object",
+            "required": [
+                "counts",
+                "event_counts",
+                "license_plate",
+                "total",
+                "vehicle_id"
+            ],
             "properties": {
                 "counts": {
                     "description": "Counts is keyed by ALERT CODE (OVERSPEED, HARSH_BRAKING, …), not by any\nconsumer's categories: a caller groups codes into its own kinds, and\nthis service does not inherit a vocabulary it cannot test.",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "event_counts": {
                     "description": "EventCounts is the same tally by SOP event type; codes that belong to\nnone are left out.",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "license_plate": {
@@ -8678,12 +8924,17 @@ const docTemplate = `{
         },
         "alert.VehicleEventCounts": {
             "type": "object",
+            "required": [
+                "event_counts",
+                "license_plate",
+                "total",
+                "vehicle_id"
+            ],
             "properties": {
                 "event_counts": {
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "license_plate": {
@@ -8699,6 +8950,9 @@ const docTemplate = `{
         },
         "apitoken.CreateRequest": {
             "type": "object",
+            "required": [
+                "name"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -8707,9 +8961,19 @@ const docTemplate = `{
         },
         "apitoken.DTO": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "issued_here",
+                "last_used_at",
+                "name",
+                "revoked",
+                "token_prefix"
+            ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -8719,7 +8983,8 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "last_used_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string"
@@ -8738,6 +9003,11 @@ const docTemplate = `{
         },
         "apitoken.RemoveResult": {
             "type": "object",
+            "required": [
+                "deleted",
+                "name",
+                "revoked"
+            ],
             "properties": {
                 "deleted": {
                     "description": "Deleted is the second: the row goes too.",
@@ -8754,6 +9024,10 @@ const docTemplate = `{
         },
         "auth.ChangePasswordRequest": {
             "type": "object",
+            "required": [
+                "current_password",
+                "new_password"
+            ],
             "properties": {
                 "current_password": {
                     "type": "string"
@@ -8765,6 +9039,10 @@ const docTemplate = `{
         },
         "auth.LoginRequest": {
             "type": "object",
+            "required": [
+                "email",
+                "password"
+            ],
             "properties": {
                 "email": {
                     "type": "string"
@@ -8776,6 +9054,9 @@ const docTemplate = `{
         },
         "auth.RefreshRequest": {
             "type": "object",
+            "required": [
+                "refresh_token"
+            ],
             "properties": {
                 "refresh_token": {
                     "type": "string"
@@ -8784,6 +9065,12 @@ const docTemplate = `{
         },
         "auth.TokenResponse": {
             "type": "object",
+            "required": [
+                "access_token",
+                "expires_in",
+                "refresh_token",
+                "user"
+            ],
             "properties": {
                 "access_token": {
                     "type": "string"
@@ -8802,12 +9089,22 @@ const docTemplate = `{
         },
         "auth.UserDTO": {
             "type": "object",
+            "required": [
+                "email",
+                "full_name",
+                "id",
+                "is_root",
+                "role",
+                "status",
+                "tenant_id"
+            ],
             "properties": {
                 "email": {
                     "type": "string"
                 },
                 "full_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -8816,7 +9113,13 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "role": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "operator",
+                        "manager",
+                        "admin",
+                        "platform_admin"
+                    ]
                 },
                 "status": {
                     "type": "string"
@@ -8826,8 +9129,50 @@ const docTemplate = `{
                 }
             }
         },
+        "company.LogoURL": {
+            "type": "object",
+            "required": [
+                "expires_in_seconds",
+                "url"
+            ],
+            "properties": {
+                "expires_in_seconds": {
+                    "type": "integer"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "company.LogoUpload": {
+            "type": "object",
+            "required": [
+                "expires_in_seconds",
+                "required_headers",
+                "upload_url"
+            ],
+            "properties": {
+                "expires_in_seconds": {
+                    "type": "integer"
+                },
+                "required_headers": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "upload_url": {
+                    "type": "string"
+                }
+            }
+        },
         "company.LogoUploadRequest": {
             "type": "object",
+            "required": [
+                "filename",
+                "mime",
+                "size"
+            ],
             "properties": {
                 "filename": {
                     "type": "string"
@@ -8842,26 +9187,41 @@ const docTemplate = `{
         },
         "controltower.AlertLine": {
             "type": "object",
+            "required": [
+                "alert_code",
+                "alert_name",
+                "id",
+                "occurred_at",
+                "severity"
+            ],
             "properties": {
                 "alert_code": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "alert_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
                 },
                 "occurred_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "severity": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "controltower.Response": {
             "type": "object",
+            "required": [
+                "groups",
+                "summary"
+            ],
             "properties": {
                 "groups": {
                     "description": "keyed by drive_state",
@@ -8880,6 +9240,12 @@ const docTemplate = `{
         },
         "controltower.Summary": {
             "type": "object",
+            "required": [
+                "checked_alerts",
+                "overspeeding_now",
+                "unchecked_alerts",
+                "unchecked_vehicles"
+            ],
             "properties": {
                 "checked_alerts": {
                     "type": "integer"
@@ -8897,6 +9263,15 @@ const docTemplate = `{
         },
         "controltower.VehicleCard": {
             "type": "object",
+            "required": [
+                "alerts",
+                "drive_state",
+                "license_plate",
+                "more_count",
+                "unchecked_count",
+                "vehicle_id",
+                "worst_severity"
+            ],
             "properties": {
                 "alerts": {
                     "type": "array",
@@ -8905,7 +9280,13 @@ const docTemplate = `{
                     }
                 },
                 "drive_state": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "moving",
+                        "idle",
+                        "parking",
+                        "offline"
+                    ]
                 },
                 "license_plate": {
                     "type": "string"
@@ -8939,6 +9320,9 @@ const docTemplate = `{
         },
         "customreport.Column": {
             "type": "object",
+            "required": [
+                "key"
+            ],
             "properties": {
                 "key": {
                     "type": "string"
@@ -8951,6 +9335,14 @@ const docTemplate = `{
         },
         "customreport.Definition": {
             "type": "object",
+            "required": [
+                "created_at",
+                "description",
+                "id",
+                "name",
+                "spec",
+                "updated_at"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -9021,15 +9413,6 @@ const docTemplate = `{
             "x-enum-comments": {
                 "RangeAbsolute": "use From/To"
             },
-            "x-enum-descriptions": [
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "use From/To"
-            ],
             "x-enum-varnames": [
                 "RangeToday",
                 "RangeYesterday",
@@ -9042,6 +9425,17 @@ const docTemplate = `{
         },
         "customreport.Schedule": {
             "type": "object",
+            "required": [
+                "cadence",
+                "enabled",
+                "format",
+                "hour",
+                "id",
+                "next_run_at",
+                "recipients",
+                "report_id",
+                "timezone"
+            ],
             "properties": {
                 "cadence": {
                     "$ref": "#/definitions/customreport.Cadence"
@@ -9100,6 +9494,10 @@ const docTemplate = `{
         },
         "customreport.Section": {
             "type": "object",
+            "required": [
+                "source",
+                "title"
+            ],
             "properties": {
                 "columns": {
                     "description": "Columns optionally narrows and reorders the source's columns, and can\nrename them. Empty means \"all of them, as the source ordered them\".\n\nRenaming matters more than it looks: the point of a custom report is\noften that someone downstream expects \"Nopol\" where we say\n\"license_plate\", and forcing them to rename it every month is exactly\nthe friction this feature exists to remove.",
@@ -9127,6 +9525,13 @@ const docTemplate = `{
         },
         "customreport.Spec": {
             "type": "object",
+            "required": [
+                "format",
+                "name",
+                "range",
+                "sections",
+                "version"
+            ],
             "properties": {
                 "format": {
                     "description": "Format is the default the user picked; the download can override it.",
@@ -9161,19 +9566,35 @@ const docTemplate = `{
                 }
             }
         },
+        "customreport.TestScheduleResult": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "dashboard.LayoutResponse": {
             "type": "object",
+            "required": [
+                "layout"
+            ],
             "properties": {
                 "layout": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 }
             }
         },
         "dashcam.AttachRequest": {
             "type": "object",
+            "required": [
+                "is_demo",
+                "vehicle_id",
+                "vss_device_id"
+            ],
             "properties": {
                 "is_demo": {
                     "description": "IsDemo: this account only demos the camera; another account owns it.\nNot registered in master data.",
@@ -9187,12 +9608,87 @@ const docTemplate = `{
                 }
             }
         },
+        "dashcam.AvailableDevice": {
+            "type": "object",
+            "required": [
+                "access_mode",
+                "channel_names",
+                "channels",
+                "device_id",
+                "device_name",
+                "device_type",
+                "lat",
+                "linked_to",
+                "lon",
+                "online"
+            ],
+            "properties": {
+                "access_mode": {
+                    "type": "integer"
+                },
+                "channel_names": {
+                    "type": "string"
+                },
+                "channels": {
+                    "type": "integer"
+                },
+                "device_id": {
+                    "type": "string"
+                },
+                "device_name": {
+                    "type": "string"
+                },
+                "device_type": {
+                    "type": "string"
+                },
+                "lat": {
+                    "description": "camera's own GPS, last known (nil = no fix)",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "linked_to": {
+                    "description": "empty when it is linked to no vehicle",
+                    "type": "string"
+                },
+                "lon": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "online": {
+                    "type": "boolean"
+                }
+            }
+        },
         "dashcam.ClipDTO": {
             "type": "object",
+            "required": [
+                "alarm_id",
+                "channel",
+                "clip_start",
+                "clip_stop",
+                "created_at",
+                "duration_s",
+                "error",
+                "event_code",
+                "event_name",
+                "id",
+                "lat",
+                "license_plate",
+                "lon",
+                "note",
+                "reason",
+                "s3_bucket",
+                "s3_key",
+                "size_bytes",
+                "status",
+                "vehicle_id",
+                "vss_device_id"
+            ],
             "properties": {
                 "alarm_id": {
                     "description": "AlarmID is the camera event an auto-saved clip belongs to; EventCode and\nEventName name it. All nil for manual saves.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "channel": {
                     "type": "integer"
@@ -9202,22 +9698,27 @@ const docTemplate = `{
                 },
                 "clip_stop": {
                     "description": "ClipStop is the clip's end on the same clock; nil when it was never stored.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "created_at": {
                     "type": "string"
                 },
                 "duration_s": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "error": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "event_code": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "event_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -9227,35 +9728,43 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "note": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "reason": {
                     "type": "string"
                 },
                 "s3_bucket": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "s3_key": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "size_bytes": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "status": {
                     "description": "pending | ready | failed | no_clip | deleted. s3_key/bucket are null until ready.",
                     "type": "string"
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vss_device_id": {
                     "type": "string"
@@ -9264,6 +9773,14 @@ const docTemplate = `{
         },
         "dashcam.ClipDayDTO": {
             "type": "object",
+            "required": [
+                "bytes",
+                "clips",
+                "day",
+                "events",
+                "failed",
+                "no_clip"
+            ],
             "properties": {
                 "bytes": {
                     "type": "integer"
@@ -9287,6 +9804,14 @@ const docTemplate = `{
         },
         "dashcam.ClipSummaryDTO": {
             "type": "object",
+            "required": [
+                "days",
+                "from",
+                "to",
+                "totals",
+                "trucks",
+                "types"
+            ],
             "properties": {
                 "days": {
                     "type": "array",
@@ -9319,6 +9844,21 @@ const docTemplate = `{
         },
         "dashcam.ClipTotalsDTO": {
             "type": "object",
+            "required": [
+                "avg_bytes_per_clip",
+                "avg_bytes_per_truck_day",
+                "avg_events_per_truck_day",
+                "bytes",
+                "clips",
+                "events",
+                "events_camera_didnt_send",
+                "events_save_failed",
+                "events_with_video",
+                "failed",
+                "no_clip",
+                "pending",
+                "trucks"
+            ],
             "properties": {
                 "avg_bytes_per_clip": {
                     "type": "number"
@@ -9364,6 +9904,19 @@ const docTemplate = `{
         },
         "dashcam.ClipTruckDTO": {
             "type": "object",
+            "required": [
+                "bytes",
+                "clips",
+                "events",
+                "events_camera_didnt_send",
+                "events_save_failed",
+                "events_with_video",
+                "failed",
+                "last_event",
+                "license_plate",
+                "no_clip",
+                "vehicle_id"
+            ],
             "properties": {
                 "bytes": {
                     "type": "integer"
@@ -9390,18 +9943,32 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "license_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "no_clip": {
                     "type": "integer"
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
         "dashcam.ClipTypeDTO": {
             "type": "object",
+            "required": [
+                "bytes",
+                "clips",
+                "code",
+                "events",
+                "events_camera_didnt_send",
+                "events_save_failed",
+                "events_with_video",
+                "failed",
+                "name",
+                "no_clip"
+            ],
             "properties": {
                 "bytes": {
                     "type": "integer"
@@ -9410,7 +9977,8 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "code": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "events": {
                     "type": "integer"
@@ -9435,20 +10003,51 @@ const docTemplate = `{
                 }
             }
         },
+        "dashcam.ClipURL": {
+            "type": "object",
+            "required": [
+                "expires_in_seconds",
+                "url"
+            ],
+            "properties": {
+                "expires_in_seconds": {
+                    "type": "integer"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "dashcam.DTO": {
             "type": "object",
+            "required": [
+                "channel_names",
+                "channels",
+                "device_name",
+                "driver_name",
+                "id",
+                "is_demo",
+                "license_plate",
+                "online",
+                "vehicle_id",
+                "vehicle_type",
+                "vss_device_id"
+            ],
             "properties": {
                 "channel_names": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "channels": {
                     "type": "integer"
                 },
                 "device_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "driver_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -9458,16 +10057,19 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "license_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "online": {
                     "type": "boolean"
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vss_device_id": {
                     "type": "string"
@@ -9476,19 +10078,29 @@ const docTemplate = `{
         },
         "dashcam.DownloadRequest": {
             "type": "object",
+            "required": [
+                "channel",
+                "note",
+                "path",
+                "start",
+                "stop"
+            ],
             "properties": {
                 "alarm_id": {
                     "description": "AlarmID links an SD-card pull to the camera event it replaces, so the\nSaved Evidence summary counts that event as saved. Optional; it must be\nan event this camera already has a clip row for.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "channel": {
                     "type": "integer"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "note": {
                     "type": "string"
@@ -9504,12 +10116,111 @@ const docTemplate = `{
                 }
             }
         },
+        "dashcam.DownloadStarted": {
+            "type": "object",
+            "required": [
+                "clip_id",
+                "existing",
+                "job_id",
+                "status"
+            ],
+            "properties": {
+                "clip_id": {
+                    "type": "integer"
+                },
+                "existing": {
+                    "description": "true when the same window was already saved or downloading",
+                    "type": "boolean"
+                },
+                "job_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "dashcam.DownloadStatus": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "dashcam.EvidenceDTO": {
+            "type": "object",
+            "required": [
+                "channel",
+                "code",
+                "lat",
+                "lon",
+                "name",
+                "severity",
+                "time"
+            ],
+            "properties": {
+                "alarm_id": {
+                    "description": "AlarmID matches the event to its auto-saved clip (video_clips.alarm_id).",
+                    "type": "string"
+                },
+                "channel": {
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "integer"
+                },
+                "lat": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "lon": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "name": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "time": {
+                    "type": "string"
+                }
+            }
+        },
+        "dashcam.LiveURL": {
+            "type": "object",
+            "required": [
+                "url"
+            ],
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "document.CreateRequest": {
             "type": "object",
+            "required": [
+                "filename",
+                "kind",
+                "mime",
+                "owner_id",
+                "owner_type",
+                "size"
+            ],
             "properties": {
                 "expiry": {
                     "description": "YYYY-MM-DD; drives expiry reminders",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "filename": {
                     "type": "string"
@@ -9523,7 +10234,8 @@ const docTemplate = `{
                 },
                 "number": {
                     "description": "document number as printed",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "owner_id": {
                     "type": "integer"
@@ -9539,6 +10251,13 @@ const docTemplate = `{
         },
         "document.CreateResponse": {
             "type": "object",
+            "required": [
+                "expires_in_seconds",
+                "id",
+                "required_headers",
+                "s3_key",
+                "upload_url"
+            ],
             "properties": {
                 "expires_in_seconds": {
                     "type": "integer"
@@ -9561,11 +10280,37 @@ const docTemplate = `{
                 }
             }
         },
+        "document.DownloadURL": {
+            "type": "object",
+            "required": [
+                "expires_in_seconds",
+                "url"
+            ],
+            "properties": {
+                "expires_in_seconds": {
+                    "type": "integer"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "document.VehicleDocument": {
             "type": "object",
+            "required": [
+                "expiry",
+                "has_file",
+                "id",
+                "kind",
+                "mime",
+                "number",
+                "title",
+                "uploaded_at"
+            ],
             "properties": {
                 "expiry": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "has_file": {
                     "type": "boolean"
@@ -9574,16 +10319,20 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "kind": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "mime": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "number": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "title": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "uploaded_at": {
                     "type": "string"
@@ -9592,41 +10341,66 @@ const docTemplate = `{
         },
         "driver.CreateRequest": {
             "type": "object",
+            "required": [
+                "full_name"
+            ],
             "properties": {
                 "employee_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "full_name": {
                     "type": "string"
                 },
                 "license_class": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "license_expiry": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "license_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "role": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "driver.DTO": {
             "type": "object",
+            "required": [
+                "created_at",
+                "employee_no",
+                "full_name",
+                "id",
+                "license_class",
+                "license_expiry",
+                "license_no",
+                "phone",
+                "role",
+                "status",
+                "updated_at"
+            ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "employee_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "full_name": {
                     "type": "string"
@@ -9635,16 +10409,20 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "license_class": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "license_expiry": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "license_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "role": {
                     "type": "string"
@@ -9653,7 +10431,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -9661,33 +10440,46 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "employee_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "full_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "license_class": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "license_expiry": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "license_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "role": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "features.Def": {
             "type": "object",
+            "required": [
+                "key",
+                "label",
+                "parent"
+            ],
             "properties": {
                 "dev": {
                     "description": "Dev marks a roadmap module that isn't built yet: it appears in the\nconfigurator (so an account can pre-enable it) and the sidebar shows it as\na stub, but there's no working page behind it yet.",
@@ -9706,12 +10498,21 @@ const docTemplate = `{
         },
         "fleetgroup.DTO": {
             "type": "object",
+            "required": [
+                "created_at",
+                "description",
+                "id",
+                "name",
+                "updated_at"
+            ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -9720,15 +10521,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "fleetgroup.WriteRequest": {
             "type": "object",
+            "required": [
+                "name"
+            ],
             "properties": {
                 "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string"
@@ -9737,9 +10543,22 @@ const docTemplate = `{
         },
         "fuel.BrandCount": {
             "type": "object",
+            "required": [
+                "brand",
+                "count"
+            ],
             "properties": {
                 "brand": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "pertamina",
+                        "shell",
+                        "bp",
+                        "vivo",
+                        "akr",
+                        "total",
+                        "other"
+                    ]
                 },
                 "count": {
                     "type": "integer"
@@ -9748,6 +10567,10 @@ const docTemplate = `{
         },
         "fuel.ListResponse": {
             "type": "object",
+            "required": [
+                "items",
+                "truncated"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -9762,9 +10585,24 @@ const docTemplate = `{
         },
         "fuel.Station": {
             "type": "object",
+            "required": [
+                "brand",
+                "id",
+                "lat",
+                "lon"
+            ],
             "properties": {
                 "brand": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "pertamina",
+                        "shell",
+                        "bp",
+                        "vivo",
+                        "akr",
+                        "total",
+                        "other"
+                    ]
                 },
                 "id": {
                     "type": "integer"
@@ -9782,6 +10620,13 @@ const docTemplate = `{
         },
         "fuelanalysis.Response": {
             "type": "object",
+            "required": [
+                "days",
+                "idle_lph",
+                "price_per_litre",
+                "rows",
+                "totals"
+            ],
             "properties": {
                 "days": {
                     "type": "integer"
@@ -9805,16 +10650,34 @@ const docTemplate = `{
         },
         "fuelanalysis.Row": {
             "type": "object",
+            "required": [
+                "cost",
+                "distance_km",
+                "fleet_group",
+                "idle_cost",
+                "idle_hours",
+                "idle_litres",
+                "kmpl",
+                "license_plate",
+                "litres",
+                "range_km",
+                "refuels",
+                "tank_litres",
+                "vehicle_id",
+                "vehicle_type"
+            ],
             "properties": {
                 "cost": {
                     "description": "estimated fuel cost",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "distance_km": {
                     "type": "number"
                 },
                 "fleet_group": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "idle_cost": {
                     "type": "number"
@@ -9828,37 +10691,51 @@ const docTemplate = `{
                 },
                 "kmpl": {
                     "description": "configured efficiency",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
                     "type": "string"
                 },
                 "litres": {
                     "description": "estimated fuel used (nil = no km/L set)",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "range_km": {
                     "description": "full-tank range",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "refuels": {
                     "description": "litres / tank size",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "tank_litres": {
                     "description": "configured tank size",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "vehicle_id": {
                     "type": "integer"
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "fuelanalysis.Totals": {
             "type": "object",
+            "required": [
+                "cost",
+                "distance_km",
+                "idle_cost",
+                "idle_litres",
+                "litres",
+                "vehicles"
+            ],
             "properties": {
                 "cost": {
                     "type": "number"
@@ -9882,6 +10759,10 @@ const docTemplate = `{
         },
         "geofence.AssignedVehicle": {
             "type": "object",
+            "required": [
+                "license_plate",
+                "vehicle_id"
+            ],
             "properties": {
                 "license_plate": {
                     "type": "string"
@@ -9893,12 +10774,20 @@ const docTemplate = `{
         },
         "geofence.CreateRequest": {
             "type": "object",
+            "required": [
+                "lat",
+                "lon",
+                "name",
+                "radius_m"
+            ],
             "properties": {
                 "active": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "address": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "lat": {
                     "type": "number"
@@ -9907,13 +10796,15 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "min_dwell_min": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string"
                 },
                 "notes": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "radius_m": {
                     "type": "number"
@@ -9922,12 +10813,27 @@ const docTemplate = `{
         },
         "geofence.Geofence": {
             "type": "object",
+            "required": [
+                "active",
+                "address",
+                "created_at",
+                "id",
+                "lat",
+                "lon",
+                "min_dwell_min",
+                "name",
+                "notes",
+                "present",
+                "radius_m",
+                "watching"
+            ],
             "properties": {
                 "active": {
                     "type": "boolean"
                 },
                 "address": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "created_at": {
                     "type": "string"
@@ -9949,7 +10855,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "notes": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "present": {
                     "description": "Present is how many vehicles are inside right now.",
@@ -9966,12 +10873,20 @@ const docTemplate = `{
         },
         "geofence.UpsertRequest": {
             "type": "object",
+            "required": [
+                "lat",
+                "lon",
+                "name",
+                "radius_m"
+            ],
             "properties": {
                 "active": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "address": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "lat": {
                     "type": "number"
@@ -9980,13 +10895,15 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "min_dwell_min": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string"
                 },
                 "notes": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "radius_m": {
                     "type": "number"
@@ -9995,6 +10912,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-alert_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10009,6 +10930,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-apitoken_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10023,6 +10948,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_ClipDTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10037,6 +10966,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10049,8 +10982,30 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_EvidenceDTO": {
+            "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashcam.EvidenceDTO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-driver_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10065,6 +11020,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-fleetgroup_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10079,6 +11038,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_TripPoint": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10093,6 +11056,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_VehicleLive": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10107,6 +11074,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-notifrule_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10121,6 +11092,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-notifrule_VehicleRule": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10135,6 +11110,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-platformadmin_PlatformUser": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10149,6 +11128,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-platformadmin_PlatformVehicle": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10163,6 +11146,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-platformadmin_TrackerExport": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10177,6 +11164,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-report_AlertRow": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10191,6 +11182,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-report_TripRow": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10205,6 +11200,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-scorecard_SummaryRow": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10219,6 +11218,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-tracker_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10233,6 +11236,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-trackinglink_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10247,6 +11254,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-vehicle_DTO": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10261,6 +11272,10 @@ const docTemplate = `{
         },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-webhook_Endpoint": {
             "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -10275,19 +11290,35 @@ const docTemplate = `{
         },
         "hangar.Hangar": {
             "type": "object",
+            "required": [
+                "active",
+                "address",
+                "booked",
+                "capacity",
+                "id",
+                "lat",
+                "lon",
+                "name",
+                "notes",
+                "phone",
+                "present",
+                "radius_m"
+            ],
             "properties": {
                 "active": {
                     "type": "boolean"
                 },
                 "address": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "booked": {
                     "description": "Booked counts open service schedules pointing here; Present counts\nvehicles physically inside the radius right now. See the package comment:\nthese are different numbers and the gap between them is the signal.",
                     "type": "integer"
                 },
                 "capacity": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -10302,10 +11333,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "notes": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "present": {
                     "type": "integer"
@@ -10317,6 +11350,17 @@ const docTemplate = `{
         },
         "hangar.RouteToHangar": {
             "type": "object",
+            "required": [
+                "already_there",
+                "distance_km",
+                "duration_min",
+                "geometry",
+                "hangar_id",
+                "hangar_name",
+                "license_plate",
+                "provider",
+                "vehicle_id"
+            ],
             "properties": {
                 "already_there": {
                     "description": "AlreadyThere is true when the vehicle is inside the hangar radius, in\nwhich case no route was requested at all.",
@@ -10334,8 +11378,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 },
@@ -10358,15 +11401,23 @@ const docTemplate = `{
         },
         "hangar.UpsertRequest": {
             "type": "object",
+            "required": [
+                "lat",
+                "lon",
+                "name"
+            ],
             "properties": {
                 "active": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "address": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "capacity": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "lat": {
                     "type": "number"
@@ -10378,28 +11429,41 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "notes": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "radius_m": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
         "hangar.VehicleAtHangar": {
             "type": "object",
+            "required": [
+                "component",
+                "due_at",
+                "license_plate",
+                "present",
+                "status",
+                "vehicle_id"
+            ],
             "properties": {
                 "component": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "distance_m": {
                     "description": "DistanceM is how far away it is, so a no-show can be chased. Only set\nfor vehicles that have NOT arrived.",
                     "type": "integer"
                 },
                 "due_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "dwell_min": {
                     "type": "number"
@@ -10416,7 +11480,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vehicle_id": {
                     "type": "integer"
@@ -10425,6 +11490,19 @@ const docTemplate = `{
         },
         "insight.Anomaly": {
             "type": "object",
+            "required": [
+                "baseline",
+                "change_pct",
+                "fleet_group",
+                "headline",
+                "license_plate",
+                "metric",
+                "recent",
+                "severity",
+                "sigma",
+                "unit",
+                "vehicle_id"
+            ],
             "properties": {
                 "baseline": {
                     "type": "number"
@@ -10444,7 +11522,13 @@ const docTemplate = `{
                 },
                 "metric": {
                     "description": "Metric is which measure moved: idle_pct | distance | moving_hours | stopped.",
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "idle_pct",
+                        "distance",
+                        "moving_hours",
+                        "stopped"
+                    ]
                 },
                 "recent": {
                     "type": "number"
@@ -10466,6 +11550,10 @@ const docTemplate = `{
         },
         "insight.AnomalyResponse": {
             "type": "object",
+            "required": [
+                "baseline_days",
+                "items"
+            ],
             "properties": {
                 "baseline_days": {
                     "type": "integer"
@@ -10483,6 +11571,15 @@ const docTemplate = `{
         },
         "insight.BatteryFinding": {
             "type": "object",
+            "required": [
+                "battery_v",
+                "kind",
+                "license_plate",
+                "recommendation",
+                "scheduled",
+                "severity",
+                "vehicle_id"
+            ],
             "properties": {
                 "battery_v": {
                     "type": "number"
@@ -10515,8 +11612,61 @@ const docTemplate = `{
                 }
             }
         },
+        "insight.BatteryService": {
+            "type": "object",
+            "required": [
+                "already_open",
+                "battery_v",
+                "component",
+                "created",
+                "next_due_at",
+                "schedule_id",
+                "severity",
+                "vehicle_id"
+            ],
+            "properties": {
+                "already_open": {
+                    "type": "boolean"
+                },
+                "battery_v": {
+                    "type": "number"
+                },
+                "component": {
+                    "type": "string"
+                },
+                "created": {
+                    "type": "boolean"
+                },
+                "next_due_at": {
+                    "description": "YYYY-MM-DD",
+                    "type": "string"
+                },
+                "schedule_id": {
+                    "type": "integer"
+                },
+                "severity": {
+                    "$ref": "#/definitions/insight.Severity"
+                },
+                "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
         "insight.PeerComparison": {
             "type": "object",
+            "required": [
+                "deviation_pct",
+                "headline",
+                "idle_pct",
+                "km_per_day",
+                "license_plate",
+                "peer_count",
+                "peer_group",
+                "peer_median_idle_pct",
+                "peer_median_km_per_day",
+                "severity",
+                "vehicle_id"
+            ],
             "properties": {
                 "deviation_pct": {
                     "type": "number"
@@ -10555,6 +11705,13 @@ const docTemplate = `{
         },
         "insight.QueueItem": {
             "type": "object",
+            "required": [
+                "kind",
+                "rank",
+                "ref_id",
+                "severity",
+                "title"
+            ],
             "properties": {
                 "detail": {
                     "type": "string"
@@ -10593,14 +11750,17 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "component": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "due_in_days": {
                     "description": "DueInDays defaults by severity when omitted.",
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "note": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -10619,6 +11779,12 @@ const docTemplate = `{
         },
         "license.Counts": {
             "type": "object",
+            "required": [
+                "expired",
+                "unidentified",
+                "valid",
+                "will_expire"
+            ],
             "properties": {
                 "expired": {
                     "type": "integer"
@@ -10636,21 +11802,36 @@ const docTemplate = `{
         },
         "license.DTO": {
             "type": "object",
+            "required": [
+                "driver_name",
+                "expiry",
+                "id",
+                "kind",
+                "number",
+                "owner_id",
+                "owner_type",
+                "status",
+                "vehicle_plate"
+            ],
             "properties": {
                 "driver_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "expiry": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
                 },
                 "kind": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "number": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "owner_id": {
                     "type": "integer"
@@ -10663,12 +11844,18 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "vehicle_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "license.Response": {
             "type": "object",
+            "required": [
+                "counts",
+                "items",
+                "total"
+            ],
             "properties": {
                 "counts": {
                     "$ref": "#/definitions/license.Counts"
@@ -10686,6 +11873,15 @@ const docTemplate = `{
         },
         "liveview.AxisSummary": {
             "type": "object",
+            "required": [
+                "axis",
+                "caution",
+                "critical",
+                "label",
+                "max_g",
+                "total",
+                "warning"
+            ],
             "properties": {
                 "axis": {
                     "type": "string"
@@ -10700,7 +11896,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "max_g": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "total": {
                     "type": "integer"
@@ -10712,6 +11909,15 @@ const docTemplate = `{
         },
         "liveview.BehaviorEvent": {
             "type": "object",
+            "required": [
+                "address",
+                "lat",
+                "lon",
+                "speed",
+                "time",
+                "type",
+                "value"
+            ],
             "properties": {
                 "address": {
                     "description": "Address is the street and area stored with the point; empty when none.",
@@ -10719,10 +11925,12 @@ const docTemplate = `{
                 },
                 "lat": {
                     "description": "Lat and Lon are where the point was recorded.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "speed": {
                     "description": "Speed is the point's speed in km/h.",
@@ -10744,6 +11952,17 @@ const docTemplate = `{
         },
         "liveview.BehaviorResult": {
             "type": "object",
+            "required": [
+                "events",
+                "fuel_ratio_kmpl",
+                "fuel_tank_liters",
+                "hull_no",
+                "idle_threshold_min",
+                "license_plate",
+                "overspeed_limit",
+                "stops",
+                "summary"
+            ],
             "properties": {
                 "events": {
                     "type": "array",
@@ -10753,14 +11972,17 @@ const docTemplate = `{
                 },
                 "fuel_ratio_kmpl": {
                     "description": "Vehicle fuel config, echoed so the client can turn distance into an\nestimated litres consumed for this trip. Null when the vehicle has no\nfigures set — the estimate is then simply not shown.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "fuel_tank_liters": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "hull_no": {
                     "description": "HullNo is the truck's hull number (nomor lambung) as set on the vehicle. Null when none is set.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "idle_threshold_min": {
                     "type": "number"
@@ -10785,6 +12007,22 @@ const docTemplate = `{
         },
         "liveview.BehaviorSummary": {
             "type": "object",
+            "required": [
+                "avg_moving_speed",
+                "distance_km",
+                "distance_source",
+                "events_sampled",
+                "harsh_accel",
+                "harsh_brake",
+                "idle_by_reason",
+                "idle_count",
+                "longest_stop_min",
+                "max_speed",
+                "overspeed_count",
+                "points",
+                "sample_gap_s",
+                "total_idle_min"
+            ],
             "properties": {
                 "avg_moving_speed": {
                     "description": "AvgMovingSpeed is the average km/h of the points with speed above 0.",
@@ -10812,8 +12050,7 @@ const docTemplate = `{
                     "description": "IdleByReason splits TotalIdleMin by why the truck stood still (see\nclassifyStop). \"loading\" and \"traffic\" are the job; \"rest\" and \"unknown\"\nare what a fleet manager can actually act on.",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "number",
-                        "format": "float64"
+                        "type": "number"
                     }
                 },
                 "idle_count": {
@@ -10846,6 +12083,10 @@ const docTemplate = `{
         },
         "liveview.Bucket": {
             "type": "object",
+            "required": [
+                "count",
+                "label"
+            ],
             "properties": {
                 "count": {
                     "type": "integer"
@@ -10857,6 +12098,17 @@ const docTemplate = `{
         },
         "liveview.BulkBehaviorItem": {
             "type": "object",
+            "required": [
+                "events",
+                "fuel_ratio_kmpl",
+                "fuel_tank_liters",
+                "hull_no",
+                "idle_threshold_min",
+                "license_plate",
+                "overspeed_limit",
+                "stops",
+                "summary"
+            ],
             "properties": {
                 "error": {
                     "description": "Error is set when this truck's figures could not be computed; summary,\nevents and stops are then null, and the rest of the page still comes\nback. One of: telemetry_unavailable (a temporary problem reading its\nGPS; retry later), telemetry_timeout (reading it took too long; retry\nlater or off-peak), telemetry_misconfigured (a problem on Karlo's side;\nretrying will not help), vehicle_not_found (the truck was removed).",
@@ -10870,14 +12122,17 @@ const docTemplate = `{
                 },
                 "fuel_ratio_kmpl": {
                     "description": "Vehicle fuel config, echoed so the client can turn distance into an\nestimated litres consumed for this trip. Null when the vehicle has no\nfigures set — the estimate is then simply not shown.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "fuel_tank_liters": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "hull_no": {
                     "description": "HullNo is the truck's hull number (nomor lambung) as set on the vehicle. Null when none is set.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "idle_threshold_min": {
                     "type": "number"
@@ -10902,6 +12157,11 @@ const docTemplate = `{
         },
         "liveview.BulkBehaviorResponse": {
             "type": "object",
+            "required": [
+                "from",
+                "items",
+                "to"
+            ],
             "properties": {
                 "ambiguous": {
                     "description": "Ambiguous maps a requested hull number to the plates of the vehicles it\nmatched, when it matched more than one; none of them is answered.",
@@ -10951,6 +12211,16 @@ const docTemplate = `{
         },
         "liveview.DayTotals": {
             "type": "object",
+            "required": [
+                "active",
+                "day",
+                "distance_km",
+                "idle_h",
+                "idle_pct",
+                "moving_h",
+                "parking_h",
+                "unused"
+            ],
             "properties": {
                 "active": {
                     "description": "Active counts vehicles that reported at all; Unused counts those that\nreported but never moved — an idle asset, not an offline one.",
@@ -10982,6 +12252,21 @@ const docTemplate = `{
         },
         "liveview.DeviceSnapped": {
             "type": "object",
+            "required": [
+                "chunks_matched",
+                "chunks_total",
+                "distance_km",
+                "gaps_bridged",
+                "geometry",
+                "gps_off_km",
+                "gps_off_longest_s",
+                "gps_off_total_s",
+                "partial",
+                "piece_starts",
+                "points_in",
+                "provider",
+                "straight_line_km"
+            ],
             "properties": {
                 "chunks_matched": {
                     "type": "integer"
@@ -11003,8 +12288,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 },
@@ -11045,6 +12329,13 @@ const docTemplate = `{
         },
         "liveview.DispatchTarget": {
             "type": "object",
+            "required": [
+                "hangar_id",
+                "hangar_lat",
+                "hangar_lon",
+                "hangar_name",
+                "schedule_id"
+            ],
             "properties": {
                 "component": {
                     "description": "Component is what the vehicle was sent in for, so the map can say\n\"brakes\" rather than only naming a destination.",
@@ -11079,24 +12370,43 @@ const docTemplate = `{
         },
         "liveview.Driver": {
             "type": "object",
+            "required": [
+                "id",
+                "name",
+                "phone"
+            ],
             "properties": {
                 "id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "master_data_id": {
                     "description": "MasterDataID is the shared-platform driver id — the identity the K-Trip\nphone app reports positions under. Empty when the driver is unpaired.",
                     "type": "string"
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "liveview.DrivingEvent": {
             "type": "object",
+            "required": [
+                "axis",
+                "band",
+                "gforce",
+                "kind",
+                "lat",
+                "lon",
+                "occurred_at",
+                "severity",
+                "speed"
+            ],
             "properties": {
                 "axis": {
                     "description": "X | Y | Z",
@@ -11107,17 +12417,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "gforce": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "kind": {
                     "description": "braking | acceleration | cornering | road_shock",
                     "type": "string"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "occurred_at": {
                     "type": "string"
@@ -11127,12 +12440,18 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "speed": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 }
             }
         },
         "liveview.DrivingHistory": {
             "type": "object",
+            "required": [
+                "by_axis",
+                "events",
+                "total"
+            ],
             "properties": {
                 "by_axis": {
                     "description": "always X, Y, Z (zeroed if none)",
@@ -11154,6 +12473,18 @@ const docTemplate = `{
         },
         "liveview.FleetAnalytics": {
             "type": "object",
+            "required": [
+                "avg_moving_speed",
+                "online",
+                "overspeed_count",
+                "overspeed_limit",
+                "overspeeders",
+                "provinces",
+                "speed_buckets",
+                "states",
+                "top_speeds",
+                "total"
+            ],
             "properties": {
                 "avg_moving_speed": {
                     "type": "number"
@@ -11204,6 +12535,12 @@ const docTemplate = `{
         },
         "liveview.FleetHistory": {
             "type": "object",
+            "required": [
+                "days",
+                "from",
+                "to",
+                "vehicles"
+            ],
             "properties": {
                 "days": {
                     "type": "array",
@@ -11227,6 +12564,30 @@ const docTemplate = `{
         },
         "liveview.FuelTrip": {
             "type": "object",
+            "required": [
+                "cost_per_hour",
+                "cost_per_km",
+                "cost_rp",
+                "distance_km",
+                "engine_hours",
+                "fuel_end_pct",
+                "fuel_ratio_kmpl",
+                "fuel_readings",
+                "fuel_start_pct",
+                "idle_hours",
+                "kmpl_actual",
+                "kmpl_configured",
+                "moving_hours",
+                "points",
+                "refuel_events",
+                "refuel_liters",
+                "refuel_pct",
+                "refuels",
+                "tank_liters",
+                "thefts",
+                "used_liters",
+                "used_pct"
+            ],
             "properties": {
                 "cost_basis": {
                     "description": "Cost efficiency. Fuel cost basis is sensor-measured when a fuel sensor +\ntank are set (captures idle burn); otherwise the configured km/L rate\n(which does NOT see idle, so it under-counts on idle-heavy trips).",
@@ -11234,52 +12595,63 @@ const docTemplate = `{
                 },
                 "cost_per_hour": {
                     "description": "fuel cost ÷ engine-on hours",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "cost_per_km": {
                     "description": "fuel cost ÷ distance",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "cost_rp": {
                     "description": "used_liters × price",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "distance_km": {
                     "type": "number"
                 },
                 "engine_hours": {
                     "description": "Operating time over the window, from ignition + speed per fix.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "fuel_end_pct": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "fuel_ratio_kmpl": {
                     "description": "configured, for comparison",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "fuel_readings": {
                     "description": "points that carried a fuel level",
                     "type": "integer"
                 },
                 "fuel_start_pct": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "idle_hours": {
                     "description": "engine-on but speed ≈ 0",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "kmpl_actual": {
                     "description": "distance ÷ used_liters (sensor-measured)",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "kmpl_configured": {
                     "description": "= fuel_ratio_kmpl (echo)",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "moving_hours": {
                     "description": "engine-on and moving",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "note": {
                     "type": "string"
@@ -11291,10 +12663,12 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "refuel_liters": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "refuel_pct": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "refuels": {
                     "description": "where + how much + cost, per refuel",
@@ -11305,7 +12679,8 @@ const docTemplate = `{
                 },
                 "tank_liters": {
                     "description": "from the vehicle record",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "thefts": {
                     "description": "Suspected fuel thefts (large fast drops). Always surfaced on the history —\nno toggle — because a theft is not something to opt into seeing.",
@@ -11316,16 +12691,26 @@ const docTemplate = `{
                 },
                 "used_liters": {
                     "description": "tank × used_pct (nil = no tank set)",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "used_pct": {
                     "description": "total drop (consumption), refuel-adjusted",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 }
             }
         },
         "liveview.IdleStop": {
             "type": "object",
+            "required": [
+                "dwell_min",
+                "end_time",
+                "lat",
+                "lon",
+                "reason",
+                "start_time"
+            ],
             "properties": {
                 "dwell_min": {
                     "description": "DwellMin is how long the vehicle stood there, in minutes.",
@@ -11336,10 +12721,12 @@ const docTemplate = `{
                 },
                 "lat": {
                     "description": "Lat and Lon are the average position of the stop's points.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "place": {
                     "description": "Place is the geofence's name for a loading stop.",
@@ -11357,16 +12744,32 @@ const docTemplate = `{
         },
         "liveview.Position": {
             "type": "object",
+            "required": [
+                "address",
+                "bearing",
+                "ignition",
+                "jalan",
+                "kabupaten",
+                "kecamatan",
+                "kota",
+                "lat",
+                "lon",
+                "provinsi",
+                "speed",
+                "time"
+            ],
             "properties": {
                 "address": {
                     "description": "Address is the most specific place name available, ready to display —\nstreet when there is one, otherwise district and city.\n\nA third of the fleet's fixes carry no street: yards, ports and\nplantation roads have no name, and Semarang alone accounts for 250 of\nthem at any moment. A consumer that shows ` + "`" + `jalan` + "`" + ` and falls back to\n\"unknown\" therefore labels ~600 trucks unknown while knowing their\ndistrict and city perfectly well — which is what TMS's Control Tower\ndid. Composing it here means every consumer gets the same answer and\nnone has to know the five fields' precedence.",
                     "type": "string"
                 },
                 "bearing": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "ignition": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "jalan": {
                     "type": "string"
@@ -11381,17 +12784,16 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "metadata": {
                     "description": "Metadata is the raw per-device sensor blob (fuel, voltages, GSM/GNSS, etc.).\nOnly populated on the single-vehicle detail path; the bulk list trims it.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "provinsi": {
                     "type": "string"
@@ -11401,7 +12803,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "speed": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "time": {
                     "type": "string"
@@ -11410,6 +12813,17 @@ const docTemplate = `{
         },
         "liveview.RefuelEvent": {
             "type": "object",
+            "required": [
+                "address",
+                "cost_rp",
+                "lat",
+                "liters",
+                "lon",
+                "pct",
+                "price_rp",
+                "province",
+                "time"
+            ],
             "properties": {
                 "address": {
                     "type": "string"
@@ -11419,14 +12833,16 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "liters": {
                     "description": "tank × pct",
                     "type": "number"
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "pct": {
                     "description": "level rise",
@@ -11446,6 +12862,17 @@ const docTemplate = `{
         },
         "liveview.SnappedHistory": {
             "type": "object",
+            "required": [
+                "chunks_matched",
+                "chunks_total",
+                "distance_km",
+                "gaps_bridged",
+                "geometry",
+                "partial",
+                "points_in",
+                "provider",
+                "straight_line_km"
+            ],
             "properties": {
                 "chunks_matched": {
                     "type": "integer"
@@ -11467,8 +12894,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 },
@@ -11493,6 +12919,15 @@ const docTemplate = `{
         },
         "liveview.SummaryRequest": {
             "type": "object",
+            "required": [
+                "fields",
+                "from",
+                "idle_threshold_min",
+                "overspeed_limit",
+                "plates",
+                "to",
+                "vehicle_ids"
+            ],
             "properties": {
                 "fields": {
                     "description": "Fields chooses what to compute and return. Empty means the default set\n(everything in the history panel). Unknown names are rejected rather\nthan ignored, because a typo that silently drops a column is found in\nproduction by the person reading the spreadsheet.",
@@ -11545,6 +12980,12 @@ const docTemplate = `{
         },
         "liveview.SummaryResponse": {
             "type": "object",
+            "required": [
+                "fields",
+                "from",
+                "items",
+                "to"
+            ],
             "properties": {
                 "fields": {
                     "type": "array",
@@ -11575,6 +13016,11 @@ const docTemplate = `{
         },
         "liveview.SummaryRow": {
             "type": "object",
+            "required": [
+                "fields",
+                "license_plate",
+                "vehicle_id"
+            ],
             "properties": {
                 "distance_source": {
                     "description": "How far to trust the figures above, per vehicle — because it varies per\nvehicle: two trucks over the same window can have very different\nreporting density, and one of them can be well sampled while the other\nis not.\n\nDistanceSource is \"rollup\" when distance and max speed were measured\nfrom every sample, \"track\" when they were walked along a downsampled\npath and are therefore UNDERSTATED.",
@@ -11591,8 +13037,7 @@ const docTemplate = `{
                 "fields": {
                     "type": "object",
                     "additionalProperties": {
-                        "type": "number",
-                        "format": "float64"
+                        "type": "number"
                     }
                 },
                 "license_plate": {
@@ -11609,6 +13054,16 @@ const docTemplate = `{
         },
         "liveview.TheftEvent": {
             "type": "object",
+            "required": [
+                "address",
+                "cost_rp",
+                "is_mock",
+                "lat",
+                "liters",
+                "lon",
+                "pct",
+                "time"
+            ],
             "properties": {
                 "address": {
                     "type": "string"
@@ -11622,14 +13077,16 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "liters": {
                     "description": "tank × pct",
                     "type": "number"
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "pct": {
                     "description": "level drop",
@@ -11642,6 +13099,10 @@ const docTemplate = `{
         },
         "liveview.Tracker": {
             "type": "object",
+            "required": [
+                "id",
+                "imei"
+            ],
             "properties": {
                 "id": {
                     "type": "integer"
@@ -11653,25 +13114,41 @@ const docTemplate = `{
         },
         "liveview.TripPoint": {
             "type": "object",
+            "required": [
+                "address",
+                "bearing",
+                "idle_min",
+                "ignition",
+                "lat",
+                "lon",
+                "over_limit",
+                "source",
+                "speed",
+                "time"
+            ],
             "properties": {
                 "address": {
                     "type": "string"
                 },
                 "bearing": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "idle_min": {
                     "description": "IdleMin is how long the vehicle sat at this point's stop (0 while moving).",
                     "type": "number"
                 },
                 "ignition": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "over_limit": {
                     "description": "OverLimit is true when Speed exceeds the requested limit at this point.",
@@ -11682,7 +13159,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "speed": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "time": {
                     "type": "string"
@@ -11691,6 +13169,11 @@ const docTemplate = `{
         },
         "liveview.VehSpeed": {
             "type": "object",
+            "required": [
+                "license_plate",
+                "speed",
+                "vehicle_id"
+            ],
             "properties": {
                 "license_plate": {
                     "type": "string"
@@ -11705,6 +13188,15 @@ const docTemplate = `{
         },
         "liveview.VehicleAnalytics": {
             "type": "object",
+            "required": [
+                "behavior",
+                "driving",
+                "from",
+                "fuel",
+                "state",
+                "to",
+                "vehicle_id"
+            ],
             "properties": {
                 "behavior": {
                     "description": "overspeed, harsh accel/brake, idle stops (GPS)",
@@ -11712,7 +13204,8 @@ const docTemplate = `{
                         {
                             "$ref": "#/definitions/liveview.BehaviorResult"
                         }
-                    ]
+                    ],
+                    "x-nullable": true
                 },
                 "driving": {
                     "description": "harsh events by axis (accelerometer)",
@@ -11720,7 +13213,8 @@ const docTemplate = `{
                         {
                             "$ref": "#/definitions/liveview.DrivingHistory"
                         }
-                    ]
+                    ],
+                    "x-nullable": true
                 },
                 "errors": {
                     "type": "object",
@@ -11737,7 +13231,8 @@ const docTemplate = `{
                         {
                             "$ref": "#/definitions/liveview.FuelTrip"
                         }
-                    ]
+                    ],
+                    "x-nullable": true
                 },
                 "state": {
                     "description": "lifetime engine hours, odometer, service context",
@@ -11745,7 +13240,8 @@ const docTemplate = `{
                         {
                             "$ref": "#/definitions/liveview.VehicleState"
                         }
-                    ]
+                    ],
+                    "x-nullable": true
                 },
                 "to": {
                     "type": "string"
@@ -11757,10 +13253,30 @@ const docTemplate = `{
         },
         "liveview.VehicleLive": {
             "type": "object",
+            "required": [
+                "battery_v",
+                "drive_state",
+                "driver",
+                "fleet_group_name",
+                "gsm_signal",
+                "has_service_record",
+                "km_since_service",
+                "license_plate",
+                "master_data_id",
+                "online",
+                "position",
+                "registry_status",
+                "stale_minutes",
+                "tank_litres",
+                "tracker",
+                "vehicle_id",
+                "vehicle_type"
+            ],
             "properties": {
                 "battery_v": {
                     "description": "From the telemetry collector's state table (updated ~2min) — cheap to\njoin fleet-wide, powers list filters without shipping metadata blobs.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "camera_device_id": {
                     "description": "CameraDeviceID is the linked dashcam's VSS id, when the vehicle has one.\nPresent whether or not the camera is the position source.",
@@ -11775,42 +13291,58 @@ const docTemplate = `{
                     ]
                 },
                 "drive_state": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "moving",
+                        "idle",
+                        "parking",
+                        "offline"
+                    ]
                 },
                 "driver": {
                     "$ref": "#/definitions/liveview.Driver"
                 },
                 "fleet_group_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "gsm_signal": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "has_service_record": {
                     "type": "boolean"
                 },
                 "km_since_service": {
                     "description": "Maintenance context: km driven since the last recorded service. Nil when\nunknown; HasServiceRecord=false means no maintenance record exists yet.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
                     "type": "string"
                 },
                 "master_data_id": {
                     "description": "MasterDataID is the vehicle's id in karlo_masterdata — the identity the\nrest of the platform keys on. VehicleID above is FMS-local and means\nnothing to TMS, so a caller correlating a truck across products joins on\nthis. NULL until vehiclesync has paired the row; the alternative for\ncallers is matching on the plate, which is not a stable identity (see\nmigration 0042 — this dataset contains six re-plated trucks).",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "online": {
                     "type": "boolean"
                 },
                 "position": {
-                    "$ref": "#/definitions/liveview.Position"
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/liveview.Position"
+                        }
+                    ],
+                    "x-nullable": true
                 },
                 "registry_status": {
                     "type": "string"
                 },
                 "stale_minutes": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "state_since": {
                     "description": "StateSince is when the current DriveState began, so a list can say\n\"idle for 40 min\" instead of a speed. Moving/idle/parking come from the\ntelemetry current-state row, which keeps the timestamp of the last\nclass change; for offline it is the last fix (the truck has not been\nheard from since). Omitted for camera-only positions and for rows\nwritten before the telemetry service kept it.",
@@ -11818,7 +13350,8 @@ const docTemplate = `{
                 },
                 "tank_litres": {
                     "description": "TankLitres is the vehicle's fuel tank size, from the FMS vehicle\nrecord (master data does not carry it). Nil when nobody has set it.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "tenant_id": {
                     "description": "Owning account — populated ONLY in the platform-admin cross-tenant list, so\nthe operator (and the detail panel) knows which account a vehicle is in.",
@@ -11834,33 +13367,57 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "liveview.VehicleState": {
             "type": "object",
+            "required": [
+                "engine_hours",
+                "km_since_service",
+                "last_service_at",
+                "last_service_km",
+                "odometer_km"
+            ],
             "properties": {
                 "engine_hours": {
                     "description": "lifetime ignition-on hours",
                     "type": "number"
                 },
                 "km_since_service": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "last_service_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "last_service_km": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "odometer_km": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 }
             }
         },
         "liveview.VehicleTotals": {
             "type": "object",
+            "required": [
+                "days_used",
+                "distance_km",
+                "fleet_group_name",
+                "idle_h",
+                "idle_pct",
+                "license_plate",
+                "max_speed",
+                "moving_h",
+                "vehicle_id",
+                "vehicle_type"
+            ],
             "properties": {
                 "days_used": {
                     "type": "integer"
@@ -11869,7 +13426,8 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "fleet_group_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "idle_h": {
                     "type": "number"
@@ -11890,7 +13448,8 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -11899,23 +13458,33 @@ const docTemplate = `{
             "properties": {
                 "done_at": {
                     "description": "DoneAt defaults to today. Supplied when the paperwork lands later than\nthe work did, which is the normal case.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "next_due_at": {
                     "description": "NextDueAt and NextOdometer are computed by the caller from the\nschedule's own interval. Left here rather than derived in SQL so the\narithmetic lives in one language, beside the rules that set it at\ncreation.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "next_odometer": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "odometer": {
                     "description": "Odometer at completion. Rolls the next interval forward from the real\nreading rather than from an estimate.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 }
             }
         },
         "maintenance.Counts": {
             "type": "object",
+            "required": [
+                "due_soon",
+                "in_service",
+                "normal",
+                "overdue"
+            ],
             "properties": {
                 "due_soon": {
                     "type": "integer"
@@ -11935,88 +13504,138 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "component": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "day_interval": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "day_reminder": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "hangar_id": {
                     "description": "HangarID books the work into a maintenance hangar. Optional: plenty of\nservice happens roadside or at a third party, and forcing a hangar would\nmake the field a lie rather than a fact. Setting it is what puts the\nvehicle on that hangar's list and makes it routable there.",
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "km_interval": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "km_reminder": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "last_done_at": {
                     "description": "When the last service happened and the odometer reading at that time —\nthis is what \"km since last service\" everywhere is computed from.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "last_odometer": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "next_due_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "scheduler": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vehicle_id": {
+                    "type": "integer",
+                    "x-nullable": true
+                }
+            }
+        },
+        "maintenance.CreateResponse": {
+            "type": "object",
+            "required": [
+                "id"
+            ],
+            "properties": {
+                "id": {
                     "type": "integer"
                 }
             }
         },
         "maintenance.DTO": {
             "type": "object",
+            "required": [
+                "component",
+                "current_hourmeter",
+                "current_odometer",
+                "day_interval",
+                "id",
+                "km_interval",
+                "license_plate",
+                "next_due_at",
+                "scheduler",
+                "status",
+                "vehicle_id",
+                "vehicle_type"
+            ],
             "properties": {
                 "component": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "current_hourmeter": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "current_odometer": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "day_interval": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
                 },
                 "km_interval": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "next_due_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "scheduler": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "status": {
                     "type": "string"
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "maintenance.DispatchRequest": {
             "type": "object",
+            "required": [
+                "hangar_id"
+            ],
             "properties": {
                 "hangar_id": {
                     "description": "HangarID is required here even though the column is nullable, because a\ndispatch with no destination is not a dispatch. A schedule can still be\ncreated, and serviced roadside, without one.",
@@ -12026,6 +13645,15 @@ const docTemplate = `{
         },
         "maintenance.DispatchResult": {
             "type": "object",
+            "required": [
+                "already_there",
+                "hangar_id",
+                "hangar_name",
+                "id",
+                "status",
+                "vehicle_id",
+                "vehicle_marked_repair"
+            ],
             "properties": {
                 "already_there": {
                     "description": "AlreadyThere when the truck is inside the hangar's radius. The schedule\nis still dispatched — the work is booked either way — but no route is\nreturned, because routing a vehicle to where it is standing draws a dot.",
@@ -12043,8 +13671,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 },
@@ -12070,8 +13697,7 @@ const docTemplate = `{
                     "description": "TollByGolongan is every class's figure, returned when this vehicle's own\nclass cannot be determined. 47% of the legacy fleet has no axle count,\nand showing a range beats picking one silently.",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "toll_golongan": {
@@ -12094,7 +13720,8 @@ const docTemplate = `{
                     }
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_marked_repair": {
                     "description": "VehicleMarkedRepair is false when the vehicle was archived, since a\nretired truck must not be quietly returned to the fleet's active list by\nbooking a service against it.",
@@ -12104,6 +13731,11 @@ const docTemplate = `{
         },
         "maintenance.Response": {
             "type": "object",
+            "required": [
+                "counts",
+                "items",
+                "total"
+            ],
             "properties": {
                 "counts": {
                     "$ref": "#/definitions/maintenance.Counts"
@@ -12121,6 +13753,16 @@ const docTemplate = `{
         },
         "maintenance.RouteToHangar": {
             "type": "object",
+            "required": [
+                "already_there",
+                "hangar_id",
+                "hangar_lat",
+                "hangar_lon",
+                "hangar_name",
+                "schedule_id",
+                "status",
+                "vehicle_id"
+            ],
             "properties": {
                 "already_there": {
                     "description": "AlreadyThere when the vehicle is inside the hangar's radius. No route is\nreturned, because routing a vehicle to where it is standing draws a dot.",
@@ -12138,8 +13780,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 },
@@ -12167,8 +13808,7 @@ const docTemplate = `{
                 "toll_by_golongan": {
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "toll_golongan": {
@@ -12188,7 +13828,8 @@ const docTemplate = `{
                     }
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_lat": {
                     "description": "VehicleLat/Lon are where the route starts: the vehicle's live position,\nnot where it stood when dispatched.",
@@ -12201,6 +13842,24 @@ const docTemplate = `{
         },
         "notifrule.DTO": {
             "type": "object",
+            "required": [
+                "alert_code",
+                "applies_to",
+                "auto_popup",
+                "created_at",
+                "delivery",
+                "geofence_scoped",
+                "id",
+                "notification_name",
+                "rule_name",
+                "sent_to_self",
+                "status",
+                "target",
+                "threshold",
+                "time_scoped",
+                "urgency",
+                "window_minutes"
+            ],
             "properties": {
                 "alert_code": {
                     "type": "string"
@@ -12212,13 +13871,11 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "delivery": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "geofence_scoped": {
                     "type": "boolean"
@@ -12227,7 +13884,8 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "notification_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "rule_name": {
                     "type": "string"
@@ -12239,13 +13897,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "target": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "threshold": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "time_scoped": {
                     "type": "boolean"
@@ -12255,12 +13911,22 @@ const docTemplate = `{
                 },
                 "window_minutes": {
                     "description": "WindowMinutes, when set, makes this a FREQUENCY rule: fire when \u003e= Threshold\nevents of AlertCode occur for a vehicle within this many minutes (e.g.\n\"smoking \u003e= 10 times in 60 minutes\"). Nil = an instantaneous rule.",
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
         "notifrule.VehicleRule": {
             "type": "object",
+            "required": [
+                "alert_code",
+                "attached",
+                "id",
+                "rule_name",
+                "status",
+                "threshold",
+                "urgency"
+            ],
             "properties": {
                 "alert_code": {
                     "type": "string"
@@ -12278,7 +13944,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "threshold": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "urgency": {
                     "type": "string"
@@ -12287,59 +13954,77 @@ const docTemplate = `{
         },
         "notifrule.WriteRequest": {
             "type": "object",
+            "required": [
+                "alert_code",
+                "delivery",
+                "rule_name",
+                "target"
+            ],
             "properties": {
                 "alert_code": {
                     "type": "string"
                 },
                 "applies_to": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "auto_popup": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "delivery": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "geofence_scoped": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "notification_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "rule_name": {
                     "type": "string"
                 },
                 "sent_to_self": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "target": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "threshold": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "time_scoped": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "urgency": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "window_minutes": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
         "platformadmin.BackfillResult": {
             "type": "object",
+            "required": [
+                "dry_run",
+                "examined",
+                "failed",
+                "plates",
+                "pushed",
+                "tenant_id"
+            ],
             "properties": {
                 "dry_run": {
                     "type": "boolean"
@@ -12372,6 +14057,11 @@ const docTemplate = `{
         },
         "platformadmin.CatalogApplyResult": {
             "type": "object",
+            "required": [
+                "failed",
+                "updated",
+                "vehicles"
+            ],
             "properties": {
                 "failed": {
                     "type": "integer"
@@ -12388,6 +14078,11 @@ const docTemplate = `{
         },
         "platformadmin.CatalogAudit": {
             "type": "object",
+            "required": [
+                "matched",
+                "unmatched",
+                "values"
+            ],
             "properties": {
                 "matched": {
                     "type": "integer"
@@ -12405,6 +14100,14 @@ const docTemplate = `{
         },
         "platformadmin.CatalogAuditValue": {
             "type": "object",
+            "required": [
+                "column",
+                "match",
+                "tenant_id",
+                "tenant_name",
+                "value",
+                "vehicles"
+            ],
             "properties": {
                 "column": {
                     "description": "manufacturer | vehicle_type | box_type",
@@ -12437,6 +14140,15 @@ const docTemplate = `{
         },
         "platformadmin.GroupsBackfillResult": {
             "type": "object",
+            "required": [
+                "accounts",
+                "groups_adopted",
+                "groups_created",
+                "groups_failed",
+                "vehicles_failed",
+                "vehicles_set",
+                "vehicles_unpaired"
+            ],
             "properties": {
                 "accounts": {
                     "type": "integer"
@@ -12464,6 +14176,14 @@ const docTemplate = `{
         },
         "platformadmin.HistoryConflict": {
             "type": "object",
+            "required": [
+                "fms",
+                "imei",
+                "masterdata",
+                "overlap",
+                "tenant_id",
+                "tenant_name"
+            ],
             "properties": {
                 "fms": {
                     "$ref": "#/definitions/platformadmin.HistoryPeriod"
@@ -12488,6 +14208,11 @@ const docTemplate = `{
         },
         "platformadmin.HistoryDiff": {
             "type": "object",
+            "required": [
+                "conflicts",
+                "counts",
+                "window"
+            ],
             "properties": {
                 "conflicts": {
                     "type": "array",
@@ -12508,6 +14233,11 @@ const docTemplate = `{
         },
         "platformadmin.HistoryPeriod": {
             "type": "object",
+            "required": [
+                "from",
+                "imei",
+                "vehicle"
+            ],
             "properties": {
                 "from": {
                     "type": "string"
@@ -12527,6 +14257,12 @@ const docTemplate = `{
         },
         "platformadmin.Overview": {
             "type": "object",
+            "required": [
+                "online",
+                "per_tenant",
+                "tenants",
+                "vehicles"
+            ],
             "properties": {
                 "online": {
                     "type": "integer"
@@ -12547,18 +14283,30 @@ const docTemplate = `{
         },
         "platformadmin.PlatformUser": {
             "type": "object",
+            "required": [
+                "email",
+                "full_name",
+                "id",
+                "last_login_at",
+                "role",
+                "status",
+                "tenant_id",
+                "tenant_name"
+            ],
             "properties": {
                 "email": {
                     "type": "string"
                 },
                 "full_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
                 },
                 "last_login_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "role": {
                     "type": "string"
@@ -12576,15 +14324,35 @@ const docTemplate = `{
         },
         "platformadmin.PlatformVehicle": {
             "type": "object",
+            "required": [
+                "drive_state",
+                "lat",
+                "license_plate",
+                "lon",
+                "online",
+                "speed",
+                "stale_minutes",
+                "tenant_id",
+                "tenant_name",
+                "vehicle_id",
+                "vehicle_type"
+            ],
             "properties": {
                 "drive_state": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "moving",
+                        "idle",
+                        "parking",
+                        "offline"
+                    ]
                 },
                 "last_seen": {
                     "type": "string"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
                     "type": "string"
@@ -12593,16 +14361,19 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "online": {
                     "type": "boolean"
                 },
                 "speed": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "stale_minutes": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "tenant_id": {
                     "type": "integer"
@@ -12614,12 +14385,34 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
+                }
+            }
+        },
+        "platformadmin.SyncRequested": {
+            "type": "object",
+            "required": [
+                "projections",
+                "requested"
+            ],
+            "properties": {
+                "projections": {
+                    "type": "integer"
+                },
+                "requested": {
+                    "type": "boolean"
                 }
             }
         },
         "platformadmin.TenantStat": {
             "type": "object",
+            "required": [
+                "name",
+                "online",
+                "tenant_id",
+                "vehicles"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -12637,6 +14430,11 @@ const docTemplate = `{
         },
         "platformadmin.TrackerDiff": {
             "type": "object",
+            "required": [
+                "checked",
+                "counts",
+                "rows"
+            ],
             "properties": {
                 "checked": {
                     "description": "Checked is how many devices were compared.",
@@ -12658,6 +14456,12 @@ const docTemplate = `{
         },
         "platformadmin.TrackerDiffRow": {
             "type": "object",
+            "required": [
+                "device_id",
+                "tenant_id",
+                "tenant_name",
+                "verdict"
+            ],
             "properties": {
                 "device_id": {
                     "description": "IMEI",
@@ -12687,6 +14491,16 @@ const docTemplate = `{
         },
         "platformadmin.TrackerExport": {
             "type": "object",
+            "required": [
+                "created_at",
+                "device_id",
+                "has_assignment_history",
+                "is_demo",
+                "kind",
+                "status",
+                "tenant_id",
+                "tenant_name"
+            ],
             "properties": {
                 "company_id": {
                     "description": "CompanyID is the master-data company (UUID), when the directory knows it.",
@@ -12749,38 +14563,66 @@ const docTemplate = `{
         },
         "report.AlertRow": {
             "type": "object",
+            "required": [
+                "actual",
+                "address",
+                "alert_code",
+                "alert_name",
+                "check_status",
+                "date",
+                "license_plate",
+                "limit",
+                "severity"
+            ],
             "properties": {
                 "actual": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "address": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "alert_code": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "alert_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "check_status": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "unchecked",
+                        "followed_up",
+                        "checked",
+                        "false_alert"
+                    ]
                 },
                 "date": {
                     "type": "string"
                 },
                 "license_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "limit": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "severity": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "report.Column": {
             "type": "object",
+            "required": [
+                "key",
+                "label"
+            ],
             "properties": {
                 "key": {
                     "type": "string"
@@ -12792,6 +14634,14 @@ const docTemplate = `{
         },
         "report.Meta": {
             "type": "object",
+            "required": [
+                "category",
+                "description",
+                "key",
+                "runnable",
+                "sub_topic",
+                "title"
+            ],
             "properties": {
                 "category": {
                     "description": "Vehicle | Driver",
@@ -12817,6 +14667,12 @@ const docTemplate = `{
         },
         "report.Result": {
             "type": "object",
+            "required": [
+                "columns",
+                "key",
+                "rows",
+                "title"
+            ],
             "properties": {
                 "columns": {
                     "type": "array",
@@ -12845,6 +14701,12 @@ const docTemplate = `{
         },
         "report.RunRequest": {
             "type": "object",
+            "required": [
+                "alert_code",
+                "from",
+                "limit",
+                "to"
+            ],
             "properties": {
                 "alert_code": {
                     "type": "string"
@@ -12867,7 +14729,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_ids": {
                     "description": "VehicleIDs runs a per-vehicle report for SEVERAL vehicles and stacks the\nresults into one table. Fleet operators think in terms of \"these six\ntrucks\", not one at a time, and re-running a report six times and pasting\nthe output together is the manual work this removes.",
@@ -12880,6 +14743,12 @@ const docTemplate = `{
         },
         "report.TripRequest": {
             "type": "object",
+            "required": [
+                "from",
+                "interval_min",
+                "to",
+                "vehicle_id"
+            ],
             "properties": {
                 "from": {
                     "type": "string"
@@ -12897,21 +14766,36 @@ const docTemplate = `{
         },
         "report.TripRow": {
             "type": "object",
+            "required": [
+                "acc",
+                "date",
+                "driver",
+                "imei",
+                "lat",
+                "license_plate",
+                "location",
+                "lon",
+                "speed",
+                "vehicle_type"
+            ],
             "properties": {
                 "acc": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "date": {
                     "type": "string"
                 },
                 "driver": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "imei": {
                     "type": "string"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
                     "type": "string"
@@ -12920,18 +14804,26 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "speed": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "retention.RestoreRequest": {
             "type": "object",
+            "required": [
+                "from",
+                "table",
+                "to"
+            ],
             "properties": {
                 "from": {
                     "description": "YYYY-MM-DD (inclusive, by archive partition date)",
@@ -12947,14 +14839,40 @@ const docTemplate = `{
                 }
             }
         },
+        "retention.RestoreStarted": {
+            "type": "object",
+            "required": [
+                "from",
+                "note",
+                "status",
+                "table",
+                "to"
+            ],
+            "properties": {
+                "from": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "table": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
         "routing.TollSegment": {
             "type": "object",
             "properties": {
                 "by_golongan": {
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 },
                 "from_gate": {
@@ -12968,6 +14886,11 @@ const docTemplate = `{
         },
         "scorecard.Band": {
             "type": "object",
+            "required": [
+                "index",
+                "max",
+                "min"
+            ],
             "properties": {
                 "index": {
                     "type": "string"
@@ -12982,6 +14905,12 @@ const docTemplate = `{
         },
         "scorecard.Cohort": {
             "type": "object",
+            "required": [
+                "avg_lost",
+                "drivers",
+                "factors",
+                "grade"
+            ],
             "properties": {
                 "avg_lost": {
                     "type": "number"
@@ -13002,6 +14931,11 @@ const docTemplate = `{
         },
         "scorecard.CohortFactor": {
             "type": "object",
+            "required": [
+                "avg_lost",
+                "code",
+                "name"
+            ],
             "properties": {
                 "avg_lost": {
                     "type": "number"
@@ -13016,6 +14950,12 @@ const docTemplate = `{
         },
         "scorecard.Config": {
             "type": "object",
+            "required": [
+                "alert_limit_pct",
+                "index_bands",
+                "min_distance_km",
+                "weights"
+            ],
             "properties": {
                 "alert_limit_pct": {
                     "type": "integer"
@@ -13039,6 +14979,13 @@ const docTemplate = `{
         },
         "scorecard.Detail": {
             "type": "object",
+            "required": [
+                "behaviors",
+                "driver_id",
+                "index",
+                "total_score",
+                "trip_km"
+            ],
             "properties": {
                 "behaviors": {
                     "type": "array",
@@ -13062,6 +15009,12 @@ const docTemplate = `{
         },
         "scorecard.DetailBehavior": {
             "type": "object",
+            "required": [
+                "code",
+                "name",
+                "occurrences",
+                "score"
+            ],
             "properties": {
                 "code": {
                     "type": "string"
@@ -13082,8 +15035,28 @@ const docTemplate = `{
                 }
             }
         },
+        "scorecard.RecalculateResult": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "scorecard.SummaryRow": {
             "type": "object",
+            "required": [
+                "driver_id",
+                "driver_name",
+                "driver_status",
+                "index",
+                "total_occurrences",
+                "total_score",
+                "trip_km"
+            ],
             "properties": {
                 "driver_id": {
                     "type": "integer"
@@ -13110,6 +15083,12 @@ const docTemplate = `{
         },
         "scorecard.Weight": {
             "type": "object",
+            "required": [
+                "code",
+                "group",
+                "name",
+                "weight"
+            ],
             "properties": {
                 "code": {
                     "type": "string"
@@ -13139,6 +15118,18 @@ const docTemplate = `{
         },
         "site.Visit": {
             "type": "object",
+            "required": [
+                "dwell_min",
+                "entered_at",
+                "exited_at",
+                "id",
+                "kind",
+                "license_plate",
+                "open",
+                "site_id",
+                "site_name",
+                "vehicle_id"
+            ],
             "properties": {
                 "dwell_min": {
                     "description": "DwellMin is the finished stay's length, or — while the vehicle is still\nthere — how long it has been there so far. The field a presence panel\nshows, computed here so every caller agrees on it.",
@@ -13148,7 +15139,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "exited_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -13176,6 +15168,15 @@ const docTemplate = `{
         },
         "sop.EventSetting": {
             "type": "object",
+            "required": [
+                "active",
+                "group",
+                "key",
+                "recording_s",
+                "scope",
+                "scored",
+                "weight"
+            ],
             "properties": {
                 "active": {
                     "type": "boolean"
@@ -13189,7 +15190,8 @@ const docTemplate = `{
                 },
                 "recording_s": {
                     "description": "RecordingS is the evidence clip's length; nil for a driving event.",
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "scope": {
                     "$ref": "#/definitions/sop.Scope"
@@ -13204,6 +15206,9 @@ const docTemplate = `{
         },
         "sop.EventUpdate": {
             "type": "object",
+            "required": [
+                "key"
+            ],
             "properties": {
                 "active": {
                     "type": "boolean"
@@ -13212,8 +15217,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "recording_s": {
-                    "description": "a float so 10.5 is reported as a bad value",
-                    "type": "number"
+                    "description": "Recording may be null only for a driving event; a dashcam event refuses it.",
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "scope": {
                     "$ref": "#/definitions/sop.Scope"
@@ -13228,6 +15234,11 @@ const docTemplate = `{
         },
         "sop.NationalPrice": {
             "type": "object",
+            "required": [
+                "effective_from",
+                "fuel_type",
+                "price"
+            ],
             "properties": {
                 "effective_from": {
                     "type": "string"
@@ -13248,6 +15259,11 @@ const docTemplate = `{
         },
         "sop.Scope": {
             "type": "object",
+            "required": [
+                "cargo_types",
+                "groups",
+                "truck_types"
+            ],
             "properties": {
                 "cargo_types": {
                     "type": "array",
@@ -13271,6 +15287,12 @@ const docTemplate = `{
         },
         "sop.Sensors": {
             "type": "object",
+            "required": [
+                "door",
+                "fuel_theft",
+                "refuel",
+                "temp"
+            ],
             "properties": {
                 "door": {
                     "type": "boolean"
@@ -13305,10 +15327,35 @@ const docTemplate = `{
         },
         "sop.Settings": {
             "type": "object",
+            "required": [
+                "custom_fuel_price",
+                "door_min_min",
+                "driving_limit_min",
+                "events",
+                "fuel_price_per_litre",
+                "fuel_price_source",
+                "fuel_theft_min_l",
+                "fuel_type",
+                "idle_lph",
+                "idle_min",
+                "offline_min",
+                "overspeed_min",
+                "rest_reset_min",
+                "score_period",
+                "sensor_timeout_min",
+                "sensors",
+                "sop_enabled",
+                "speed_limit_kmh",
+                "stop_max_min",
+                "temp_max_c",
+                "updated_at",
+                "updated_by_name"
+            ],
             "properties": {
                 "custom_fuel_price": {
                     "description": "CustomFuelPrice is the company's own price, or nil = follow the\nnational price. On PUT, send null to follow, a number to fix it.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "door_min_min": {
                     "type": "integer"
@@ -13391,10 +15438,12 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "description": "UpdatedAt is the last save, to the microsecond; nil = never saved.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "updated_by_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -13403,7 +15452,8 @@ const docTemplate = `{
             "properties": {
                 "custom_fuel_price": {
                     "description": "null = follow the national price",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "door_min_min": {
                     "type": "integer"
@@ -13466,12 +15516,19 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "description": "UpdatedAt is the version the caller loaded, checked when If-Match is absent.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "sop.conflict": {
             "type": "object",
+            "required": [
+                "code",
+                "error",
+                "updated_at",
+                "updated_by_name"
+            ],
             "properties": {
                 "code": {
                     "type": "string"
@@ -13480,15 +15537,24 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "updated_by_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "specialreport.DriverLocation": {
             "type": "object",
+            "required": [
+                "bearing",
+                "latitude",
+                "longitude",
+                "speed",
+                "updatedAt"
+            ],
             "properties": {
                 "altitude": {
                     "type": "number",
@@ -13531,6 +15597,10 @@ const docTemplate = `{
         },
         "specialreport.Response": {
             "type": "object",
+            "required": [
+                "data",
+                "message"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
@@ -13546,15 +15616,24 @@ const docTemplate = `{
         },
         "specialreport.Row": {
             "type": "object",
+            "required": [
+                "_id",
+                "distanceDriverToTruck",
+                "driverLastLocation",
+                "lastLocation",
+                "policeNumber"
+            ],
             "properties": {
                 "_id": {
                     "description": "ID is the truck's master-data ObjectId. Null for a vehicle the\nmaster-data projection has not paired yet.",
                     "type": "string",
+                    "x-nullable": true,
                     "example": "60192bfd28e7a4430e73d8ee"
                 },
                 "distanceDriverToTruck": {
                     "description": "DistanceDriverToTruck is the straight-line distance in metres between\nlastLocation and driverLastLocation. Null unless both are present.",
                     "type": "number",
+                    "x-nullable": true,
                     "example": 14528.75
                 },
                 "driver": {
@@ -13563,7 +15642,12 @@ const docTemplate = `{
                     "example": "66debc0562e3db0b259024ee"
                 },
                 "driverLastLocation": {
-                    "$ref": "#/definitions/specialreport.DriverLocation"
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/specialreport.DriverLocation"
+                        }
+                    ],
+                    "x-nullable": true
                 },
                 "lastLocation": {
                     "description": "LastLocation is the tracker's latest fix — or the assigned driver's\nphone fix when that is newer than anything the tracker has sent (the\nlegacy rule; the distance is then 0). Null when neither has a fix.",
@@ -13571,7 +15655,8 @@ const docTemplate = `{
                         {
                             "$ref": "#/definitions/specialreport.TruckLocation"
                         }
-                    ]
+                    ],
+                    "x-nullable": true
                 },
                 "policeNumber": {
                     "type": "string",
@@ -13581,6 +15666,15 @@ const docTemplate = `{
         },
         "specialreport.TruckLocation": {
             "type": "object",
+            "required": [
+                "bearing",
+                "errorDesc",
+                "lastGPS",
+                "latitude",
+                "longitude",
+                "speed",
+                "updatedAt"
+            ],
             "properties": {
                 "altitude": {
                     "type": "number",
@@ -13612,6 +15706,7 @@ const docTemplate = `{
                 "lastGPS": {
                     "description": "LastGPS is the tracker's own latest fix time, even when the position\nshown is the phone's. Null when the tracker has never reported.",
                     "type": "string",
+                    "x-nullable": true,
                     "example": "2026-11-24T02:17:24.264Z"
                 },
                 "latitude": {
@@ -13640,6 +15735,16 @@ const docTemplate = `{
         },
         "telemetry.DashcamClip": {
             "type": "object",
+            "required": [
+                "channel",
+                "duration",
+                "lat",
+                "lon",
+                "path",
+                "size",
+                "start",
+                "stop"
+            ],
             "properties": {
                 "channel": {
                     "type": "integer"
@@ -13648,10 +15753,12 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "path": {
                     "type": "string"
@@ -13669,10 +15776,21 @@ const docTemplate = `{
         },
         "telemetrysync.StateResponse": {
             "type": "object",
+            "required": [
+                "battery_v",
+                "engine_hours",
+                "gsm_signal",
+                "km_since_service",
+                "last_sample_at",
+                "last_service_at",
+                "last_service_km",
+                "odometer_km"
+            ],
             "properties": {
                 "battery_v": {
                     "description": "latest external voltage (V)",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "engine_hours": {
                     "description": "cumulative hours (ignition-on)",
@@ -13680,30 +15798,40 @@ const docTemplate = `{
                 },
                 "gsm_signal": {
                     "description": "latest GSM signal (0-5)",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "km_since_service": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "last_sample_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "last_service_at": {
                     "description": "YYYY-MM-DD",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "last_service_km": {
                     "description": "Maintenance context for the odometer: km driven since the most recent\nrecorded service. Nil when the vehicle has no service records yet.",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "odometer_km": {
                     "description": "latest telemetry odometer",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 }
             }
         },
         "toll.Quote": {
             "type": "object",
+            "required": [
+                "by_golongan",
+                "complete"
+            ],
             "properties": {
                 "amount": {
                     "type": "integer"
@@ -13712,9 +15840,9 @@ const docTemplate = `{
                     "description": "ByGolongan is ALL FIVE classes, always, even when axles were supplied.\n\nA caller with an axle count reads its own; one without shows the range\nand says which it is. Collapsing to a single figure would mean this\nendpoint picking a class on the caller's behalf, silently, for the 47%\nof trucks that cannot be classified — and a toll figure becomes a\ndriver's cash advance.",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
-                    }
+                        "type": "integer"
+                    },
+                    "x-nullable": true
                 },
                 "complete": {
                     "description": "Complete is UnpricedGates being empty, stated positively so a client\ncannot read a missing array as \"all good\" by accident.",
@@ -13742,6 +15870,9 @@ const docTemplate = `{
         },
         "toll.QuoteRequest": {
             "type": "object",
+            "required": [
+                "geometry"
+            ],
             "properties": {
                 "axles": {
                     "description": "Axles narrows the answer to one class, when the caller knows it.\n\nOPTIONAL, and omitting it is a normal case rather than a lapse: 47% of\nthe legacy fleet has no axle count recorded. The response carries all\nfive classes either way — see Quote.",
@@ -13753,8 +15884,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 }
@@ -13762,6 +15892,10 @@ const docTemplate = `{
         },
         "tracker.CreateRequest": {
             "type": "object",
+            "required": [
+                "imei",
+                "is_demo"
+            ],
             "properties": {
                 "imei": {
                     "type": "string"
@@ -13771,21 +15905,38 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "phone_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
         "tracker.DTO": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "imei",
+                "is_demo",
+                "owner",
+                "owner_name",
+                "phone_no",
+                "status",
+                "updated_at",
+                "vehicle_id",
+                "vehicle_plate"
+            ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -13799,13 +15950,16 @@ const docTemplate = `{
                 },
                 "owner": {
                     "description": "Owner is who owns the hardware — \"karlo\", \"customer\" or \"vendor\" — and\nOwnerName is that third party when it is not Karlo's own unit. Both are\nprojected from master data, which is their only writer, so they are\nread-only here and nil for a device master data has not labelled.\nThis is the field that separates our own trackers from a vendor's feed.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "owner_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "phone_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "status": {
                     "type": "string"
@@ -13818,19 +15972,25 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_plate": {
                     "description": "VehiclePlate is the truck this device is fitted to right now, nil when\nit is in stock. The id alone answers \"is it linked\"; the plate answers\n\"to what\", which is the question actually being asked.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "tracker.TransferRequest": {
             "type": "object",
+            "required": [
+                "tenant_id"
+            ],
             "properties": {
                 "tenant_id": {
                     "type": "integer",
@@ -13840,6 +16000,13 @@ const docTemplate = `{
         },
         "tracker.TransferResponse": {
             "type": "object",
+            "required": [
+                "from",
+                "imei",
+                "note",
+                "to",
+                "tracker_id"
+            ],
             "properties": {
                 "from": {
                     "type": "string"
@@ -13865,9 +16032,24 @@ const docTemplate = `{
         },
         "tracker.UnassignResponse": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "imei",
+                "is_demo",
+                "owner",
+                "owner_name",
+                "phone_no",
+                "previous_vehicle_id",
+                "status",
+                "updated_at",
+                "vehicle_id",
+                "vehicle_plate"
+            ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -13881,17 +16063,21 @@ const docTemplate = `{
                 },
                 "owner": {
                     "description": "Owner is who owns the hardware — \"karlo\", \"customer\" or \"vendor\" — and\nOwnerName is that third party when it is not Karlo's own unit. Both are\nprojected from master data, which is their only writer, so they are\nread-only here and nil for a device master data has not labelled.\nThis is the field that separates our own trackers from a vendor's feed.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "owner_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "phone_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "previous_vehicle_id": {
                     "description": "PreviousVehicleID is the truck it came off, so a caller can say what\nchanged rather than just that something did.",
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "status": {
                     "type": "string"
@@ -13904,14 +16090,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vehicle_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_plate": {
                     "description": "VehiclePlate is the truck this device is fitted to right now, nil when\nit is in stock. The id alone answers \"is it linked\"; the plate answers\n\"to what\", which is the question actually being asked.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -13919,21 +16108,32 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "imei": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "is_demo": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "phone_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "trackinglink.AccessEntry": {
             "type": "object",
+            "required": [
+                "at",
+                "id",
+                "ip",
+                "result",
+                "user_agent"
+            ],
             "properties": {
                 "at": {
                     "type": "string"
@@ -13946,7 +16146,12 @@ const docTemplate = `{
                 },
                 "result": {
                     "description": "opened|wrong_code|locked",
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "opened",
+                        "wrong_code",
+                        "locked"
+                    ]
                 },
                 "user_agent": {
                     "type": "string"
@@ -13955,6 +16160,12 @@ const docTemplate = `{
         },
         "trackinglink.AccessLog": {
             "type": "object",
+            "required": [
+                "items",
+                "opened",
+                "total",
+                "unique_ips"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
@@ -13975,15 +16186,31 @@ const docTemplate = `{
         },
         "trackinglink.DTO": {
             "type": "object",
+            "required": [
+                "access_code",
+                "created_at",
+                "expires_at",
+                "id",
+                "name",
+                "note",
+                "show_fields",
+                "status",
+                "token",
+                "vehicle_ids",
+                "vehicles"
+            ],
             "properties": {
                 "access_code": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "expires_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -13992,13 +16219,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "note": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "show_fields": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "status": {
                     "type": "string"
@@ -14022,9 +16247,15 @@ const docTemplate = `{
         },
         "trackinglink.PublicResponse": {
             "type": "object",
+            "required": [
+                "expires_at",
+                "name",
+                "vehicles"
+            ],
             "properties": {
                 "expires_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string"
@@ -14042,6 +16273,14 @@ const docTemplate = `{
         },
         "trackinglink.PublicVehicle": {
             "type": "object",
+            "required": [
+                "bearing",
+                "drive_state",
+                "lat",
+                "license_plate",
+                "lon",
+                "online"
+            ],
             "properties": {
                 "address": {
                     "description": "Address is the reverse-geocoded position, coarsest-last\n(\"Jl. Sudirman, Menteng, Jakarta Pusat, DKI Jakarta\"), sent only when the\nlink enables the \"location\" field. Behind a toggle like every other\ndetail here: the map already shows WHERE a truck is, but a street name\nspells out the delivery address in a way a pin does not, and a share link\nis public to anyone holding the URL.",
@@ -14049,11 +16288,18 @@ const docTemplate = `{
                 },
                 "bearing": {
                     "description": "heading for the truck icon",
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "drive_state": {
                     "description": "moving|idle|parking|offline (icon color)",
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "moving",
+                        "idle",
+                        "parking",
+                        "offline"
+                    ]
                 },
                 "driver": {
                     "type": "string"
@@ -14062,13 +16308,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "lat": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
                     "type": "string"
                 },
                 "lon": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "machine_on": {
                     "type": "boolean"
@@ -14083,6 +16331,9 @@ const docTemplate = `{
         },
         "trackinglink.UnlockRequest": {
             "type": "object",
+            "required": [
+                "code"
+            ],
             "properties": {
                 "code": {
                     "type": "string"
@@ -14091,6 +16342,9 @@ const docTemplate = `{
         },
         "trackinglink.UnlockResponse": {
             "type": "object",
+            "required": [
+                "expires_at"
+            ],
             "properties": {
                 "expires_at": {
                     "type": "string"
@@ -14099,17 +16353,29 @@ const docTemplate = `{
         },
         "trackinglink.VehicleRef": {
             "type": "object",
+            "required": [
+                "id",
+                "license_plate"
+            ],
             "properties": {
                 "id": {
                     "type": "integer"
                 },
                 "license_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "trackinglink.WriteRequest": {
             "type": "object",
+            "required": [
+                "duration_days",
+                "duration_hours",
+                "name",
+                "show_fields",
+                "vehicle_ids"
+            ],
             "properties": {
                 "duration_days": {
                     "type": "integer"
@@ -14119,22 +16385,22 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "expires_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string"
                 },
                 "note": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "show_fields": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vehicle_ids": {
                     "type": "array",
@@ -14148,7 +16414,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "driver_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
@@ -14156,12 +16423,17 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "tracker_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 }
             }
         },
         "vehicle.CatalogEntry": {
             "type": "object",
+            "required": [
+                "id",
+                "name"
+            ],
             "properties": {
                 "id": {
                     "type": "string"
@@ -14177,151 +16449,231 @@ const docTemplate = `{
         },
         "vehicle.CreateRequest": {
             "type": "object",
+            "required": [
+                "license_plate"
+            ],
             "properties": {
                 "axles": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "box_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "current_driver_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "fleet_group_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "fuel_ratio_kmpl": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "fuel_tank_liters": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "garage": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "golongan_override": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "height_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "hourmeter": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "hull_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "length_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
                     "type": "string"
                 },
                 "manufacturer": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "max_weight_kg": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "notes": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "odometer": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "tracker_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "unit_year": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "width_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 }
             }
         },
         "vehicle.DTO": {
             "type": "object",
+            "required": [
+                "axles",
+                "box_type",
+                "color",
+                "created_at",
+                "current_driver_id",
+                "driver_name",
+                "driver_phone",
+                "fleet_group_id",
+                "fleet_group_name",
+                "fuel_ratio_kmpl",
+                "fuel_tank_liters",
+                "garage",
+                "golongan_override",
+                "height_m",
+                "hourmeter",
+                "hull_no",
+                "id",
+                "length_m",
+                "license_plate",
+                "manufacturer",
+                "master_data_id",
+                "max_weight_kg",
+                "notes",
+                "odometer",
+                "status",
+                "tracker_id",
+                "tracker_imei",
+                "tracker_phone",
+                "unit_year",
+                "updated_at",
+                "vehicle_type",
+                "width_m"
+            ],
             "properties": {
                 "axles": {
                     "description": "Toll class and lorry dimensions.\n\nAxles decides the toll class — 2 is Golongan II, 3 is III, 4 is IV, 5 or\nmore is V — and nil means UNKNOWN, never a default. A guessed class\nmisprices every truck that has a real axle count, and does it invisibly\nbecause the figure looks precise.\n\nGolonganOverride exists because two axles is ambiguous: BPJT splits\ntwo-axle vehicles between Golongan I (\"pick up / truk kecil\") and\nGolongan II on size, which an axle count cannot decide.\n\nThe dimensions let routing apply the height, width and weight limits it\nalready reads from OpenStreetMap; without them every route uses\nfleet-wide defaults.",
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "box_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "color": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "current_driver_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "driver_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "driver_phone": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "fleet_group_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "fleet_group_name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "fuel_ratio_kmpl": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "fuel_tank_liters": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "garage": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "golongan_override": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "height_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "hourmeter": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "hull_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
                 },
                 "length_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
                     "type": "string"
                 },
                 "manufacturer": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "master_data_id": {
                     "description": "MasterDataID pairs the row with karlo_masterdata (the id TMS uses).\nNull until vehiclesync or write-through has paired it.",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "max_weight_kg": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "notes": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "odometer": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "status": {
                     "type": "string"
@@ -14334,30 +16686,41 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "tracker_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "tracker_imei": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "tracker_phone": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "unit_year": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "width_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 }
             }
         },
         "vehicle.RemoveResult": {
             "type": "object",
+            "required": [
+                "archived",
+                "deleted"
+            ],
             "properties": {
                 "archived": {
                     "description": "Archived is true for the first step, Deleted for the second.",
@@ -14370,8 +16733,7 @@ const docTemplate = `{
                     "description": "Removed counts the dependent FMS rows a hard delete destroyed, by kind,\nso the answer can say what was lost rather than just \"ok\".",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "integer"
                     }
                 }
             }
@@ -14380,69 +16742,98 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "axles": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "box_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "fleet_group_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "fuel_ratio_kmpl": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "fuel_tank_liters": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "garage": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "golongan_override": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "height_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "hourmeter": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "hull_no": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "length_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "license_plate": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "manufacturer": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "max_weight_kg": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "notes": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "odometer": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "unit_year": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "vehicle_type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "width_m": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 }
             }
         },
         "webhook.Endpoint": {
             "type": "object",
+            "required": [
+                "created_at",
+                "enabled",
+                "event_filter",
+                "has_secret",
+                "id",
+                "updated_at",
+                "url"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -14467,18 +16858,43 @@ const docTemplate = `{
                 }
             }
         },
+        "webhook.TestResult": {
+            "type": "object",
+            "required": [
+                "delivered",
+                "status"
+            ],
+            "properties": {
+                "delivered": {
+                    "type": "boolean"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "the endpoint's HTTP status, 0 when it was not reached",
+                    "type": "integer"
+                }
+            }
+        },
         "webhook.upsertReq": {
             "type": "object",
+            "required": [
+                "event_filter",
+                "url"
+            ],
             "properties": {
                 "enabled": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "event_filter": {
                     "type": "string"
                 },
                 "secret": {
                     "description": "nil = leave unchanged on update",
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "url": {
                     "type": "string"

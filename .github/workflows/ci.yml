@@ -1,22 +1,146 @@
-# Validates every push to main — build + vet only, NEVER deploys. Production
+# Validates every pull request and every push to main, NEVER deploys. Production
 # deploys are a separate, manual, checklisted workflow (deploy.yml).
-name: ci
+#
+# The jobs have the same names and order as in the TMS services. "Build, test
+# and lint" repeats buildspec.ci.yml, which only runs after a merge; the other
+# jobs run nowhere else.
+name: CI
 
 on:
   push:
     branches: [main]
+  pull_request:
 
 jobs:
   build:
+    name: Build, test and lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+
       - name: Build
         run: go build ./...
+
       - name: Vet
         run: go vet ./...
-      - name: Test
-        run: go test ./...
+
+      - name: Unit tests
+        run: go test ./... -race -cover
+
+      # Advisory until the Go and library upgrade (#68) is merged: without it
+      # this reports problems that upgrade fixes. Remove continue-on-error then.
+      - name: Vulnerability check
+        continue-on-error: true
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          govulncheck ./...
+
+      # Keep the version equal to GOLANGCI_VERSION in the AWS build project.
+      # Built with go install because the released binary cannot read this
+      # module's Go version.
+      - name: Lint
+        run: |
+          go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.62.2
+          golangci-lint run ./...
+
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+  contracts:
+    name: Proto contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # Pinned: the plugins write their version into the generated files, so a
+      # new release would fail this job without any change here.
+      - name: Install buf and plugins
+        run: |
+          go install github.com/bufbuild/buf/cmd/buf@v1.76.0
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+
+      - name: Lint contracts
+        working-directory: proto
+        run: buf lint
+
+      - name: Bindings are current
+        run: |
+          make proto
+          git diff --exit-code -- internal/platform/genproto \
+            || { echo "::error::Bindings are stale. Run 'make proto' and commit."; exit 1; }
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fms_app
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fms_app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # The same migrator a deploy runs, as the owner. It also creates fms_app.
+      - name: Apply migrations
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/fms_app?sslmode=disable
+        run: go run ./cmd/migrate-schema
+
+      # As fms_app, not the owner: the owner bypasses tenant isolation.
+      - name: Integration tests
+        env:
+          DATABASE_URL: postgres://fms_app:fms_app@localhost:5432/fms_app?sslmode=disable
+        run: go test -tags=integration ./... -race -count=1
+
+  swagger:
+    name: OpenAPI document is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Regenerate and compare
+        run: |
+          make swagger
+          git diff --exit-code -- cmd/api/docs \
+            || { echo "::error::OpenAPI document is stale. Run 'make swagger' and commit."; exit 1; }
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: SERVICE=api
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

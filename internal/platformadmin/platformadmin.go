@@ -82,13 +82,19 @@ func (h *Handler) Routes(r chi.Router) {
 	})
 }
 
+// SyncRequested says the refresh was asked for, not that it finished.
+type SyncRequested struct {
+	Requested   bool `json:"requested"`
+	Projections int  `json:"projections"`
+}
+
 // sync godoc
 //
 //	@Summary		Refresh the master-data projections now (platform admin)
 //	@Description	Asks vehiclesync and driversync to pull every company's fleet and drivers from master data immediately instead of at their next tick. The pass runs in the background; the response says only that it was requested. Master-data change notices on the platform Redis do the same automatically.
 //	@Tags			platform
 //	@Security		BearerAuth
-//	@Success		202	{object}	map[string]any
+//	@Success		202	{object}	platformadmin.SyncRequested
 //	@Failure		503	{object}	map[string]string	"no projection configured (pre-cutover deployment)"
 //	@Router			/v1/platform/sync [post]
 func (h *Handler) sync(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +105,7 @@ func (h *Handler) sync(w http.ResponseWriter, r *http.Request) {
 	for _, wk := range h.wakers {
 		wk.Wake()
 	}
-	httpx.JSON(w, http.StatusAccepted, map[string]any{"requested": true, "projections": len(h.wakers)})
+	httpx.JSON(w, http.StatusAccepted, SyncRequested{Requested: true, Projections: len(h.wakers)})
 }
 
 // renameTenant godoc
@@ -190,15 +196,15 @@ type PlatformVehicle struct {
 	TenantName   string   `json:"tenant_name"`
 	VehicleID    int64    `json:"vehicle_id"`
 	LicensePlate string   `json:"license_plate"`
-	VehicleType  *string  `json:"vehicle_type"`
+	VehicleType  *string  `json:"vehicle_type" extensions:"x-nullable"`
 	Online       bool     `json:"online"`
-	DriveState   string   `json:"drive_state"`
-	StaleMinutes *float64 `json:"stale_minutes"`
-	Lat          *float64 `json:"lat"`
-	Lon          *float64 `json:"lon"`
-	Speed        *float64 `json:"speed"`
-	LastSeen     string   `json:"last_seen,omitempty"`
-	Location     string   `json:"location,omitempty"`
+	DriveState   string   `json:"drive_state" enums:"moving,idle,parking,offline"`
+	StaleMinutes *float64 `json:"stale_minutes" extensions:"x-nullable"`
+	Lat          *float64 `json:"lat" extensions:"x-nullable"`
+	Lon          *float64 `json:"lon" extensions:"x-nullable"`
+	Speed        *float64 `json:"speed" extensions:"x-nullable"`
+	LastSeen     string   `json:"last_seen,omitempty" validate:"optional"`
+	Location     string   `json:"location,omitempty" validate:"optional"`
 }
 
 // gather returns every vehicle across the given tenants, each read inside its own
@@ -331,10 +337,10 @@ type PlatformUser struct {
 	TenantID    int64   `json:"tenant_id"`
 	TenantName  string  `json:"tenant_name"`
 	Email       string  `json:"email"`
-	FullName    *string `json:"full_name"`
+	FullName    *string `json:"full_name" extensions:"x-nullable"`
 	Role        string  `json:"role"`
 	Status      string  `json:"status"`
-	LastLoginAt *string `json:"last_login_at"`
+	LastLoginAt *string `json:"last_login_at" extensions:"x-nullable"`
 }
 
 // users godoc

@@ -81,8 +81,8 @@ FROM webhook_endpoints ORDER BY id`)
 
 type upsertReq struct {
 	URL         string  `json:"url"`
-	Secret      *string `json:"secret"` // nil = leave unchanged on update
-	Enabled     *bool   `json:"enabled"`
+	Secret      *string `json:"secret" validate:"optional" extensions:"x-nullable"` // nil = leave unchanged on update
+	Enabled     *bool   `json:"enabled" validate:"optional" extensions:"x-nullable"`
 	EventFilter string  `json:"event_filter"`
 }
 
@@ -201,13 +201,20 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// TestResult is what the endpoint answered; error only when delivery failed.
+type TestResult struct {
+	Delivered bool   `json:"delivered"`
+	Status    int    `json:"status"` // the endpoint's HTTP status, 0 when it was not reached
+	Error     string `json:"error,omitempty" validate:"optional"`
+}
+
 // test godoc
 //
 //	@Summary	Send a test event to a webhook
 //	@Tags		webhooks
 //	@Security	BearerAuth
 //	@Param		id	path	int	true	"endpoint id"
-//	@Success	200	{object}	map[string]any
+//	@Success	200	{object}	webhook.TestResult
 //	@Router		/v1/webhooks/{id}/test [post]
 func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
@@ -221,9 +228,9 @@ func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
 	}
 	body := map[string]any{"type": "test", "message": "FMS webhook test", "webhook_id": id}
 	status, derr := deliver(r.Context(), url, secret, body)
-	resp := map[string]any{"delivered": derr == nil, "status": status}
+	resp := TestResult{Delivered: derr == nil, Status: status}
 	if derr != nil {
-		resp["error"] = derr.Error()
+		resp.Error = derr.Error()
 	}
 	httpx.JSON(w, http.StatusOK, resp)
 }

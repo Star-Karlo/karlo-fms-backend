@@ -239,7 +239,7 @@ type SummaryRow struct {
 	LicensePlate string `json:"license_plate"`
 	// Error is set when this vehicle's figures could not be computed — the
 	// rest of the fleet still comes back, with this row saying why it did not.
-	Error  string             `json:"error,omitempty"`
+	Error  string             `json:"error,omitempty" validate:"optional"`
 	Fields map[string]float64 `json:"fields"`
 
 	// How far to trust the figures above, per vehicle — because it varies per
@@ -250,15 +250,15 @@ type SummaryRow struct {
 	// DistanceSource is "rollup" when distance and max speed were measured
 	// from every sample, "track" when they were walked along a downsampled
 	// path and are therefore UNDERSTATED.
-	DistanceSource string `json:"distance_source,omitempty"`
+	DistanceSource string `json:"distance_source,omitempty" validate:"optional"`
 	// SampleGapS is the median seconds between the samples behind the counts.
-	SampleGapS float64 `json:"sample_gap_s,omitempty"`
+	SampleGapS float64 `json:"sample_gap_s,omitempty" validate:"optional"`
 	// EventsSampled marks overspeed_count, harsh_accel and harsh_brake as
 	// LOWER BOUNDS. Harsh detection compares consecutive fixes less than 30s
 	// apart; over a long window most pairs are further apart than that, so
 	// most of the period was never examined. A caller that sums these across
 	// a fleet without checking this flag is adding up floors.
-	EventsSampled bool `json:"events_sampled,omitempty"`
+	EventsSampled bool `json:"events_sampled,omitempty" validate:"optional"`
 }
 
 // SummaryResponse is the fleet summary.
@@ -269,7 +269,7 @@ type SummaryResponse struct {
 	Items  []SummaryRow `json:"items"`
 	// NotFound lists plates that matched no vehicle, so a caller can tell a
 	// typo from a quiet truck.
-	NotFound []string `json:"not_found,omitempty"`
+	NotFound []string `json:"not_found,omitempty" validate:"optional"`
 }
 
 // summaryFields is the catalogue: name -> how to read it off the computed

@@ -46,7 +46,7 @@ type BackfillResult struct {
 	Failed   int      `json:"failed"`
 	DryRun   bool     `json:"dry_run"`
 	Plates   []string `json:"plates"`
-	Errors   []string `json:"errors,omitempty"`
+	Errors   []string `json:"errors,omitempty" validate:"optional"`
 }
 
 // backfillVehicles pushes this account's unpaired vehicles into master data.

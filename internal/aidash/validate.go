@@ -23,14 +23,14 @@ type catalogEntry struct {
 	// model can only be told a param EXISTS, and it fills constrained ones with
 	// plausible inventions ("broken", "problem") that match nothing and render
 	// an empty tile which looks exactly like a working one.
-	Enums map[string][]string `json:"enums,omitempty"`
+	Enums map[string][]string `json:"enums,omitempty" validate:"optional"`
 }
 
 type tileOut struct {
 	Metric string         `json:"metric"`
 	Viz    string         `json:"viz"`
-	Title  string         `json:"title,omitempty"`
-	Params map[string]any `json:"params,omitempty"`
+	Title  string         `json:"title,omitempty" validate:"optional"`
+	Params map[string]any `json:"params,omitempty" validate:"optional"`
 	X      int            `json:"x"`
 	Y      int            `json:"y"`
 	W      int            `json:"w"`

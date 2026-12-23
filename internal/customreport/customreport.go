@@ -369,7 +369,7 @@ FROM report_definitions WHERE user_id = $1 ORDER BY updated_at DESC`, userID)
 			if err := json.Unmarshal(raw, &d.Spec); err != nil {
 				// A spec we cannot parse is listed with an empty body rather
 				// than failing the whole list — the user can still delete it.
-				d.Spec = Spec{Name: d.Name}
+				d.Spec = Spec{Name: d.Name, Sections: []Section{}}
 			}
 			out = append(out, d)
 		}
@@ -524,6 +524,11 @@ func (h *Handler) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// TestScheduleResult says the report was sent.
+type TestScheduleResult struct {
+	Status string `json:"status"`
+}
+
 // testSchedule sends one immediately.
 //
 // Without this the only way to find out a schedule works is to wait for it, and
@@ -532,7 +537,7 @@ func (h *Handler) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 //
 //	@Summary	Send a scheduled report now
 //	@Tags		reports
-//	@Success	200	{object}	map[string]string
+//	@Success	200	{object}	customreport.TestScheduleResult
 //	@Failure	400	{object}	map[string]string
 //	@Security	BearerAuth
 //	@Router		/v1/reports/schedules/{id}/test [post]
@@ -546,7 +551,7 @@ func (h *Handler) testSchedule(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]string{"status": "sent"})
+	httpx.JSON(w, http.StatusOK, TestScheduleResult{Status: "sent"})
 }
 
 // list returns the caller's saved reports.
@@ -567,8 +572,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 type saveRequest struct {
-	ID          *int64 `json:"id,omitempty"`
-	Description string `json:"description,omitempty"`
+	ID          *int64 `json:"id,omitempty" validate:"optional"`
+	Description string `json:"description,omitempty" validate:"optional"`
 	Spec        Spec   `json:"spec"`
 }
 
@@ -645,7 +650,7 @@ func (h *Handler) renderSaved(w http.ResponseWriter, r *http.Request) {
 	spec := d.Spec
 	if r.Body != nil && r.ContentLength > 0 {
 		var override struct {
-			Range *Range `json:"range,omitempty"`
+			Range *Range `json:"range,omitempty" validate:"optional"`
 		}
 		if err := httpx.DecodeJSON(r, &override); err != nil {
 			httpx.Error(w, http.StatusBadRequest, "invalid body")

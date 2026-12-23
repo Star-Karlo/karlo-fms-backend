@@ -70,8 +70,8 @@ type DayTotals struct {
 type VehicleTotals struct {
 	VehicleID    int64   `json:"vehicle_id"`
 	LicensePlate string  `json:"license_plate"`
-	FleetGroup   *string `json:"fleet_group_name"`
-	VehicleType  *string `json:"vehicle_type"`
+	FleetGroup   *string `json:"fleet_group_name" extensions:"x-nullable"`
+	VehicleType  *string `json:"vehicle_type" extensions:"x-nullable"`
 	MovingH      float64 `json:"moving_h"`
 	IdleH        float64 `json:"idle_h"`
 	DistanceKm   float64 `json:"distance_km"`
@@ -217,7 +217,7 @@ func (s *Service) FleetDaily(ctx context.Context, tenantID int64, days int) (*Fl
 		}
 	}
 
-	out := &FleetHistory{From: from, To: to}
+	out := &FleetHistory{From: from, To: to, Days: []DayTotals{}, Vehicles: []VehicleTotals{}}
 	for day, d := range dayAgg {
 		if e := dayEngine[day]; e != nil && e.idle+e.moving > 0 {
 			d.IdlePct = round1(100 * e.idle / (e.idle + e.moving))

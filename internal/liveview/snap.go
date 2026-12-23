@@ -37,7 +37,7 @@ func (h *Handler) WithMatcher(m routing.Matcher) *Handler {
 
 // SnappedHistory is a trip's path aligned to the road network.
 type SnappedHistory struct {
-	VehicleID int64        `json:"vehicle_id,omitempty"`
+	VehicleID int64        `json:"vehicle_id,omitempty" validate:"optional"`
 	Geometry  [][2]float64 `json:"geometry"`
 	// DistanceKm is measured along roads. Verified against a day whose distance
 	// was known independently from the daily rollup: 489 km matched vs 461.5 km

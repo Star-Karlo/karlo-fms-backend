@@ -182,8 +182,8 @@ func TestThefts(t *testing.T) {
 	if got := fall(leg{80, 30, 0}, leg{60, 20, 0}, leg{60, 20, 40}); len(got) != 1 {
 		t.Error("fuel that is still gone after driving off is a suspected theft")
 	}
-	if got := fall(leg{80, 30, 0}, leg{60, 20, 0}, leg{79, 20, 40}); len(got) != 0 {
-		t.Error("a level that came back was never a theft")
+	if got := fall(leg{80, 30, 0}, leg{60, 20, 0}, leg{79, 20, 40}); got == nil || len(got) != 0 {
+		t.Error("a level that came back was never a theft, and no theft is an empty list, not null")
 	}
 	if got := fall(leg{80, 30, 0}, leg{60, 20, 0}); len(got) != 0 {
 		t.Error("not confirmed until the truck has driven")

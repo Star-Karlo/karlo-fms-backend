@@ -22,40 +22,40 @@ import (
 // DTO is the JSON shape of an employee/driver.
 type DTO struct {
 	ID            int64      `json:"id"`
-	EmployeeNo    *string    `json:"employee_no"`
+	EmployeeNo    *string    `json:"employee_no" extensions:"x-nullable"`
 	FullName      string     `json:"full_name"`
-	Phone         *string    `json:"phone"`
+	Phone         *string    `json:"phone" extensions:"x-nullable"`
 	Role          string     `json:"role"`
-	LicenseNo     *string    `json:"license_no"`
-	LicenseClass  *string    `json:"license_class"`
-	LicenseExpiry *string    `json:"license_expiry"`
+	LicenseNo     *string    `json:"license_no" extensions:"x-nullable"`
+	LicenseClass  *string    `json:"license_class" extensions:"x-nullable"`
+	LicenseExpiry *string    `json:"license_expiry" extensions:"x-nullable"`
 	Status        string     `json:"status"`
-	CreatedAt     *time.Time `json:"created_at"`
-	UpdatedAt     *time.Time `json:"updated_at"`
+	CreatedAt     *time.Time `json:"created_at" extensions:"x-nullable"`
+	UpdatedAt     *time.Time `json:"updated_at" extensions:"x-nullable"`
 }
 
 // CreateRequest is the create body.
 type CreateRequest struct {
-	EmployeeNo    *string `json:"employee_no"`
+	EmployeeNo    *string `json:"employee_no" validate:"optional" extensions:"x-nullable"`
 	FullName      string  `json:"full_name"`
-	Phone         *string `json:"phone"`
-	Role          *string `json:"role"`
-	LicenseNo     *string `json:"license_no"`
-	LicenseClass  *string `json:"license_class"`
-	LicenseExpiry *string `json:"license_expiry"`
-	Status        *string `json:"status"`
+	Phone         *string `json:"phone" validate:"optional" extensions:"x-nullable"`
+	Role          *string `json:"role" validate:"optional" extensions:"x-nullable"`
+	LicenseNo     *string `json:"license_no" validate:"optional" extensions:"x-nullable"`
+	LicenseClass  *string `json:"license_class" validate:"optional" extensions:"x-nullable"`
+	LicenseExpiry *string `json:"license_expiry" validate:"optional" extensions:"x-nullable"`
+	Status        *string `json:"status" validate:"optional" extensions:"x-nullable"`
 }
 
 // UpdateRequest is the update body (patch-style).
 type UpdateRequest struct {
-	EmployeeNo    *string `json:"employee_no"`
-	FullName      *string `json:"full_name"`
-	Phone         *string `json:"phone"`
-	Role          *string `json:"role"`
-	LicenseNo     *string `json:"license_no"`
-	LicenseClass  *string `json:"license_class"`
-	LicenseExpiry *string `json:"license_expiry"`
-	Status        *string `json:"status"`
+	EmployeeNo    *string `json:"employee_no" validate:"optional" extensions:"x-nullable"`
+	FullName      *string `json:"full_name" validate:"optional" extensions:"x-nullable"`
+	Phone         *string `json:"phone" validate:"optional" extensions:"x-nullable"`
+	Role          *string `json:"role" validate:"optional" extensions:"x-nullable"`
+	LicenseNo     *string `json:"license_no" validate:"optional" extensions:"x-nullable"`
+	LicenseClass  *string `json:"license_class" validate:"optional" extensions:"x-nullable"`
+	LicenseExpiry *string `json:"license_expiry" validate:"optional" extensions:"x-nullable"`
+	Status        *string `json:"status" validate:"optional" extensions:"x-nullable"`
 }
 
 func fromRow(e store.Employee) DTO {

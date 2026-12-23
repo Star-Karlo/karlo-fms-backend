@@ -65,18 +65,18 @@ func (v *Valhalla) Name() string { return "valhalla" }
 // Zero fields are omitted, and Valhalla then applies its own truck defaults.
 // Units are metres and metric tonnes.
 type TruckOptions struct {
-	Height    float64 `json:"height,omitempty"`
-	Width     float64 `json:"width,omitempty"`
-	Length    float64 `json:"length,omitempty"`
-	Weight    float64 `json:"weight,omitempty"`
-	AxleLoad  float64 `json:"axle_load,omitempty"`
-	AxleCount int     `json:"axle_count,omitempty"`
-	Hazmat    bool    `json:"hazmat,omitempty"`
+	Height    float64 `json:"height,omitempty" validate:"optional"`
+	Width     float64 `json:"width,omitempty" validate:"optional"`
+	Length    float64 `json:"length,omitempty" validate:"optional"`
+	Weight    float64 `json:"weight,omitempty" validate:"optional"`
+	AxleLoad  float64 `json:"axle_load,omitempty" validate:"optional"`
+	AxleCount int     `json:"axle_count,omitempty" validate:"optional"`
+	Hazmat    bool    `json:"hazmat,omitempty" validate:"optional"`
 	// UseTolls: 0 avoids toll roads, 1 is indifferent. Left nil-by-default
 	// rather than set to 0, because a truck that avoids every toll road is NOT
 	// the fleet's behaviour and biasing the reference path would corrupt the
 	// very comparison this engine is being stood up to make.
-	UseTolls *float64 `json:"use_tolls,omitempty"`
+	UseTolls *float64 `json:"use_tolls,omitempty" validate:"optional"`
 }
 
 // WithToken sets the bearer token the service expects.
@@ -114,7 +114,7 @@ type valhallaLocation struct {
 	// Type "break" permits a stop (and a U-turn) at this location; the default
 	// "via" forbids it and can force a long detour at an endpoint sitting on
 	// the wrong side of a divided road.
-	Type string `json:"type,omitempty"`
+	Type string `json:"type,omitempty" validate:"optional"`
 	// Radius is how far around this location Valhalla may look for a road,
 	// in metres. Zero sends nothing and Valhalla snaps to the nearest edge.
 	//
@@ -125,38 +125,38 @@ type valhallaLocation struct {
 	// back — producing a correct route down the wrong road, kilometres long.
 	// A radius lets it weigh every edge in the circle and choose the one the
 	// rest of the path agrees with.
-	Radius float64 `json:"radius,omitempty"`
+	Radius float64 `json:"radius,omitempty" validate:"optional"`
 }
 
 type valhallaCostingOptions struct {
-	Truck *TruckOptions `json:"truck,omitempty"`
+	Truck *TruckOptions `json:"truck,omitempty" validate:"optional"`
 }
 
 type valhallaRouteRequest struct {
 	Locations      []valhallaLocation      `json:"locations"`
 	Costing        string                  `json:"costing"`
-	CostingOptions *valhallaCostingOptions `json:"costing_options,omitempty"`
+	CostingOptions *valhallaCostingOptions `json:"costing_options,omitempty" validate:"optional"`
 	Units          string                  `json:"units"`
 }
 
 type valhallaTraceRequest struct {
 	Shape          []valhallaShapePoint    `json:"shape"`
 	Costing        string                  `json:"costing"`
-	CostingOptions *valhallaCostingOptions `json:"costing_options,omitempty"`
+	CostingOptions *valhallaCostingOptions `json:"costing_options,omitempty" validate:"optional"`
 	Units          string                  `json:"units"`
 	// ShapeMatch "map_snap" lets Valhalla find the roads itself. The
 	// alternative, "edge_walk", assumes the input already follows the network
 	// and fails outright on ordinary GPS scatter.
 	ShapeMatch   string                `json:"shape_match"`
-	TraceOptions *valhallaTraceOptions `json:"trace_options,omitempty"`
+	TraceOptions *valhallaTraceOptions `json:"trace_options,omitempty" validate:"optional"`
 }
 
 // valhallaTraceOptions tune map matching for OUR sampling rate, which is far
 // sparser than the second-by-second input Valhalla's defaults assume.
 type valhallaTraceOptions struct {
-	BreakageDistance float64 `json:"breakage_distance,omitempty"`
-	SearchRadius     float64 `json:"search_radius,omitempty"`
-	GPSAccuracy      float64 `json:"gps_accuracy,omitempty"`
+	BreakageDistance float64 `json:"breakage_distance,omitempty" validate:"optional"`
+	SearchRadius     float64 `json:"search_radius,omitempty" validate:"optional"`
+	GPSAccuracy      float64 `json:"gps_accuracy,omitempty" validate:"optional"`
 }
 
 // valhallaBreakageDistanceM is the furthest apart two consecutive fixes may be
@@ -199,7 +199,7 @@ type valhallaShapePoint struct {
 	// Time is epoch seconds. Optional, and worth sending: timestamps let the
 	// matcher reject a path that would have required going impossibly fast
 	// between two fixes.
-	Time int64 `json:"time,omitempty"`
+	Time int64 `json:"time,omitempty" validate:"optional"`
 }
 
 type valhallaSummary struct {

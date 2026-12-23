@@ -38,13 +38,13 @@ import (
 type Hangar struct {
 	ID       int64   `json:"id"`
 	Name     string  `json:"name"`
-	Address  *string `json:"address"`
-	Phone    *string `json:"phone"`
-	Notes    *string `json:"notes"`
+	Address  *string `json:"address" extensions:"x-nullable"`
+	Phone    *string `json:"phone" extensions:"x-nullable"`
+	Notes    *string `json:"notes" extensions:"x-nullable"`
 	Lat      float64 `json:"lat"`
 	Lon      float64 `json:"lon"`
 	RadiusM  int     `json:"radius_m"`
-	Capacity *int    `json:"capacity"`
+	Capacity *int    `json:"capacity" extensions:"x-nullable"`
 	Active   bool    `json:"active"`
 	// Booked counts open service schedules pointing here; Present counts
 	// vehicles physically inside the radius right now. See the package comment:
@@ -56,14 +56,14 @@ type Hangar struct {
 // UpsertRequest is the create/update body.
 type UpsertRequest struct {
 	Name     string  `json:"name"`
-	Address  *string `json:"address"`
-	Phone    *string `json:"phone"`
-	Notes    *string `json:"notes"`
+	Address  *string `json:"address" validate:"optional" extensions:"x-nullable"`
+	Phone    *string `json:"phone" validate:"optional" extensions:"x-nullable"`
+	Notes    *string `json:"notes" validate:"optional" extensions:"x-nullable"`
 	Lat      float64 `json:"lat"`
 	Lon      float64 `json:"lon"`
-	RadiusM  *int    `json:"radius_m"`
-	Capacity *int    `json:"capacity"`
-	Active   *bool   `json:"active"`
+	RadiusM  *int    `json:"radius_m" validate:"optional" extensions:"x-nullable"`
+	Capacity *int    `json:"capacity" validate:"optional" extensions:"x-nullable"`
+	Active   *bool   `json:"active" validate:"optional" extensions:"x-nullable"`
 }
 
 // Handler serves hangar endpoints.
@@ -195,20 +195,20 @@ GROUP BY hangar_id`)
 type VehicleAtHangar struct {
 	VehicleID    int64   `json:"vehicle_id"`
 	LicensePlate string  `json:"license_plate"`
-	Component    *string `json:"component"`
-	DueAt        *string `json:"due_at"`
-	Status       *string `json:"status"`
+	Component    *string `json:"component" extensions:"x-nullable"`
+	DueAt        *string `json:"due_at" extensions:"x-nullable"`
+	Status       *string `json:"status" extensions:"x-nullable"`
 	// Present is whether the vehicle is physically here right now, which is not
 	// the same as being booked here.
 	Present bool `json:"present"`
 	// Since and DwellMin are the arrival time and how long it has been here —
 	// the difference between "it is at the workshop" and "it has been at the
 	// workshop for three days".
-	Since    *time.Time `json:"since,omitempty"`
-	DwellMin *float64   `json:"dwell_min,omitempty"`
+	Since    *time.Time `json:"since,omitempty" validate:"optional"`
+	DwellMin *float64   `json:"dwell_min,omitempty" validate:"optional"`
 	// DistanceM is how far away it is, so a no-show can be chased. Only set
 	// for vehicles that have NOT arrived.
-	DistanceM *int `json:"distance_m,omitempty"`
+	DistanceM *int `json:"distance_m,omitempty" validate:"optional"`
 }
 
 // vehicles godoc
@@ -322,13 +322,13 @@ ORDER BY s.next_due_at NULLS LAST`, id)
 type InMaintenance struct {
 	VehicleID    int64   `json:"vehicle_id"`
 	LicensePlate string  `json:"license_plate"`
-	Component    *string `json:"component"`
-	DueAt        *string `json:"due_at"`
+	Component    *string `json:"component" extensions:"x-nullable"`
+	DueAt        *string `json:"due_at" extensions:"x-nullable"`
 	Status       string  `json:"status"`
-	HangarID     *int64  `json:"hangar_id"`
-	HangarName   string  `json:"hangar_name,omitempty"`
+	HangarID     *int64  `json:"hangar_id" extensions:"x-nullable"`
+	HangarName   string  `json:"hangar_name,omitempty" validate:"optional"`
 	Present      bool    `json:"present"`
-	DistanceM    *int    `json:"distance_m,omitempty"`
+	DistanceM    *int    `json:"distance_m,omitempty" validate:"optional"`
 }
 
 // create godoc
@@ -579,7 +579,7 @@ func (h *Handler) routeToHangar(w http.ResponseWriter, r *http.Request) {
 
 	out := RouteToHangar{
 		VehicleID: vehicleID, LicensePlate: veh.LicensePlate,
-		HangarID: g.ID, HangarName: g.Name,
+		HangarID: g.ID, HangarName: g.Name, Geometry: [][2]float64{},
 	}
 
 	// Already inside the radius: skip the provider entirely. Routing a truck to

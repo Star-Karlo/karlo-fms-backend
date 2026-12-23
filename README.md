@@ -222,7 +222,8 @@ make test-integration   # go test -tags=integration ./... as fms_app
 ```
 
 They connect as `fms_app` (so RLS applies) with an Asia/Jakarta session time
-zone, and create and remove their own tenants. CI does not run them yet.
+zone, and create and remove their own tenants. Pull requests run them on an empty
+PostGIS with only the migrations applied, so a test must not rely on seed data.
 
 ## Multi-tenancy
 
@@ -255,8 +256,24 @@ apostrophe in a comment ends the quoted argument, and on 30 Oct 2026 it moved
 the lint and tidy steps out of the container and onto the CodeBuild host with
 nothing in the output saying so.
 
-`.github/workflows/ci.yml` still runs build and vet on every push to `main`,
-duplicating two of the steps above.
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`,
+so a problem shows before the merge. Its five checks have the same names as in
+the TMS services:
+
+| Check | What it runs |
+|---|---|
+| Build, test and lint | The same checks as the Test stage, plus `govulncheck` |
+| Proto contracts | `buf lint`, and `make proto` must leave the committed bindings unchanged |
+| Integration tests | All migrations on an empty PostGIS, then the integration tests |
+| OpenAPI document is current | `make swagger` must leave `cmd/api/docs` unchanged |
+| Docker build | The API image builds |
+
+`govulncheck` only reports for now; it does not fail the check. Everything
+outside the first row runs only here, so it never stops a deploy. The linter
+version is written in the file and must match `GOLANGCI_VERSION`.
+
+A field, route or response the swagger does not fully describe fails
+`cmd/api/docs/fields_test.go`, which runs with the unit tests.
 
 Deploying is the pipeline's Deploy stage, which runs once Test passes. A green
 pipeline is not proof the new code is running — check the running ECS task's

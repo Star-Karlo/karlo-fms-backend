@@ -32,9 +32,9 @@ type ClipSummaryDTO struct {
 // save failed (nothing saved, nothing still downloading). Events still
 // downloading are in none, so the three can add up to less than events.
 type EventOutcomesDTO struct {
-	EventsWithVideo  int64 `json:"events_with_video"`
-	EventsCameraDidntSend    int64 `json:"events_camera_didnt_send"`
-	EventsSaveFailed int64 `json:"events_save_failed"`
+	EventsWithVideo       int64 `json:"events_with_video"`
+	EventsCameraDidntSend int64 `json:"events_camera_didnt_send"`
+	EventsSaveFailed      int64 `json:"events_save_failed"`
 }
 
 // ClipTotalsDTO sums the window. Sizes are bytes of saved clips in S3.
@@ -68,7 +68,7 @@ type ClipDayDTO struct {
 // display name Recordings and the clip list show.
 type ClipTypeDTO struct {
 	EventOutcomesDTO
-	Code   *int   `json:"code"`
+	Code   *int   `json:"code" extensions:"x-nullable"`
 	Name   string `json:"name"`
 	Events int64  `json:"events"`
 	Clips  int64  `json:"clips"`
@@ -80,8 +80,8 @@ type ClipTypeDTO struct {
 // ClipTruckDTO is one truck. LastEvent is camera-local time, like clip_start.
 type ClipTruckDTO struct {
 	EventOutcomesDTO
-	VehicleID    *int64  `json:"vehicle_id"`
-	LicensePlate *string `json:"license_plate"`
+	VehicleID    *int64  `json:"vehicle_id" extensions:"x-nullable"`
+	LicensePlate *string `json:"license_plate" extensions:"x-nullable"`
 	Events       int64   `json:"events"`
 	Clips        int64   `json:"clips"`
 	Bytes        int64   `json:"bytes"`

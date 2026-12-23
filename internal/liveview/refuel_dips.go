@@ -121,7 +121,7 @@ func burnPct(a, b telemetry.Position, lPerKm float64, tank *float64) float64 {
 //
 // What this cannot see is fuel taken and replaced within one stop.
 func confirmThefts(ts []TheftEvent, tr []fuelPt) []TheftEvent {
-	var out []TheftEvent
+	out := []TheftEvent{}
 	for _, t := range ts {
 		k := sort.Search(len(tr), func(i int) bool { return !tr[i].p.Time.Before(t.Time) })
 		if k == 0 || k == len(tr) {

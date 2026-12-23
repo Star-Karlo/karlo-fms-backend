@@ -40,12 +40,12 @@ type Settings struct {
 	FuelPricePerLitre float64 `json:"fuel_price_per_litre"`
 	// CustomFuelPrice is the company's own price, or nil = follow the
 	// national price. On PUT, send null to follow, a number to fix it.
-	CustomFuelPrice *float64 `json:"custom_fuel_price"`
+	CustomFuelPrice *float64 `json:"custom_fuel_price" extensions:"x-nullable"`
 	FuelType        string   `json:"fuel_type"`
 	// FuelPriceSource explains where FuelPricePerLitre came from.
 	FuelPriceSource string  `json:"fuel_price_source"` // national | custom
-	FuelPriceSince  string  `json:"fuel_price_since,omitempty"`
-	FuelPriceRef    string  `json:"fuel_price_ref,omitempty"`
+	FuelPriceSince  string  `json:"fuel_price_since,omitempty" validate:"optional"`
+	FuelPriceRef    string  `json:"fuel_price_ref,omitempty" validate:"optional"`
 	IdleLph         float64 `json:"idle_lph"`
 
 	DrivingLimitMin int     `json:"driving_limit_min"`
@@ -60,8 +60,8 @@ type Settings struct {
 	ScorePeriod string         `json:"score_period" enums:"daily,weekly,monthly"`
 
 	// UpdatedAt is the last save, to the microsecond; nil = never saved.
-	UpdatedAt     *string `json:"updated_at"`
-	UpdatedByName *string `json:"updated_by_name"`
+	UpdatedAt     *string `json:"updated_at" extensions:"x-nullable"`
+	UpdatedByName *string `json:"updated_by_name" extensions:"x-nullable"`
 }
 
 // Sensors are the sensor switches.
@@ -80,7 +80,7 @@ type EventSetting struct {
 	Scored bool    `json:"scored"`
 	Weight float64 `json:"weight"`
 	// RecordingS is the evidence clip's length; nil for a driving event.
-	RecordingS *int32 `json:"recording_s"`
+	RecordingS *int32 `json:"recording_s" extensions:"x-nullable"`
 	Scope      Scope  `json:"scope"`
 }
 
@@ -107,8 +107,8 @@ type NationalPrice struct {
 	FuelType      string  `json:"fuel_type"`
 	Price         float64 `json:"price"`
 	EffectiveFrom string  `json:"effective_from"`
-	Source        string  `json:"source,omitempty"`
-	Note          string  `json:"note,omitempty"`
+	Source        string  `json:"source,omitempty" validate:"optional"`
+	Note          string  `json:"note,omitempty" validate:"optional"`
 }
 
 // fallbackPrice: only when the catalogue has no row for the fuel type at all.

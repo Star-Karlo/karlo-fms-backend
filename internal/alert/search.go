@@ -28,10 +28,10 @@ const (
 
 // SearchRequest asks for the alerts of many vehicles, each from its own start.
 type SearchRequest struct {
-	Vehicles  []SearchVehicle `json:"vehicles"`   // 1-1000, each vehicle once
-	EventKeys []string        `json:"event_keys"` // SOP event types; left out = all of them
-	Limit     *int32          `json:"limit"`      // 1-500, default 50
-	Offset    int32           `json:"offset"`
+	Vehicles  []SearchVehicle `json:"vehicles"`                                          // 1-1000, each vehicle once
+	EventKeys []string        `json:"event_keys" validate:"optional"`                    // SOP event types; left out = all of them
+	Limit     *int32          `json:"limit" validate:"optional" extensions:"x-nullable"` // 1-500, default 50
+	Offset    int32           `json:"offset" validate:"optional"`
 }
 
 // SearchVehicle is one vehicle and the time its alerts count from.

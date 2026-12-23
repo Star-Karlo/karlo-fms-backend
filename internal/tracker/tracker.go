@@ -21,17 +21,17 @@ import (
 // DTO is the JSON shape of a tracker.
 type DTO struct {
 	// Owning account — set only in the platform-admin all-accounts list.
-	TenantID   *int64  `json:"tenant_id,omitempty"`
-	TenantName *string `json:"tenant_name,omitempty"`
+	TenantID   *int64  `json:"tenant_id,omitempty" validate:"optional"`
+	TenantName *string `json:"tenant_name,omitempty" validate:"optional"`
 	ID         int64   `json:"id"`
 	Imei       string  `json:"imei"`
-	PhoneNo    *string `json:"phone_no"`
-	VehicleID  *int64  `json:"vehicle_id"`
+	PhoneNo    *string `json:"phone_no" extensions:"x-nullable"`
+	VehicleID  *int64  `json:"vehicle_id" extensions:"x-nullable"`
 	Status     string  `json:"status"`
 	// VehiclePlate is the truck this device is fitted to right now, nil when
 	// it is in stock. The id alone answers "is it linked"; the plate answers
 	// "to what", which is the question actually being asked.
-	VehiclePlate *string `json:"vehicle_plate"`
+	VehiclePlate *string `json:"vehicle_plate" extensions:"x-nullable"`
 	// IsDemo marks a copy of a device that really belongs to another account
 	// (shown here for a demo). Never paired with or written to master data.
 	IsDemo bool `json:"is_demo"`
@@ -40,18 +40,18 @@ type DTO struct {
 	// projected from master data, which is their only writer, so they are
 	// read-only here and nil for a device master data has not labelled.
 	// This is the field that separates our own trackers from a vendor's feed.
-	Owner     *string    `json:"owner"`
-	OwnerName *string    `json:"owner_name"`
-	CreatedAt *time.Time `json:"created_at"`
-	UpdatedAt *time.Time `json:"updated_at"`
+	Owner     *string    `json:"owner" extensions:"x-nullable"`
+	OwnerName *string    `json:"owner_name" extensions:"x-nullable"`
+	CreatedAt *time.Time `json:"created_at" extensions:"x-nullable"`
+	UpdatedAt *time.Time `json:"updated_at" extensions:"x-nullable"`
 }
 
 // CreateRequest is the create body.
 type CreateRequest struct {
 	Imei      string  `json:"imei"`
-	PhoneNo   *string `json:"phone_no"`
-	VehicleID *int64  `json:"vehicle_id"`
-	Status    *string `json:"status"`
+	PhoneNo   *string `json:"phone_no" validate:"optional" extensions:"x-nullable"`
+	VehicleID *int64  `json:"vehicle_id" validate:"optional" extensions:"x-nullable"`
+	Status    *string `json:"status" validate:"optional" extensions:"x-nullable"`
 	// IsDemo: this account only demos the device; its real owner is another
 	// account. Not registered in master data.
 	IsDemo bool `json:"is_demo"`
@@ -59,10 +59,10 @@ type CreateRequest struct {
 
 // UpdateRequest is the update body (patch-style).
 type UpdateRequest struct {
-	Imei    *string `json:"imei"`
-	PhoneNo *string `json:"phone_no"`
-	Status  *string `json:"status"`
-	IsDemo  *bool   `json:"is_demo"`
+	Imei    *string `json:"imei" validate:"optional" extensions:"x-nullable"`
+	PhoneNo *string `json:"phone_no" validate:"optional" extensions:"x-nullable"`
+	Status  *string `json:"status" validate:"optional" extensions:"x-nullable"`
+	IsDemo  *bool   `json:"is_demo" validate:"optional" extensions:"x-nullable"`
 }
 
 func fromRow(t store.Tracker) DTO {

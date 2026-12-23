@@ -56,7 +56,7 @@ const (
 type BatteryFinding struct {
 	VehicleID    int64    `json:"vehicle_id"`
 	LicensePlate string   `json:"license_plate"`
-	FleetGroup   string   `json:"fleet_group,omitempty"`
+	FleetGroup   string   `json:"fleet_group,omitempty" validate:"optional"`
 	BatteryV     float64  `json:"battery_v"`
 	Severity     Severity `json:"severity"`
 	// Kind separates a real battery problem from an implausible reading:
@@ -64,7 +64,7 @@ type BatteryFinding struct {
 	// parts, so collapsing them into one list wastes a trip.
 	Kind           string `json:"kind"`
 	Recommendation string `json:"recommendation"`
-	Detail         string `json:"detail,omitempty"`
+	Detail         string `json:"detail,omitempty" validate:"optional"`
 	// Scheduled reports whether a battery service is ALREADY booked for this
 	// vehicle, so the client shows "scheduled" rather than offering the action
 	// again — and so a second click cannot create a duplicate.
@@ -169,9 +169,21 @@ func (h *Handler) batteryWatch(w http.ResponseWriter, r *http.Request) {
 // ScheduleServiceRequest optionally overrides when the work is due.
 type ScheduleServiceRequest struct {
 	// DueInDays defaults by severity when omitted.
-	DueInDays *int    `json:"due_in_days"`
-	Component *string `json:"component"`
-	Note      *string `json:"note"`
+	DueInDays *int    `json:"due_in_days" validate:"optional" extensions:"x-nullable"`
+	Component *string `json:"component" validate:"optional" extensions:"x-nullable"`
+	Note      *string `json:"note" validate:"optional" extensions:"x-nullable"`
+}
+
+// BatteryService is the battery job that was booked, or the one already open.
+type BatteryService struct {
+	ScheduleID  int64    `json:"schedule_id"`
+	Created     bool     `json:"created"`
+	VehicleID   int64    `json:"vehicle_id"`
+	Component   string   `json:"component"`
+	NextDueAt   string   `json:"next_due_at"` // YYYY-MM-DD
+	BatteryV    float64  `json:"battery_v"`
+	Severity    Severity `json:"severity"`
+	AlreadyOpen bool     `json:"already_open"`
 }
 
 // scheduleBatteryService godoc
@@ -184,7 +196,7 @@ type ScheduleServiceRequest struct {
 //	@Produce		json
 //	@Param			vehicle_id	path		int							true	"vehicle id"
 //	@Param			body		body		insight.ScheduleServiceRequest	false	"optional overrides"
-//	@Success		200			{object}	map[string]interface{}
+//	@Success		200			{object}	insight.BatteryService
 //	@Failure		400			{object}	map[string]string
 //	@Failure		404			{object}	map[string]string
 //	@Router			/v1/insights/battery-watch/{vehicle_id}/schedule-service [post]
@@ -281,14 +293,14 @@ RETURNING id`, tenantID, vehicleID, component, due).Scan(&id)
 		return
 	}
 
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"schedule_id":  id,
-		"created":      created,
-		"vehicle_id":   vehicleID,
-		"component":    component,
-		"next_due_at":  due.Format("2006-01-02"),
-		"battery_v":    found.BatteryV,
-		"severity":     found.Severity,
-		"already_open": !created,
+	httpx.JSON(w, http.StatusOK, BatteryService{
+		ScheduleID:  id,
+		Created:     created,
+		VehicleID:   vehicleID,
+		Component:   component,
+		NextDueAt:   due.Format("2006-01-02"),
+		BatteryV:    found.BatteryV,
+		Severity:    found.Severity,
+		AlreadyOpen: !created,
 	})
 }

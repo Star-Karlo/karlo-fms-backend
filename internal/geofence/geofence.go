@@ -32,8 +32,8 @@ import (
 type Geofence struct {
 	ID      int64   `json:"id"`
 	Name    string  `json:"name"`
-	Address *string `json:"address"`
-	Notes   *string `json:"notes"`
+	Address *string `json:"address" extensions:"x-nullable"`
+	Notes   *string `json:"notes" extensions:"x-nullable"`
 	Lat     float64 `json:"lat"`
 	Lon     float64 `json:"lon"`
 	RadiusM float64 `json:"radius_m"`
@@ -52,13 +52,13 @@ type Geofence struct {
 // UpsertRequest is the create/update body.
 type UpsertRequest struct {
 	Name        string  `json:"name"`
-	Address     *string `json:"address"`
-	Notes       *string `json:"notes"`
+	Address     *string `json:"address" validate:"optional" extensions:"x-nullable"`
+	Notes       *string `json:"notes" validate:"optional" extensions:"x-nullable"`
 	Lat         float64 `json:"lat"`
 	Lon         float64 `json:"lon"`
 	RadiusM     float64 `json:"radius_m"`
-	MinDwellMin *int    `json:"min_dwell_min"`
-	Active      *bool   `json:"active"`
+	MinDwellMin *int    `json:"min_dwell_min" validate:"optional" extensions:"x-nullable"`
+	Active      *bool   `json:"active" validate:"optional" extensions:"x-nullable"`
 }
 
 // CreateRequest is kept as the documented name for the create body.

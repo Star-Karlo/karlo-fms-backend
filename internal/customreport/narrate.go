@@ -38,7 +38,7 @@ type Narrator interface {
 type Digest struct {
 	Title    string          `json:"title"`
 	Period   string          `json:"period"`
-	Notes    string          `json:"notes,omitempty"`
+	Notes    string          `json:"notes,omitempty" validate:"optional"`
 	Sections []SectionDigest `json:"sections"`
 }
 
@@ -52,11 +52,11 @@ type SectionDigest struct {
 	// in driver management" when that report is a ROSTER, not a changelog —
 	// empty means no drivers, not no change. A wrong reading stated fluently is
 	// exactly what this feature must not produce.
-	About   string         `json:"about,omitempty"`
+	About   string         `json:"about,omitempty" validate:"optional"`
 	Rows    int            `json:"rows"`
-	Note    string         `json:"note,omitempty"`
-	Columns []ColumnDigest `json:"columns,omitempty"`
-	Samples [][]string     `json:"sample_rows,omitempty"`
+	Note    string         `json:"note,omitempty" validate:"optional"`
+	Columns []ColumnDigest `json:"columns,omitempty" validate:"optional"`
+	Samples [][]string     `json:"sample_rows,omitempty" validate:"optional"`
 }
 
 // ColumnDigest is one column reduced to what can be said about it truthfully.
@@ -71,13 +71,13 @@ type ColumnDigest struct {
 	// factually nonsense, and stated with total confidence. The safest fix is
 	// not to hand over a number that has no meaning: if it is not in the
 	// digest, it cannot be quoted.
-	Sum *float64 `json:"sum,omitempty"`
-	Avg *float64 `json:"avg,omitempty"`
-	Min *float64 `json:"min,omitempty"`
-	Max *float64 `json:"max,omitempty"`
+	Sum *float64 `json:"sum,omitempty" validate:"optional"`
+	Avg *float64 `json:"avg,omitempty" validate:"optional"`
+	Min *float64 `json:"min,omitempty" validate:"optional"`
+	Max *float64 `json:"max,omitempty" validate:"optional"`
 
 	// Text: the values that actually dominate.
-	Top []ValueCount `json:"top,omitempty"`
+	Top []ValueCount `json:"top,omitempty" validate:"optional"`
 }
 
 type ValueCount struct {

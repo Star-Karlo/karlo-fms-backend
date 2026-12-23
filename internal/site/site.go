@@ -81,7 +81,7 @@ type Visit struct {
 	VehicleID    int64      `json:"vehicle_id"`
 	LicensePlate string     `json:"license_plate"`
 	EnteredAt    time.Time  `json:"entered_at"`
-	ExitedAt     *time.Time `json:"exited_at"`
+	ExitedAt     *time.Time `json:"exited_at" extensions:"x-nullable"`
 	// DwellMin is the finished stay's length, or — while the vehicle is still
 	// there — how long it has been there so far. The field a presence panel
 	// shows, computed here so every caller agrees on it.

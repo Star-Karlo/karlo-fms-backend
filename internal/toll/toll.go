@@ -50,7 +50,7 @@ type QuoteRequest struct {
 	// OPTIONAL, and omitting it is a normal case rather than a lapse: 47% of
 	// the legacy fleet has no axle count recorded. The response carries all
 	// five classes either way — see Quote.
-	Axles int `json:"axles,omitempty"`
+	Axles int `json:"axles,omitempty" validate:"optional"`
 }
 
 // Quote is what a journey costs at the gates.
@@ -62,17 +62,17 @@ type Quote struct {
 	// endpoint picking a class on the caller's behalf, silently, for the 47%
 	// of trucks that cannot be classified — and a toll figure becomes a
 	// driver's cash advance.
-	ByGolongan map[int]int64 `json:"by_golongan"`
+	ByGolongan map[int]int64 `json:"by_golongan" extensions:"x-nullable"` // null when no gate could be priced
 
 	// Golongan is the class implied by the axles supplied, 0 when none were.
 	// Amount is that class's figure, nil when the class is unknown — never
 	// zero, which would read as a free journey.
-	Golongan int    `json:"golongan,omitempty"`
-	Amount   *int64 `json:"amount,omitempty"`
+	Golongan int    `json:"golongan,omitempty" validate:"optional"`
+	Amount   *int64 `json:"amount,omitempty" validate:"optional"`
 
 	// Segments are the individual charges in travel order. A journey is not
 	// one transaction, and a disputed figure is argued about per gate.
-	Segments []routing.TollSegment `json:"segments,omitempty"`
+	Segments []routing.TollSegment `json:"segments,omitempty" validate:"optional"`
 
 	// UnpricedGates names gates no tariff covered.
 	//
@@ -80,7 +80,7 @@ type Quote struct {
 	// contributed nothing, so the real cost is higher by whatever they charge.
 	// Carried rather than swallowed because a caller must be able to tell a
 	// cheap route from an unmeasured one, which the figure alone cannot.
-	UnpricedGates []string `json:"unpriced_gates,omitempty"`
+	UnpricedGates []string `json:"unpriced_gates,omitempty" validate:"optional"`
 
 	// Complete is UnpricedGates being empty, stated positively so a client
 	// cannot read a missing array as "all good" by accident.

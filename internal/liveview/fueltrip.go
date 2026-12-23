@@ -516,8 +516,8 @@ func fuelPrice(province string) float64 {
 // RefuelEvent is one detected refuel (a fuel-level rise) with where + how much.
 type RefuelEvent struct {
 	Time     time.Time `json:"time"`
-	Lat      *float64  `json:"lat"`
-	Lon      *float64  `json:"lon"`
+	Lat      *float64  `json:"lat" extensions:"x-nullable"`
+	Lon      *float64  `json:"lon" extensions:"x-nullable"`
 	Address  string    `json:"address"`
 	Province string    `json:"province"`
 	Pct      float64   `json:"pct"`      // level rise
@@ -530,8 +530,8 @@ type RefuelEvent struct {
 // fuel can't explain — e.g. siphoning while parked). IsMock flags demo data.
 type TheftEvent struct {
 	Time    time.Time `json:"time"`
-	Lat     *float64  `json:"lat"`
-	Lon     *float64  `json:"lon"`
+	Lat     *float64  `json:"lat" extensions:"x-nullable"`
+	Lon     *float64  `json:"lon" extensions:"x-nullable"`
 	Address string    `json:"address"`
 	Pct     float64   `json:"pct"`     // level drop
 	Liters  float64   `json:"liters"`  // tank × pct
@@ -545,18 +545,18 @@ type FuelTrip struct {
 	DistanceKm float64 `json:"distance_km"`
 
 	FuelReadings int      `json:"fuel_readings"` // points that carried a fuel level
-	FuelStartPct *float64 `json:"fuel_start_pct"`
-	FuelEndPct   *float64 `json:"fuel_end_pct"`
+	FuelStartPct *float64 `json:"fuel_start_pct" extensions:"x-nullable"`
+	FuelEndPct   *float64 `json:"fuel_end_pct" extensions:"x-nullable"`
 
-	TankLiters    *float64 `json:"tank_liters"`     // from the vehicle record
-	FuelRatioKmpl *float64 `json:"fuel_ratio_kmpl"` // configured, for comparison
+	TankLiters    *float64 `json:"tank_liters" extensions:"x-nullable"`     // from the vehicle record
+	FuelRatioKmpl *float64 `json:"fuel_ratio_kmpl" extensions:"x-nullable"` // configured, for comparison
 
-	UsedPct    *float64 `json:"used_pct"`    // total drop (consumption), refuel-adjusted
-	UsedLiters *float64 `json:"used_liters"` // tank × used_pct (nil = no tank set)
-	CostRp     *float64 `json:"cost_rp"`     // used_liters × price
+	UsedPct    *float64 `json:"used_pct" extensions:"x-nullable"`    // total drop (consumption), refuel-adjusted
+	UsedLiters *float64 `json:"used_liters" extensions:"x-nullable"` // tank × used_pct (nil = no tank set)
+	CostRp     *float64 `json:"cost_rp" extensions:"x-nullable"`     // used_liters × price
 
-	RefuelPct    *float64      `json:"refuel_pct"`
-	RefuelLiters *float64      `json:"refuel_liters"`
+	RefuelPct    *float64      `json:"refuel_pct" extensions:"x-nullable"`
+	RefuelLiters *float64      `json:"refuel_liters" extensions:"x-nullable"`
 	RefuelEvents int           `json:"refuel_events"`
 	Refuels      []RefuelEvent `json:"refuels"` // where + how much + cost, per refuel
 
@@ -564,22 +564,22 @@ type FuelTrip struct {
 	// no toggle — because a theft is not something to opt into seeing.
 	Thefts []TheftEvent `json:"thefts"`
 
-	KmplActual     *float64 `json:"kmpl_actual"`     // distance ÷ used_liters (sensor-measured)
-	KmplConfigured *float64 `json:"kmpl_configured"` // = fuel_ratio_kmpl (echo)
+	KmplActual     *float64 `json:"kmpl_actual" extensions:"x-nullable"`     // distance ÷ used_liters (sensor-measured)
+	KmplConfigured *float64 `json:"kmpl_configured" extensions:"x-nullable"` // = fuel_ratio_kmpl (echo)
 
 	// Operating time over the window, from ignition + speed per fix.
-	EngineHours *float64 `json:"engine_hours"` // ignition-on time
-	IdleHours   *float64 `json:"idle_hours"`   // engine-on but speed ≈ 0
-	MovingHours *float64 `json:"moving_hours"` // engine-on and moving
+	EngineHours *float64 `json:"engine_hours" extensions:"x-nullable"` // ignition-on time
+	IdleHours   *float64 `json:"idle_hours" extensions:"x-nullable"`   // engine-on but speed ≈ 0
+	MovingHours *float64 `json:"moving_hours" extensions:"x-nullable"` // engine-on and moving
 
 	// Cost efficiency. Fuel cost basis is sensor-measured when a fuel sensor +
 	// tank are set (captures idle burn); otherwise the configured km/L rate
 	// (which does NOT see idle, so it under-counts on idle-heavy trips).
-	CostBasis   string   `json:"cost_basis,omitempty"` // "sensor" | "rate" | ""
-	CostPerKm   *float64 `json:"cost_per_km"`          // fuel cost ÷ distance
-	CostPerHour *float64 `json:"cost_per_hour"`        // fuel cost ÷ engine-on hours
+	CostBasis   string   `json:"cost_basis,omitempty" validate:"optional"` // "sensor" | "rate" | ""
+	CostPerKm   *float64 `json:"cost_per_km" extensions:"x-nullable"`      // fuel cost ÷ distance
+	CostPerHour *float64 `json:"cost_per_hour" extensions:"x-nullable"`    // fuel cost ÷ engine-on hours
 
-	Note string `json:"note,omitempty"`
+	Note string `json:"note,omitempty" validate:"optional"`
 }
 
 // fuelTrip godoc

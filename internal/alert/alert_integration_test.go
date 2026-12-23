@@ -404,6 +404,9 @@ func TestArchivedAlertsIntegration(t *testing.T) {
 	if a := byID[2]; a.AlarmID != nil || a.CheckedByName != nil {
 		t.Fatalf("older archive row: %+v", a)
 	}
+	if w := f.do(f.tms(), http.MethodGet, "/v1/alerts/1?occurred_at="+url.QueryEscape(at.Format(time.RFC3339)), ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"history":[]`) {
+		t.Fatalf("archived alert: %d %s, want an empty history", w.Code, w.Body)
+	}
 	l = httpx.List[DTO]{}
 	f.read("/v1/alerts?sop=1&"+from, &l)
 	if l.Total != 4 { // the new one, 1, 2 and 5

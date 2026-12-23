@@ -55,18 +55,18 @@ func (h *Handler) Routes(r chi.Router) {
 type Row struct {
 	VehicleID    int64    `json:"vehicle_id"`
 	LicensePlate string   `json:"license_plate"`
-	VehicleType  *string  `json:"vehicle_type"`
-	FleetGroup   *string  `json:"fleet_group"`
+	VehicleType  *string  `json:"vehicle_type" extensions:"x-nullable"`
+	FleetGroup   *string  `json:"fleet_group" extensions:"x-nullable"`
 	DistanceKm   float64  `json:"distance_km"`
 	IdleHours    float64  `json:"idle_hours"`
-	Kmpl         *float64 `json:"kmpl"`        // configured efficiency
-	TankLitres   *float64 `json:"tank_litres"` // configured tank size
-	Litres       *float64 `json:"litres"`      // estimated fuel used (nil = no km/L set)
-	Cost         *float64 `json:"cost"`        // estimated fuel cost
-	IdleLitres   float64  `json:"idle_litres"` // estimated fuel burned idling
-	IdleCost     float64  `json:"idle_cost"`   //
-	RangeKm      *float64 `json:"range_km"`    // full-tank range
-	Refuels      *float64 `json:"refuels"`     // litres / tank size
+	Kmpl         *float64 `json:"kmpl" extensions:"x-nullable"`        // configured efficiency
+	TankLitres   *float64 `json:"tank_litres" extensions:"x-nullable"` // configured tank size
+	Litres       *float64 `json:"litres" extensions:"x-nullable"`      // estimated fuel used (nil = no km/L set)
+	Cost         *float64 `json:"cost" extensions:"x-nullable"`        // estimated fuel cost
+	IdleLitres   float64  `json:"idle_litres"`                         // estimated fuel burned idling
+	IdleCost     float64  `json:"idle_cost"`                           //
+	RangeKm      *float64 `json:"range_km" extensions:"x-nullable"`    // full-tank range
+	Refuels      *float64 `json:"refuels" extensions:"x-nullable"`     // litres / tank size
 }
 
 // Totals sums the fleet for the header cards.

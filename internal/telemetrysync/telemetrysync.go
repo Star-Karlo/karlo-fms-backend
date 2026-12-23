@@ -539,16 +539,16 @@ func haversineKm(lat1, lon1, lat2, lon2 float64) float64 {
 
 // StateResponse is the per-vehicle accumulator snapshot.
 type StateResponse struct {
-	EngineHours  float64    `json:"engine_hours"` // cumulative hours (ignition-on)
-	OdometerKm   *float64   `json:"odometer_km"`  // latest telemetry odometer
-	BatteryV     *float64   `json:"battery_v"`    // latest external voltage (V)
-	GsmSignal    *float64   `json:"gsm_signal"`   // latest GSM signal (0-5)
-	LastSampleAt *time.Time `json:"last_sample_at"`
+	EngineHours  float64    `json:"engine_hours"`                        // cumulative hours (ignition-on)
+	OdometerKm   *float64   `json:"odometer_km" extensions:"x-nullable"` // latest telemetry odometer
+	BatteryV     *float64   `json:"battery_v" extensions:"x-nullable"`   // latest external voltage (V)
+	GsmSignal    *float64   `json:"gsm_signal" extensions:"x-nullable"`  // latest GSM signal (0-5)
+	LastSampleAt *time.Time `json:"last_sample_at" extensions:"x-nullable"`
 	// Maintenance context for the odometer: km driven since the most recent
 	// recorded service. Nil when the vehicle has no service records yet.
-	LastServiceKm  *float64 `json:"last_service_km"`
-	LastServiceAt  *string  `json:"last_service_at"` // YYYY-MM-DD
-	KmSinceService *float64 `json:"km_since_service"`
+	LastServiceKm  *float64 `json:"last_service_km" extensions:"x-nullable"`
+	LastServiceAt  *string  `json:"last_service_at" extensions:"x-nullable"` // YYYY-MM-DD
+	KmSinceService *float64 `json:"km_since_service" extensions:"x-nullable"`
 }
 
 // Handler exposes the collector's state.

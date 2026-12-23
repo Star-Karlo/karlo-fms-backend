@@ -41,7 +41,7 @@ type Claims struct {
 	// IsRoot marks the top-tier ("platform admin admin"). Only a root platform_admin
 	// may create/edit/delete other platform_admin accounts; a child platform_admin
 	// has cross-vendor visibility but its actions are bounded by its custom role.
-	IsRoot bool `json:"root,omitempty"`
+	IsRoot bool `json:"root,omitempty" validate:"optional"`
 
 	// Perms and GrantsAll carry the caller's FMS permissions AS THE SHARED IAM
 	// RESOLVED THEM, for tokens that came from there.
@@ -107,8 +107,8 @@ func (c *Claims) HasTMSPerm(key string) bool {
 type UserDTO struct {
 	ID       int64   `json:"id"`
 	Email    string  `json:"email"`
-	FullName *string `json:"full_name"`
-	Role     string  `json:"role"`
+	FullName *string `json:"full_name" extensions:"x-nullable"`
+	Role     string  `json:"role" enums:"operator,manager,admin,platform_admin"`
 	Status   string  `json:"status"`
 	TenantID int64   `json:"tenant_id"`
 	IsRoot   bool    `json:"is_root"`

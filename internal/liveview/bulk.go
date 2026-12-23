@@ -57,21 +57,21 @@ type BulkBehaviorItem struct {
 	// GPS; retry later), telemetry_timeout (reading it took too long; retry
 	// later or off-peak), telemetry_misconfigured (a problem on Karlo's side;
 	// retrying will not help), vehicle_not_found (the truck was removed).
-	Error string `json:"error,omitempty"`
+	Error string `json:"error,omitempty" validate:"optional"`
 }
 
 // failedBehavior is a failed row on the wire: the by-hull keys in the same
 // order, with null figures rather than zeros a caller could store as real.
 type failedBehavior struct {
-	HullNo         *string          `json:"hull_no"`
+	HullNo         *string          `json:"hull_no" extensions:"x-nullable"`
 	LicensePlate   string           `json:"license_plate"`
 	OverspeedLimit float64          `json:"overspeed_limit"`
 	IdleThreshold  float64          `json:"idle_threshold_min"`
-	Summary        *BehaviorSummary `json:"summary"`
+	Summary        *BehaviorSummary `json:"summary" extensions:"x-nullable"`
 	Events         []BehaviorEvent  `json:"events"`
 	Stops          []IdleStop       `json:"stops"`
-	FuelRatioKmpl  *float64         `json:"fuel_ratio_kmpl"`
-	FuelTankLiters *float64         `json:"fuel_tank_liters"`
+	FuelRatioKmpl  *float64         `json:"fuel_ratio_kmpl" extensions:"x-nullable"`
+	FuelTankLiters *float64         `json:"fuel_tank_liters" extensions:"x-nullable"`
 	Error          string           `json:"error"`
 }
 
@@ -98,19 +98,19 @@ type BulkBehaviorResponse struct {
 	// Failed names this page's trucks whose figures could not be computed (by
 	// hull number, else plate, else vehicle id); their rows carry error.
 	// Absent when every truck on the page was answered.
-	Failed []string `json:"failed,omitempty"`
+	Failed []string `json:"failed,omitempty" validate:"optional"`
 	// NotFound lists requested hull numbers that matched no vehicle.
-	NotFound []string `json:"not_found,omitempty"`
+	NotFound []string `json:"not_found,omitempty" validate:"optional"`
 	// Ambiguous maps a requested hull number to the plates of the vehicles it
 	// matched, when it matched more than one; none of them is answered.
-	Ambiguous map[string][]string `json:"ambiguous,omitempty"`
+	Ambiguous map[string][]string `json:"ambiguous,omitempty" validate:"optional"`
 	// NextCursor is passed back as `cursor` for the next page. Absent on the
 	// last page, and always absent when hull_numbers was given.
-	NextCursor string `json:"next_cursor,omitempty"`
+	NextCursor string `json:"next_cursor,omitempty" validate:"optional"`
 	// Error is set only when a stream=true response was cut short by a fault
 	// on Karlo's side: items holds what was sent, and calling again with
 	// stream=true and next_cursor as cursor continues after the last of them.
-	Error string `json:"error,omitempty"`
+	Error string `json:"error,omitempty" validate:"optional"`
 }
 
 // bulkSparseResponse is BulkBehaviorResponse with items cut to ?fields=. Its
@@ -407,9 +407,9 @@ func writeBulkStream(ctx context.Context, w http.ResponseWriter, p bulkParams,
 	}
 
 	var tail struct {
-		Failed     []string `json:"failed,omitempty"`
-		NextCursor string   `json:"next_cursor,omitempty"`
-		Error      string   `json:"error,omitempty"`
+		Failed     []string `json:"failed,omitempty" validate:"optional"`
+		NextCursor string   `json:"next_cursor,omitempty" validate:"optional"`
+		Error      string   `json:"error,omitempty" validate:"optional"`
 	}
 	var pageErr error
 	tick := time.NewTicker(streamKeepAlive)

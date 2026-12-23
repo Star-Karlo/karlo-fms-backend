@@ -532,7 +532,7 @@ type RemoveResult struct {
 	Deleted  bool `json:"deleted"`
 	// Removed counts the dependent FMS rows a hard delete destroyed, by kind,
 	// so the answer can say what was lost rather than just "ok".
-	Removed map[string]int64 `json:"removed,omitempty"`
+	Removed map[string]int64 `json:"removed,omitempty" validate:"optional"`
 }
 
 // Remove archives a vehicle, or — if it is already archived — deletes it.

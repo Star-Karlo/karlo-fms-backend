@@ -56,16 +56,16 @@ type Profile struct {
 	ID         int64   `json:"id"`
 	Name       string  `json:"name"`
 	Slug       string  `json:"slug"`
-	LegalName  *string `json:"legal_name"`
-	TaxID      *string `json:"tax_id"`
-	Address    *string `json:"address"`
-	City       *string `json:"city"`
-	Province   *string `json:"province"`
-	PostalCode *string `json:"postal_code"`
-	Country    *string `json:"country"`
-	Phone      *string `json:"phone"`
-	Email      *string `json:"email"`
-	Website    *string `json:"website"`
+	LegalName  *string `json:"legal_name" extensions:"x-nullable"`
+	TaxID      *string `json:"tax_id" extensions:"x-nullable"`
+	Address    *string `json:"address" extensions:"x-nullable"`
+	City       *string `json:"city" extensions:"x-nullable"`
+	Province   *string `json:"province" extensions:"x-nullable"`
+	PostalCode *string `json:"postal_code" extensions:"x-nullable"`
+	Country    *string `json:"country" extensions:"x-nullable"`
+	Phone      *string `json:"phone" extensions:"x-nullable"`
+	Email      *string `json:"email" extensions:"x-nullable"`
+	Website    *string `json:"website" extensions:"x-nullable"`
 	// HasLogo rather than the key: the key is an internal detail and the client
 	// only needs to know whether to show the logo or the upload prompt.
 	HasLogo bool `json:"has_logo"`
@@ -75,16 +75,16 @@ type Profile struct {
 // is optional and may be cleared by sending an empty string.
 type UpdateRequest struct {
 	Name       string  `json:"name"`
-	LegalName  *string `json:"legal_name"`
-	TaxID      *string `json:"tax_id"`
-	Address    *string `json:"address"`
-	City       *string `json:"city"`
-	Province   *string `json:"province"`
-	PostalCode *string `json:"postal_code"`
-	Country    *string `json:"country"`
-	Phone      *string `json:"phone"`
-	Email      *string `json:"email"`
-	Website    *string `json:"website"`
+	LegalName  *string `json:"legal_name" extensions:"x-nullable"`
+	TaxID      *string `json:"tax_id" extensions:"x-nullable"`
+	Address    *string `json:"address" extensions:"x-nullable"`
+	City       *string `json:"city" extensions:"x-nullable"`
+	Province   *string `json:"province" extensions:"x-nullable"`
+	PostalCode *string `json:"postal_code" extensions:"x-nullable"`
+	Country    *string `json:"country" extensions:"x-nullable"`
+	Phone      *string `json:"phone" extensions:"x-nullable"`
+	Email      *string `json:"email" extensions:"x-nullable"`
+	Website    *string `json:"website" extensions:"x-nullable"`
 }
 
 // Handler serves the company profile endpoints.
@@ -132,6 +132,13 @@ type LogoUploadRequest struct {
 	Size     int64  `json:"size"`
 }
 
+// LogoUpload is where and how to PUT the logo file.
+type LogoUpload struct {
+	UploadURL        string            `json:"upload_url"`
+	ExpiresInSeconds int               `json:"expires_in_seconds"`
+	RequiredHeaders  map[string]string `json:"required_headers"`
+}
+
 // logoUpload godoc
 //
 //	@Summary		Presigned URL for uploading the company logo (admin only)
@@ -141,7 +148,7 @@ type LogoUploadRequest struct {
 //	@Accept			json
 //	@Produce		json
 //	@Param			body	body		company.LogoUploadRequest	true	"file metadata"
-//	@Success		200		{object}	map[string]interface{}
+//	@Success		200		{object}	company.LogoUpload
 //	@Failure		400		{object}	map[string]string
 //	@Failure		503		{object}	map[string]string
 //	@Router			/v1/company/logo [post]
@@ -190,11 +197,17 @@ func (h *Handler) logoUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "could not create upload URL: "+err.Error())
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"upload_url":         signed.URL,
-		"expires_in_seconds": int(logoURLTTL.Seconds()),
-		"required_headers":   map[string]string{"Content-Type": req.MIME},
+	httpx.JSON(w, http.StatusOK, LogoUpload{
+		UploadURL:        signed.URL,
+		ExpiresInSeconds: int(logoURLTTL.Seconds()),
+		RequiredHeaders:  map[string]string{"Content-Type": req.MIME},
 	})
+}
+
+// LogoURL is a presigned link to show the company logo.
+type LogoURL struct {
+	URL              string `json:"url"`
+	ExpiresInSeconds int    `json:"expires_in_seconds"`
 }
 
 // logoURL godoc
@@ -204,7 +217,7 @@ func (h *Handler) logoUpload(w http.ResponseWriter, r *http.Request) {
 //	@Tags			company
 //	@Security		BearerAuth
 //	@Produce		json
-//	@Success		200	{object}	map[string]string
+//	@Success		200	{object}	company.LogoURL
 //	@Failure		404	{object}	map[string]string
 //	@Router			/v1/company/logo [get]
 func (h *Handler) logoURL(w http.ResponseWriter, r *http.Request) {
@@ -228,10 +241,7 @@ func (h *Handler) logoURL(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"url":                signed.URL,
-		"expires_in_seconds": int(logoDownloadTTL.Seconds()),
-	})
+	httpx.JSON(w, http.StatusOK, LogoURL{URL: signed.URL, ExpiresInSeconds: int(logoDownloadTTL.Seconds())})
 }
 
 // logoDelete godoc

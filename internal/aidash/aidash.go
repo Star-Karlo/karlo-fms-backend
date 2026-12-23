@@ -78,8 +78,8 @@ type composeRequest struct {
 }
 
 type composeResponse struct {
-	Tiles    json.RawMessage `json:"tiles" swaggertype:"object"`
-	Notes    string          `json:"notes,omitempty"`
+	Tiles    json.RawMessage `json:"tiles" swaggertype:"array,object"`
+	Notes    string          `json:"notes,omitempty" validate:"optional"`
 	Attempts int             `json:"attempts"`
 	Usage    usage           `json:"usage"`
 }

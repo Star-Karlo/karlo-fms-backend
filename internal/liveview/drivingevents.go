@@ -56,13 +56,13 @@ func axisLabel(axis string) string {
 type DrivingEvent struct {
 	Kind       string    `json:"kind"` // braking | acceleration | cornering | road_shock
 	Axis       string    `json:"axis"` // X | Y | Z
-	Gforce     *float64  `json:"gforce"`
+	Gforce     *float64  `json:"gforce" extensions:"x-nullable"`
 	Severity   string    `json:"severity"` // yellow | red | black (stored)
 	Band       string    `json:"band"`     // safe | warning | caution | critical
 	OccurredAt time.Time `json:"occurred_at"`
-	Lat        *float64  `json:"lat"`
-	Lon        *float64  `json:"lon"`
-	Speed      *float64  `json:"speed"`
+	Lat        *float64  `json:"lat" extensions:"x-nullable"`
+	Lon        *float64  `json:"lon" extensions:"x-nullable"`
+	Speed      *float64  `json:"speed" extensions:"x-nullable"`
 }
 
 // AxisSummary rolls up one axis over the window.
@@ -73,7 +73,7 @@ type AxisSummary struct {
 	Warning  int      `json:"warning"`
 	Caution  int      `json:"caution"`
 	Critical int      `json:"critical"`
-	MaxG     *float64 `json:"max_g"`
+	MaxG     *float64 `json:"max_g" extensions:"x-nullable"`
 }
 
 // DrivingHistory is the trip's harsh-event analysis.
