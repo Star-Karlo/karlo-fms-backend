@@ -13,6 +13,7 @@ import (
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/platform/httpx"
 	"github.com/karlo/fms-backend/internal/platform/mdclient"
+	"github.com/karlo/fms-backend/internal/sop"
 )
 
 // DeviceRegister is master data's device register, which knows the owner of a
@@ -49,7 +50,7 @@ func (h *Handler) takenCameras(w http.ResponseWriter, r *http.Request) (taken ma
 // camerasOfOthers: master data's primary entry names the owner. A camera it
 // gives to no company belongs to whoever links it here, demo copies aside.
 func (h *Handler) camerasOfOthers(ctx context.Context, tenantID int64) (map[string]bool, error) {
-	ids, err := h.tenantIDs(ctx)
+	ids, err := tenantIDs(ctx, h.pool)
 	if err != nil {
 		return nil, err
 	}
@@ -95,8 +96,41 @@ func (h *Handler) camerasOfOthers(ctx context.Context, tenantID int64) (map[stri
 	return taken, nil
 }
 
-func (h *Handler) tenantIDs(ctx context.Context) ([]int64, error) {
-	rows, err := h.pool.Query(ctx, `SELECT id FROM tenants`)
+// sendRecording sends the company's recording lengths to a camera it just
+// linked. Not when another company has it linked too: whose camera it is, is
+// only certain after the next device sync, and only the owner may change it.
+// A failure is logged: the link works, and recording-status lists the camera.
+func (h *Handler) sendRecording(ctx context.Context, tenantID int64, deviceID string) {
+	shared, err := h.linkedElsewhere(ctx, tenantID, deviceID)
+	if err == nil && !shared {
+		err = sop.NewRecorder(h.pool, h.tel).SendTo(ctx, tenantID, deviceID, auth.TelemetryActor(ctx, h.names))
+	}
+	if err != nil {
+		log.Printf("dashcam %s: recording length not sent (tenant %d): %v", deviceID, tenantID, err)
+	}
+}
+
+func (h *Handler) linkedElsewhere(ctx context.Context, tenantID int64, deviceID string) (bool, error) {
+	ids, err := tenantIDs(ctx, h.pool)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		if id == tenantID {
+			continue
+		}
+		var linked bool
+		if err := db.Tx(ctx, h.pool, id, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM dashcams WHERE vss_device_id = $1)`, deviceID).Scan(&linked)
+		}); err != nil || linked {
+			return linked, err
+		}
+	}
+	return false, nil
+}
+
+func tenantIDs(ctx context.Context, pool *db.Pool) ([]int64, error) {
+	rows, err := pool.Query(ctx, `SELECT id FROM tenants`)
 	if err != nil {
 		return nil, err
 	}

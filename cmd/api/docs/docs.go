@@ -1518,7 +1518,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: ` + "`" + `sop.sensor.update` + "`" + ` for ` + "`" + `sensors` + "`" + `, ` + "`" + `fuel_theft_min_l` + "`" + `, ` + "`" + `door_min_min` + "`" + ` and ` + "`" + `temp_max_c` + "`" + `; ` + "`" + `sop.driving.update` + "`" + ` for the driving limits, ` + "`" + `events` + "`" + ` and ` + "`" + `score_period` + "`" + `. The other fields are for FMS admins only. A save carries the version it was loaded with, in ` + "`" + `If-Match` + "`" + ` or else in the body's ` + "`" + `updated_at` + "`" + `; when someone saved in between it answers 412 and nothing is saved. The first save with ` + "`" + `If-Match` + "`" + ` switches the SOP on.",
+                "description": "Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: ` + "`" + `sop.sensor.update` + "`" + ` for ` + "`" + `sensors` + "`" + `, ` + "`" + `fuel_theft_min_l` + "`" + `, ` + "`" + `door_min_min` + "`" + ` and ` + "`" + `temp_max_c` + "`" + `; ` + "`" + `sop.driving.update` + "`" + ` for the driving limits, ` + "`" + `events` + "`" + ` and ` + "`" + `score_period` + "`" + `. The other fields are for FMS admins only. A save carries the version it was loaded with, in ` + "`" + `If-Match` + "`" + ` or else in the body's ` + "`" + `updated_at` + "`" + `; when someone saved in between it answers 412 and nothing is saved. The first save with ` + "`" + `If-Match` + "`" + ` switches the SOP on. A save with ` + "`" + `events` + "`" + ` also sends the recording lengths to the dashcams: to all of them when a dashcam event's ` + "`" + `recording_s` + "`" + `, ` + "`" + `active` + "`" + ` or ` + "`" + `scope` + "`" + ` changed, otherwise only to those ` + "`" + `recording-status` + "`" + ` lists in ` + "`" + `not_received` + "`" + `. The save succeeds when the dashcam service cannot be reached.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1585,6 +1585,49 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/company/sop/recording-status": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Counts each of the company's dashcams on a truck once, by its newest delivery. ` + "`" + `not_received` + "`" + ` lists the cameras the next save of the SOP's ` + "`" + `events` + "`" + ` sends to again; cameras still waiting are not in it. Every count is 0 while all dashcam events are off.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "company"
+                ],
+                "summary": "Which dashcams received the latest recording lengths",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sop.RecordingStatus"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -2550,6 +2593,104 @@ const docTemplate = `{
                             "type": "array",
                             "items": {
                                 "$ref": "#/definitions/telemetry.DashcamClip"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/dashcams/{id}/voice": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "` + "`" + `audio` + "`" + ` is raw PCM: 8000 Hz, 16-bit signed little-endian, mono, no header, at most 60 s (960000 bytes). The answer is the delivery to the camera; the message plays by itself after that. It is given up when the camera stays offline for 60 minutes. A camera holds one unplayed message, also from another company that linked it: 409 until that one has played, failed or expired. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashcams"
+                ],
+                "summary": "Have a dashcam play a recorded message in the cab",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "dashcam id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "the recording",
+                        "name": "audio",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dashcam.VoiceJob"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
                             }
                         }
                     }
@@ -10767,6 +10908,29 @@ const docTemplate = `{
                 }
             }
         },
+        "dashcam.VoiceJob": {
+            "type": "object",
+            "required": [
+                "job_id",
+                "status"
+            ],
+            "properties": {
+                "job_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "sending",
+                        "delivering",
+                        "done",
+                        "failed",
+                        "expired"
+                    ]
+                }
+            }
+        },
         "dashcam.VoiceTemplate": {
             "type": "object",
             "required": [
@@ -16048,6 +16212,63 @@ const docTemplate = `{
                 },
                 "source": {
                     "type": "string"
+                }
+            }
+        },
+        "sop.NotReceived": {
+            "type": "object",
+            "required": [
+                "license_plate",
+                "status"
+            ],
+            "properties": {
+                "license_plate": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "failed",
+                        "expired",
+                        "not_sent"
+                    ]
+                }
+            }
+        },
+        "sop.RecordingStatus": {
+            "type": "object",
+            "required": [
+                "cameras",
+                "expired",
+                "failed",
+                "not_received",
+                "pending",
+                "received"
+            ],
+            "properties": {
+                "cameras": {
+                    "description": "Cameras are the company's dashcams on a truck, without copies of another\ncompany's camera.",
+                    "type": "integer"
+                },
+                "expired": {
+                    "type": "integer"
+                },
+                "failed": {
+                    "type": "integer"
+                },
+                "not_received": {
+                    "description": "NotReceived are the cameras the next save sends to again, by plate.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sop.NotReceived"
+                    }
+                },
+                "pending": {
+                    "description": "Pending cameras get the values when they come online, within 7 days.",
+                    "type": "integer"
+                },
+                "received": {
+                    "type": "integer"
                 }
             }
         },

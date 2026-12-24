@@ -5,6 +5,7 @@
 //
 // GET /v1/company/sop    any authenticated user (the numbers explain the alerts)
 // PUT /v1/company/sop    administrators, or the TMS permission for the part sent
+// GET /v1/company/sop/recording-status    any authenticated user
 //
 // The notification engine's SOP pass reads Settings each tick; fuel & cost
 // reads fuel_price_per_litre and idle_lph.
@@ -24,6 +25,7 @@ import (
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/platform/httpx"
 	"github.com/karlo/fms-backend/internal/store"
+	"github.com/karlo/fms-backend/internal/telemetry"
 )
 
 // Settings is the wire shape.
@@ -214,17 +216,21 @@ func findRow(ctx context.Context, q *store.Queries, tenantID int64) (store.Compa
 }
 
 type Handler struct {
-	pool  *db.Pool
-	names auth.Names
+	pool     *db.Pool
+	recorder Recorder
+	names    auth.Names
 }
 
-func NewHandler(pool *db.Pool) *Handler { return &Handler{pool: pool} }
+func NewHandler(pool *db.Pool, tel *telemetry.Client) *Handler {
+	return &Handler{pool: pool, recorder: NewRecorder(pool, tel)}
+}
 
 // WithNames stores the name of whoever saves the settings.
 func (h *Handler) WithNames(n auth.Names) *Handler { h.names = n; return h }
 
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/company/sop", h.get)
+	r.Get("/v1/company/sop/recording-status", h.recordingStatus)
 	r.Get("/v1/fuel/prices", h.prices)
 	r.Put("/v1/company/sop", h.update)
 	// The catalogue is platform-wide: Karlo staff record a national price

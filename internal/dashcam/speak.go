@@ -1,14 +1,11 @@
 package dashcam
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -73,32 +70,11 @@ func telemetryError(w http.ResponseWriter, err error) {
 	httpx.ErrorCode(w, http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "", "camera platform unreachable")
 }
 
-// maxActorName leaves room for the prefix and the id in the 200 bytes the
-// telemetry service takes.
-const maxActorName = 150
-
-// actor names the caller in the telemetry service's command log. The name goes
-// with it because a TMS user has no FMS user to look up when the log is read.
-func (h *Handler) actor(ctx context.Context) string {
-	id := strconv.FormatInt(auth.UserID(ctx), 10)
-	if c, ok := auth.FromContext(ctx); ok && c.PlatformUserID != "" {
-		id = c.PlatformUserID
-	}
-	name := auth.CallerName(ctx, h.names)
-	if name == nil {
-		return fmt.Sprintf("fms:(%s)", id)
-	}
-	n := *name
-	if len(n) > maxActorName {
-		n = strings.ToValidUTF8(n[:maxActorName], "")
-	}
-	return fmt.Sprintf("fms:%s (%s)", n, id)
-}
-
 // The telemetry service puts the calling key's name in front, e.g. "staging:".
 var actorPattern = regexp.MustCompile(`(?:^|:)fms:(.+) \([^()]*\)$`)
 
-// actorName reads the name back out of actor's result, nil for any other form.
+// actorName reads the name back out of auth.TelemetryActor's result, nil for any
+// other form.
 func actorName(actor string) *string {
 	if m := actorPattern.FindStringSubmatch(actor); m != nil {
 		return &m[1]
@@ -135,7 +111,7 @@ func (h *Handler) speak(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sent, offline, err := h.tel.DashcamSpeak(r.Context(), deviceID, h.actor(r.Context()), text)
+	sent, offline, err := h.tel.DashcamSpeak(r.Context(), deviceID, auth.TelemetryActor(r.Context(), h.names), text)
 	if err != nil {
 		telemetryError(w, err)
 		return
@@ -165,7 +141,7 @@ func (h *Handler) intercom(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	url, err := h.tel.DashcamIntercomURL(r.Context(), deviceID, h.actor(r.Context()))
+	url, err := h.tel.DashcamIntercomURL(r.Context(), deviceID, auth.TelemetryActor(r.Context(), h.names))
 	if err != nil {
 		telemetryError(w, err)
 		return

@@ -42,6 +42,18 @@ FROM vehicles v
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
 WHERE v.id = ANY(@ids::bigint[]);
 
+-- name: SetRecordingJobs :exec
+-- updated_at stays: it is the version a save is checked against.
+UPDATE company_sop_settings SET recording_job_ids = @job_ids::text[] WHERE tenant_id = @tenant_id;
+
+-- name: ListOwnCameras :many
+-- The company's dashcams on a truck. A demo copy is another company's camera,
+-- which only its owner may change.
+SELECT d.vss_device_id, v.id AS vehicle_id, v.license_plate
+FROM dashcams d JOIN vehicles v ON v.id = d.vehicle_id
+WHERE d.tenant_id = @tenant_id AND NOT d.is_demo
+ORDER BY v.license_plate, d.vss_device_id;
+
 -- name: ListSopEnabledTenants :many
 SELECT * FROM company_sop_settings WHERE sop_enabled;
 

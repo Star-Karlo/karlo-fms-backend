@@ -20,10 +20,15 @@ import (
 	"github.com/karlo/fms-backend/internal/telemetry"
 )
 
-// voiceAPI mounts the routes as cmd/api does and returns a caller of them.
-func voiceAPI(t *testing.T, h *Handler) func(c *auth.Claims, method, target, body string) *httptest.ResponseRecorder {
+// voiceRouter mounts the routes as cmd/api does.
+func voiceRouter(h *Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Group(func(g chi.Router) { g.Use(features.NewHandler(h.pool).RequireFeature("dashcams")); h.VoiceRoutes(g) })
+	return r
+}
+
+func voiceAPI(t *testing.T, h *Handler) func(c *auth.Claims, method, target, body string) *httptest.ResponseRecorder {
+	r := voiceRouter(h)
 	return func(c *auth.Claims, method, target, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, target, strings.NewReader(body))
 		w := httptest.NewRecorder()
