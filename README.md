@@ -268,7 +268,7 @@ the TMS services:
 | OpenAPI document is current | `make swagger` must leave `cmd/api/docs` unchanged |
 | Docker build | The API image builds |
 
-`govulncheck` only reports for now; it does not fail the check. Everything
+`govulncheck` fails the check when a known vulnerability affects the code. Everything
 outside the first row runs only here, so it never stops a deploy. The linter
 version is written in the file and must match `GOLANGCI_VERSION`.
 
