@@ -42,6 +42,7 @@ import (
 	"github.com/karlo/fms-backend/internal/driver"
 	"github.com/karlo/fms-backend/internal/driverscore"
 	"github.com/karlo/fms-backend/internal/driversync"
+	"github.com/karlo/fms-backend/internal/drivingscore"
 	"github.com/karlo/fms-backend/internal/features"
 	"github.com/karlo/fms-backend/internal/fleetgroup"
 	"github.com/karlo/fms-backend/internal/fuel"
@@ -326,7 +327,10 @@ func main() {
 	scorecardH := scorecard.NewHandler(pool)
 	trackingH := trackinglink.NewHandler(pool, liveSvc)
 	dashcamH := dashcam.NewHandler(ctx, pool, tel, cfg.AWSRegion).WithMasterData(mdWriter, companyDir).
-		WithTenantBuckets(cfg.DashcamAutosave.Buckets)
+		WithTenantBuckets(cfg.DashcamAutosave.Buckets).WithNames(names)
+	if mdRead != nil {
+		dashcamH.WithDeviceRegister(mdRead)
+	}
 	featureH := features.NewHandler(pool).WithAutosaveTenants(cfg.DashcamAutosave.Tenants)
 	rolesH := roles.NewHandler(pool)
 	platformH := platformadmin.NewHandler(pool, liveSvc).WithMasterData(mdWriter).WithResolver(companyDir).WithSyncWakers(syncWakers...).WithAuthUpstream(authUp).WithCatalog(cat).WithMasterDataClient(mdRead)
@@ -566,8 +570,11 @@ func main() {
 		gated(pr, chain(featureH.RequireFeature("license"), rolesH.RequireRW("license.view", "license.manage")), licenseH.Routes)
 		gated(pr, chain(featureH.RequireFeature("maintenance"), rolesH.RequireRW("maintenance.view", "maintenance.manage")), maintenanceH.Routes)
 		scorecardH.Routes(pr)
+		drivingscore.NewHandler(pool).Routes(pr)
 		gated(pr, chain(featureH.RequireFeature("share_link"), rolesH.Require("share_link.view")), trackingH.Routes)
 		gated(pr, chain(featureH.RequireFeature("dashcams"), rolesH.RequireOrTMS("dashcams.manage", "dispatch.incident.read")), dashcamH.ReadRoutes)
+		// No permission here: a TMS planner has none of FMS's, and each write checks its own.
+		gated(pr, featureH.RequireFeature("dashcams"), dashcamH.VoiceRoutes)
 		gated(pr, chain(featureH.RequireFeature("dashcams"), rolesH.Require("dashcams.manage")), dashcamH.Routes)
 		featureH.Routes(pr)
 		apiTokenH.Routes(pr)

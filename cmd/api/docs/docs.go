@@ -485,6 +485,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "integer",
+                        "description": "only alerts of this driver, on any truck: whoever was assigned to the truck when the alert was raised",
+                        "name": "driver_id",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
                         "name": "from",
@@ -1729,6 +1735,167 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/dashcam-voice-templates": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashcams"
+                ],
+                "summary": "The company's voice message templates",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_VoiceTemplate"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Trimmed, 1 to 120 characters, unique in the company ignoring case. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashcams"
+                ],
+                "summary": "Save a voice message template",
+                "parameters": [
+                    {
+                        "description": "the message",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dashcam.VoiceText"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dashcam.VoiceTemplate"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/dashcam-voice-templates/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
+                "tags": [
+                    "dashcams"
+                ],
+                "summary": "Delete a voice message template",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "template id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/dashcams": {
             "get": {
                 "security": [
@@ -1758,6 +1925,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "409 when the vehicle already has a dashcam, or when another company has this camera: only Karlo staff may link that one.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1794,6 +1962,15 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -1805,7 +1982,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live from the telemetry service, annotated with whether each device is already linked here.",
+                "description": "Live from the telemetry service, annotated with whether each device is already linked here. Leaves out cameras another company has, except for Karlo staff.",
                 "produces": [
                     "application/json"
                 ],
@@ -1953,6 +2130,73 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/dashcams/{id}/commands": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first, taken from the camera's last 200 commands of any kind. ` + "`" + `outcome` + "`" + ` is ok when the camera accepted it. ` + "`" + `actor_name` + "`" + ` is null for a command that was not sent from FMS or TMS.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashcams"
+                ],
+                "summary": "Voice messages and calls sent to a dashcam",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "dashcam id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "how many (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/dashcams/{id}/download": {
             "post": {
                 "security": [
@@ -2063,6 +2307,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/dashcams/{id}/intercom": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Open it at once in a frame that allows the microphone, and do not store it: the page starts the call as it loads. One talker per camera at a time. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashcams"
+                ],
+                "summary": "Page of a live call with the driver",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "dashcam id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dashcam.IntercomURL"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/dashcams/{id}/live": {
             "get": {
                 "security": [
@@ -2103,6 +2417,97 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dashcam.LiveURL"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/dashcams/{id}/speak": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Trimmed, 1 to 120 characters. An offline camera gets nothing and nothing is queued: ` + "`" + `sent` + "`" + ` is false and ` + "`" + `offline` + "`" + ` true. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashcams"
+                ],
+                "summary": "Have a dashcam read a text aloud in the cab now",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "dashcam id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "the message",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dashcam.VoiceText"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dashcam.SpeakResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -2756,6 +3161,77 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/driving-score": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "100 minus the weights of the driver's SOP events in the company's current score period, on any truck, never below 0. An event counts when its type is switched on and its own truck is in the type's scope; alerts marked as a false alarm still count. Alerts of one type within 5 minutes of the last one counted are the same event.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "drivers"
+                ],
+                "summary": "Driving score of a truck's current driver",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "the truck whose current driver is scored",
+                        "name": "vehicle_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            7,
+                            30
+                        ],
+                        "type": "integer",
+                        "description": "add one score per day for the last N days, today included",
+                        "name": "days",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/drivingscore.Score"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -10018,6 +10494,58 @@ const docTemplate = `{
                 }
             }
         },
+        "dashcam.CommandDTO": {
+            "type": "object",
+            "required": [
+                "actor_name",
+                "at",
+                "error",
+                "id",
+                "kind",
+                "outcome",
+                "speak",
+                "text"
+            ],
+            "properties": {
+                "actor_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "at": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "intercom"
+                    ]
+                },
+                "outcome": {
+                    "type": "string",
+                    "enum": [
+                        "ok",
+                        "offline",
+                        "failed"
+                    ]
+                },
+                "speak": {
+                    "type": "boolean",
+                    "x-nullable": true
+                },
+                "text": {
+                    "type": "string",
+                    "x-nullable": true
+                }
+            }
+        },
         "dashcam.DTO": {
             "type": "object",
             "required": [
@@ -10195,6 +10723,17 @@ const docTemplate = `{
                 }
             }
         },
+        "dashcam.IntercomURL": {
+            "type": "object",
+            "required": [
+                "url"
+            ],
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "dashcam.LiveURL": {
             "type": "object",
             "required": [
@@ -10203,6 +10742,65 @@ const docTemplate = `{
             "properties": {
                 "url": {
                     "type": "string"
+                }
+            }
+        },
+        "dashcam.SpeakResult": {
+            "type": "object",
+            "required": [
+                "command_id",
+                "offline",
+                "sent"
+            ],
+            "properties": {
+                "command_id": {
+                    "description": "CommandID is the message's id in the history; nil because the telemetry\nservice does not return it.",
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "offline": {
+                    "description": "Offline: the camera was offline, so nothing was sent or queued.",
+                    "type": "boolean"
+                },
+                "sent": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "dashcam.VoiceTemplate": {
+            "type": "object",
+            "required": [
+                "created_at",
+                "created_by_name",
+                "id",
+                "text"
+            ],
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "dashcam.VoiceText": {
+            "type": "object",
+            "required": [
+                "text"
+            ],
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "minLength": 1
                 }
             }
         },
@@ -10470,6 +11068,166 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "x-nullable": true
+                }
+            }
+        },
+        "drivingscore.Day": {
+            "type": "object",
+            "required": [
+                "dashcam",
+                "date",
+                "driving",
+                "score"
+            ],
+            "properties": {
+                "dashcam": {
+                    "type": "integer"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "driving": {
+                    "type": "integer"
+                },
+                "score": {
+                    "type": "number"
+                }
+            }
+        },
+        "drivingscore.Driver": {
+            "type": "object",
+            "required": [
+                "id",
+                "master_data_id",
+                "name"
+            ],
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "master_data_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "drivingscore.Event": {
+            "type": "object",
+            "required": [
+                "applies",
+                "count",
+                "group",
+                "key",
+                "points",
+                "scored",
+                "weight"
+            ],
+            "properties": {
+                "applies": {
+                    "description": "Applies: the type is switched on and the asked truck is in its scope.",
+                    "type": "boolean"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "group": {
+                    "type": "string",
+                    "enum": [
+                        "driving",
+                        "dashcam"
+                    ]
+                },
+                "key": {
+                    "type": "string"
+                },
+                "points": {
+                    "type": "number"
+                },
+                "scored": {
+                    "type": "boolean"
+                },
+                "weight": {
+                    "type": "number"
+                }
+            }
+        },
+        "drivingscore.Score": {
+            "type": "object",
+            "required": [
+                "band",
+                "deduction",
+                "driver",
+                "events",
+                "from",
+                "license_plate",
+                "period",
+                "score",
+                "to",
+                "vehicle_id"
+            ],
+            "properties": {
+                "band": {
+                    "type": "string",
+                    "enum": [
+                        "good",
+                        "warning",
+                        "bad"
+                    ],
+                    "x-nullable": true
+                },
+                "daily": {
+                    "description": "Daily is left out unless days is sent, and empty without a driver.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/drivingscore.Day"
+                    }
+                },
+                "deduction": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "driver": {
+                    "description": "Driver is nil when the truck has none; there is no score then.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/drivingscore.Driver"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "events": {
+                    "description": "Events always holds the ten event types, in a fixed order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/drivingscore.Event"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "license_plate": {
+                    "type": "string"
+                },
+                "period": {
+                    "type": "string",
+                    "enum": [
+                        "daily",
+                        "weekly",
+                        "monthly"
+                    ]
+                },
+                "score": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "to": {
+                    "type": "string"
+                },
+                "vehicle_id": {
+                    "type": "integer"
                 }
             }
         },
@@ -10964,6 +11722,24 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO": {
+            "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashcam.CommandDTO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_DTO": {
             "type": "object",
             "required": [
@@ -10993,6 +11769,24 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dashcam.EvidenceDTO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_VoiceTemplate": {
+            "type": "object",
+            "required": [
+                "items",
+                "total"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashcam.VoiceTemplate"
                     }
                 },
                 "total": {

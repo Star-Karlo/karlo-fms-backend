@@ -328,10 +328,13 @@ type Tracker struct {
 	CurrentVehicleID string // master-data vehicle id; empty when in stock
 	FittedAt         time.Time
 	Deleted          bool
+	// IsPrimary marks the one entry that is the hardware when several companies
+	// registered the same device id; the others are copies.
+	IsPrimary bool
 }
 
 // ListTrackers pages every device master data holds for a company (both
-// kinds when kind is empty).
+// kinds when kind is empty). An empty company lists every company's devices.
 func (c *Client) ListTrackers(ctx context.Context, companyID, kind string) ([]Tracker, error) {
 	var out []Tracker
 	for page := int32(0); ; page++ {
@@ -359,6 +362,7 @@ func (c *Client) ListTrackers(ctx context.Context, companyID, kind string) ([]Tr
 				CurrentVehicleID: t.GetCurrentVehicleId(),
 				FittedAt:         t.GetFittedAt().AsTime(),
 				Deleted:          t.GetDeleted(),
+				IsPrimary:        t.GetIsPrimary(),
 			})
 		}
 		// Same stop rule as ListVehicles.

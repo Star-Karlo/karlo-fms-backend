@@ -69,3 +69,15 @@ func TestMatchQ(t *testing.T) {
 		t.Error("expected no match when plate is nil")
 	}
 }
+
+func TestMatchNoTextDriver(t *testing.T) {
+	c := &coldAlert{DriverID: ip(7)}
+	for driver, want := range map[int64]bool{7: true, 8: false} {
+		if got := (alertFilter{driverID: ip(driver)}).matchNoText(c); got != want {
+			t.Errorf("driver %d: %v, want %v", driver, got, want)
+		}
+	}
+	if (alertFilter{driverID: ip(7)}).matchNoText(&coldAlert{}) {
+		t.Error("an alert without a driver matched a driver filter")
+	}
+}

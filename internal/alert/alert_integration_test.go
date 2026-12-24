@@ -274,7 +274,7 @@ func TestFollowUpIntegration(t *testing.T) {
 		VALUES ($1, $2, $3, 'DMS_PHONE', now(), '{"alarm_id":"A-1"}') RETURNING id`, v, driver)
 	path := fmt.Sprintf("/v1/alerts/%d/check", a)
 	const body = `{"check_status":"followed_up","note":"called"}`
-	planner := f.tms(permFollowUp)
+	planner := f.tms(PermFollowUp)
 
 	check := func(c *auth.Claims, body string) DTO {
 		t.Helper()
@@ -301,7 +301,7 @@ func TestFollowUpIntegration(t *testing.T) {
 	}
 
 	f.refused(f.do(f.tms("dispatch.incident.read"), http.MethodPatch, path, body), http.StatusForbidden, "FORBIDDEN", "")
-	notEntitled := f.tms(permFollowUp)
+	notEntitled := f.tms(PermFollowUp)
 	notEntitled.TMS.Features = nil
 	f.refused(f.do(notEntitled, http.MethodPatch, path, body), http.StatusForbidden, "FORBIDDEN", "")
 	f.refused(f.do(planner, http.MethodPatch, path, `{"check_status":"done"}`), http.StatusBadRequest, "INVALID_CHECK_STATUS", "check_status")
@@ -315,8 +315,8 @@ func TestMarkAllReadIntegration(t *testing.T) {
 	f := newFixture(t)
 	v := f.truck("B 2 T", "", "", nil)
 	followed, done := f.alert(v, "DMS_PHONE", time.Now()), f.alert(v, "DMS_PHONE", time.Now())
-	f.do(f.tms(permFollowUp), http.MethodPatch, fmt.Sprintf("/v1/alerts/%d/check", followed), `{"check_status":"followed_up","note":"called"}`)
-	f.do(f.tms(permFollowUp), http.MethodPatch, fmt.Sprintf("/v1/alerts/%d/check", done), `{"check_status":"checked"}`)
+	f.do(f.tms(PermFollowUp), http.MethodPatch, fmt.Sprintf("/v1/alerts/%d/check", followed), `{"check_status":"followed_up","note":"called"}`)
+	f.do(f.tms(PermFollowUp), http.MethodPatch, fmt.Sprintf("/v1/alerts/%d/check", done), `{"check_status":"checked"}`)
 
 	list := func() map[int64]DTO {
 		var l httpx.List[DTO]
@@ -412,4 +412,23 @@ func TestArchivedAlertsIntegration(t *testing.T) {
 	if l.Total != 4 { // the new one, 1, 2 and 5
 		t.Fatalf("sop=1 across the archive: %d %+v", l.Total, l.Items)
 	}
+}
+
+func TestAlertsOfOneDriverIntegration(t *testing.T) {
+	f := newFixture(t)
+	a, b := f.truck("B 1 DRV", "", "", nil), f.truck("B 2 DRV", "", "", nil)
+	driver := f.id(`INSERT INTO employees (tenant_id, full_name) VALUES ($1, 'Ahmad') RETURNING id`)
+	now := time.Now()
+	first, second, other := f.alert(a, "SOP_OVERSPEED", now.Add(-time.Hour)), f.alert(b, "DMS_PHONE", now), f.alert(a, "SOP_OVERSPEED", now)
+	dbtest.Exec(t, f.pool, f.tenant, `UPDATE alerts SET driver_id = $1 WHERE id <> $2`, driver, other)
+
+	var l struct {
+		Total int64
+		Items []DTO
+	}
+	f.read(fmt.Sprintf("/v1/alerts?sop=1&driver_id=%d", driver), &l)
+	if l.Total != 2 || len(l.Items) != 2 || l.Items[0].ID != second || l.Items[1].ID != first || *l.Items[0].DriverName != "Ahmad" {
+		t.Fatalf("alerts of the driver: %+v", l)
+	}
+	f.refused(f.do(f.tms(), http.MethodGet, "/v1/alerts?driver_id=x", ""), http.StatusBadRequest, "INVALID_QUERY", "driver_id")
 }

@@ -400,8 +400,8 @@ message ListTrucksRequest {
 }
 
 message ListTrackersRequest {
-  // Empty lists Karlo's own stock (devices with no company), which only a
-  // service caller sees.
+  // Empty lists every company's devices, and Karlo's own stock (devices with
+  // no company), which only a service caller sees.
   string company_id = 1;
   // "gps" or "dashcam"; empty for both.
   string kind = 2;
@@ -485,6 +485,9 @@ message Tracker {
   bool deleted = 15;
   google.protobuf.Timestamp created_at = 16;
   google.protobuf.Timestamp updated_at = 17;
+  // Several companies may register one device_id. True on the single entry
+  // that is the hardware; the others are copies and can't be fitted.
+  bool is_primary = 18;
 }
 
 message ListTrucksResponse {

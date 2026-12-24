@@ -57,7 +57,7 @@ func (c *coldAlert) toDTO() DTO {
 // alertFilter mirrors the SQL WHERE of ListAlerts, for filtering cold rows in Go.
 type alertFilter struct {
 	q, checkStatus, deviceSource, severity, alertCode string
-	vehicleID                                         *int64
+	vehicleID, driverID                               *int64
 	sop                                               bool
 }
 
@@ -76,6 +76,9 @@ func (f alertFilter) matchNoText(c *coldAlert) bool {
 		return false
 	}
 	if f.vehicleID != nil && (c.VehicleID == nil || *c.VehicleID != *f.vehicleID) {
+		return false
+	}
+	if f.driverID != nil && (c.DriverID == nil || *c.DriverID != *f.driverID) {
 		return false
 	}
 	return true

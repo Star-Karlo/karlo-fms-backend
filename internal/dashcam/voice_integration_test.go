@@ -1,0 +1,176 @@
+//go:build integration
+
+package dashcam
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/karlo/fms-backend/internal/auth"
+	"github.com/karlo/fms-backend/internal/features"
+	"github.com/karlo/fms-backend/internal/platform/authctx"
+	"github.com/karlo/fms-backend/internal/platform/dbtest"
+	"github.com/karlo/fms-backend/internal/telemetry"
+)
+
+// voiceAPI mounts the routes as cmd/api does and returns a caller of them.
+func voiceAPI(t *testing.T, h *Handler) func(c *auth.Claims, method, target, body string) *httptest.ResponseRecorder {
+	r := chi.NewRouter()
+	r.Group(func(g chi.Router) { g.Use(features.NewHandler(h.pool).RequireFeature("dashcams")); h.VoiceRoutes(g) })
+	return func(c *auth.Claims, method, target, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, strings.NewReader(body))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req.WithContext(auth.WithClaims(req.Context(), c)))
+		return w
+	}
+}
+
+func planner(tenant int64, perms ...string) *auth.Claims {
+	return &auth.Claims{TenantID: tenant, Role: auth.RoleOperator, FallbackRank: true, PlatformUserID: "rina", Features: []string{"dashcams"},
+		TMS: &authctx.ProductAccess{Permissions: perms, Features: []string{"dispatch"}}}
+}
+
+func wantError(t *testing.T, w *httptest.ResponseRecorder, status int, code, field string) {
+	t.Helper()
+	var e struct{ Error, Code, Field string }
+	_ = json.Unmarshal(w.Body.Bytes(), &e)
+	if w.Code != status || e.Code != code || e.Field != field || e.Error == "" {
+		t.Errorf("got %d %s, want %d %s %q", w.Code, w.Body, status, code, field)
+	}
+}
+
+func TestVoiceTemplatesIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a, b := dbtest.Tenant(t, pool, "templates A"), dbtest.Tenant(t, pool, "templates B")
+	do := voiceAPI(t, (&Handler{pool: pool}).WithNames(people{"rina": "Rina Planner"}))
+	const path = "/v1/dashcam-voice-templates"
+	rina, reader, foreign := planner(a, "dispatch.incident.followUp"), planner(a, "dispatch.incident.read"), planner(b, "dispatch.incident.followUp")
+
+	w := do(rina, http.MethodPost, path, `{"text":"  Pak, mohon istirahat  "}`)
+	var made VoiceTemplate
+	if err := json.Unmarshal(w.Body.Bytes(), &made); err != nil || w.Code != http.StatusCreated || made.Text != "Pak, mohon istirahat" || *made.CreatedByName != "Rina Planner" || made.CreatedAt.IsZero() {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	wantError(t, do(rina, http.MethodPost, path, `{"text":"PAK, mohon istirahat"}`), http.StatusConflict, "TEMPLATE_DUPLICATE", "text")
+	for _, body := range []string{`{"text":"  "}`, `{"text":"` + strings.Repeat("a", 121) + `"}`, `not json`} {
+		wantError(t, do(rina, http.MethodPost, path, body), http.StatusBadRequest, "TEMPLATE_INVALID", "text")
+	}
+	if w := do(rina, http.MethodPost, path, `{"text":"`+strings.Repeat("é", 120)+`"}`); w.Code != http.StatusCreated {
+		t.Errorf("120 characters: %d %s", w.Code, w.Body)
+	}
+	if w := do(foreign, http.MethodPost, path, `{"text":"Pak, mohon istirahat"}`); w.Code != http.StatusCreated {
+		t.Errorf("the same text in another company: %d %s", w.Code, w.Body)
+	}
+
+	one := fmt.Sprintf("%s/%d", path, made.ID)
+	wantError(t, do(reader, http.MethodPost, path, `{"text":"x"}`), http.StatusForbidden, "FORBIDDEN", "")
+	wantError(t, do(reader, http.MethodDelete, one, ""), http.StatusForbidden, "FORBIDDEN", "")
+	wantError(t, do(foreign, http.MethodDelete, one, ""), http.StatusNotFound, "TEMPLATE_NOT_FOUND", "")
+
+	var l struct {
+		Items []VoiceTemplate
+		Total int
+	}
+	if w := do(reader, http.MethodGet, path, ""); json.Unmarshal(w.Body.Bytes(), &l) != nil || l.Total != 2 || len(l.Items) != 2 || l.Items[0].ID != made.ID {
+		t.Errorf("list: %d %s", w.Code, w.Body)
+	}
+	if w := do(rina, http.MethodDelete, one, ""); w.Code != http.StatusNoContent {
+		t.Errorf("delete: %d %s", w.Code, w.Body)
+	}
+	wantError(t, do(rina, http.MethodDelete, one, ""), http.StatusNotFound, "TEMPLATE_NOT_FOUND", "")
+
+	noCamera := planner(a, "dispatch.incident.followUp")
+	noCamera.Perms, noCamera.Features = []string{}, []string{}
+	if w := do(noCamera, http.MethodGet, path, ""); w.Code != http.StatusForbidden {
+		t.Errorf("a company without dashcams: %d", w.Code)
+	}
+}
+
+func TestSpeakAndCallIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a, b := newFleet(t, pool, "speak A"), newFleet(t, pool, "speak B")
+	cam, foreignCam := dbtest.QueryID(t, pool, a.tenant, `SELECT id FROM dashcams`), dbtest.QueryID(t, pool, b.tenant, `SELECT id FROM dashcams`)
+	online, down := true, false
+	var got map[string]any
+	var calledBy string
+	tel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base := "/v1/dashcams/" + a.device
+		switch {
+		case down:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case r.Method == http.MethodPost && r.URL.Path == base+"/text":
+			got = nil
+			_ = json.NewDecoder(r.Body).Decode(&got)
+			_ = json.NewEncoder(w).Encode(map[string]bool{"sent": online, "offline": !online})
+		case r.URL.Path == base+"/intercom":
+			calledBy = r.URL.Query().Get("actor")
+			_, _ = w.Write([]byte(`{"url":"https://camera.invalid/call"}`))
+		case r.URL.Path == base+"/commands" && r.URL.Query().Get("limit") == "200":
+			rows := []string{}
+			for i := range 50 {
+				rows = append(rows, fmt.Sprintf(`{"id":%d,"kind":"setting_values","actor":"fms:sop (1)","request":{"values":{"dms.phone.pre_record_s":8}},"outcome":"ok","error":null,"at":"2026-12-20T08:00:00Z"}`, 100-i))
+			}
+			rows = append(rows,
+				`{"id":9,"kind":"text","actor":"staging:fms:Rina Planner (u1)","request":{"content":"Pak, istirahat","speak":true},"outcome":"failed","error":"camera busy","at":"2026-12-20T07:00:00Z"}`,
+				`{"id":8,"kind":"intercom","actor":"fms:user:42","outcome":"ok","error":null,"at":"2026-12-20T06:00:00Z"}`)
+			_, _ = w.Write([]byte("[" + strings.Join(rows, ",") + "]"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer tel.Close()
+	h := (&Handler{pool: pool, tel: telemetry.NewClient(tel.URL, "", 5*time.Second)}).WithNames(people{"rina": "Rina Planner"})
+	do := voiceAPI(t, h)
+	rina, reader := planner(a.tenant, "dispatch.incident.followUp"), planner(a.tenant, "dispatch.incident.read")
+	path := func(id int64, what string) string { return fmt.Sprintf("/v1/dashcams/%d/%s", id, what) }
+
+	if w := do(rina, http.MethodPost, path(cam, "speak"), `{"text":" Pak, istirahat "}`); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"sent":true,"offline":false,"command_id":null}` {
+		t.Errorf("speak: %d %s", w.Code, w.Body)
+	}
+	if got["content"] != "Pak, istirahat" || got["speak"] != true || got["actor"] != "fms:Rina Planner (rina)" {
+		t.Errorf("sent to telemetry: %v", got)
+	}
+	online = false
+	if w := do(rina, http.MethodPost, path(cam, "speak"), `{"text":"x"}`); strings.TrimSpace(w.Body.String()) != `{"sent":false,"offline":true,"command_id":null}` {
+		t.Errorf("speak to an offline camera: %d %s", w.Code, w.Body)
+	}
+	if w := do(rina, http.MethodGet, path(cam, "intercom"), ""); strings.TrimSpace(w.Body.String()) != `{"url":"https://camera.invalid/call"}` || calledBy != "fms:Rina Planner (rina)" {
+		t.Errorf("intercom: %d %s, by %q", w.Code, w.Body, calledBy)
+	}
+
+	w := do(reader, http.MethodGet, path(cam, "commands"), "")
+	want := `{"items":[` +
+		`{"id":9,"kind":"text","text":"Pak, istirahat","speak":true,"at":"2026-12-20T07:00:00Z","outcome":"failed","error":"camera busy","actor_name":"Rina Planner"},` +
+		`{"id":8,"kind":"intercom","text":null,"speak":null,"at":"2026-12-20T06:00:00Z","outcome":"ok","error":null,"actor_name":null}],"total":2}`
+	if strings.TrimSpace(w.Body.String()) != want {
+		t.Errorf("commands: %d %s\nwant %s", w.Code, w.Body, want)
+	}
+	var l httpxList
+	if w := do(reader, http.MethodGet, path(cam, "commands")+"?limit=1", ""); json.Unmarshal(w.Body.Bytes(), &l) != nil || l.Total != 1 || l.Items[0].ID != 9 {
+		t.Errorf("one command: %s", w.Body)
+	}
+
+	console := &auth.Claims{TenantID: a.tenant, Role: auth.RoleOperator, Perms: []string{"vehicles.view"}, Features: []string{"dashcams"}}
+	if w := do(console, http.MethodPost, path(cam, "speak"), `{"text":"x"}`); w.Code != http.StatusOK {
+		t.Errorf("an FMS operator: %d %s", w.Code, w.Body)
+	}
+	wantError(t, do(reader, http.MethodPost, path(cam, "speak"), `{"text":"x"}`), http.StatusForbidden, "FORBIDDEN", "")
+	wantError(t, do(reader, http.MethodGet, path(cam, "intercom"), ""), http.StatusForbidden, "FORBIDDEN", "")
+	wantError(t, do(rina, http.MethodPost, path(cam, "speak"), `{"text":"`+strings.Repeat("a", 121)+`"}`), http.StatusBadRequest, "SPEAK_INVALID", "text")
+	wantError(t, do(rina, http.MethodPost, path(foreignCam, "speak"), `{"text":"x"}`), http.StatusNotFound, "DASHCAM_NOT_FOUND", "")
+	for _, what := range []string{"intercom", "commands"} {
+		wantError(t, do(rina, http.MethodGet, path(foreignCam, what), ""), http.StatusNotFound, "DASHCAM_NOT_FOUND", "")
+	}
+	down = true
+	wantError(t, do(rina, http.MethodPost, path(cam, "speak"), `{"text":"x"}`), http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "")
+	for _, what := range []string{"intercom", "commands"} {
+		wantError(t, do(rina, http.MethodGet, path(cam, what), ""), http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "")
+	}
+}

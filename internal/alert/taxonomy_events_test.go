@@ -11,9 +11,6 @@ import (
 func TestSopEventCodesAreInTheTaxonomy(t *testing.T) {
 	codes, _ := sop.CodeKeys()
 	for _, c := range codes {
-		if c == "SOP_OVERTIME_DRIVING" {
-			continue // nothing raises it yet
-		}
 		if _, ok := Lookup(c); !ok {
 			t.Errorf("event code %s is not in the taxonomy", c)
 		}

@@ -123,7 +123,6 @@ func (s *Syncer) Once(ctx context.Context) error {
 	// Every company's devices first: a device master data owns under
 	// company A that also has a row under FMS account B is B's DEMO copy,
 	// and each company's pass needs the whole map to know that.
-	owner := map[string]string{} // kind+"/"+device id -> owning company
 	lists := map[string][]mdclient.Tracker{}
 	for _, c := range companies {
 		if c.CompanyID == "" || c.ID == 0 {
@@ -135,12 +134,8 @@ func (s *Syncer) Once(ctx context.Context) error {
 			continue
 		}
 		lists[c.CompanyID] = devices
-		for _, d := range devices {
-			if !d.Deleted && d.Status != "retired" {
-				owner[d.Kind+"/"+strings.TrimSpace(d.DeviceID)] = c.CompanyID
-			}
-		}
 	}
+	owner := owners(lists)
 
 	var total Result
 	for _, c := range companies {
@@ -171,6 +166,20 @@ func (s *Syncer) Once(ctx context.Context) error {
 			total.Seen, total.Companies, total.Linked, total.Inserted, total.Updated, total.Fitted, total.Retired, total.Demo)
 	}
 	return nil
+}
+
+// owners maps kind+"/"+device id to the company that owns the device. Several
+// companies may register one device, and only the primary entry is the hardware.
+func owners(lists map[string][]mdclient.Tracker) map[string]string {
+	owner := map[string]string{}
+	for company, devices := range lists {
+		for _, d := range devices {
+			if d.IsPrimary && !d.Deleted && d.Status != "retired" {
+				owner[d.Kind+"/"+strings.TrimSpace(d.DeviceID)] = company
+			}
+		}
+	}
+	return owner
 }
 
 func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant, devices []mdclient.Tracker, owner map[string]string) (Result, error) {

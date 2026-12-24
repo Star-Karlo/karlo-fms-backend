@@ -528,6 +528,46 @@ func (c *Client) DashcamLiveURL(ctx context.Context, deviceID, channel, stream s
 	return out.URL, nil
 }
 
+// DashcamSpeak has a camera read a text aloud now. An offline camera gets
+// nothing: sent is false and offline true. actor is who asked, at most 200 bytes.
+func (c *Client) DashcamSpeak(ctx context.Context, deviceID, actor, text string) (sent, offline bool, err error) {
+	var out struct{ Sent, Offline bool }
+	err = c.postJSON(ctx, "/v1/dashcams/"+url.PathEscape(deviceID)+"/text",
+		map[string]any{"actor": actor, "content": text, "speak": true}, &out)
+	return out.Sent, out.Offline, err
+}
+
+// DashcamIntercomURL mints the page of a live call. It carries a token: open it
+// at once, never store it.
+func (c *Client) DashcamIntercomURL(ctx context.Context, deviceID, actor string) (string, error) {
+	var out struct {
+		URL string `json:"url"`
+	}
+	err := c.getJSON(ctx, "/v1/dashcams/"+url.PathEscape(deviceID)+"/intercom?"+url.Values{"actor": {actor}}.Encode(), &out)
+	return out.URL, err
+}
+
+// DashcamCommand is one row of a camera's command log.
+type DashcamCommand struct {
+	ID    int64  `json:"id"`
+	Kind  string `json:"kind"`
+	Actor string `json:"actor"`
+	// Request holds the message of a text command.
+	Request struct {
+		Content string `json:"content"`
+		Speak   bool   `json:"speak"`
+	} `json:"request"`
+	Outcome string  `json:"outcome"` // ok | offline | failed
+	Error   *string `json:"error" extensions:"x-nullable"`
+	At      string  `json:"at"`
+}
+
+// DashcamCommands returns a camera's newest commands of every kind.
+func (c *Client) DashcamCommands(ctx context.Context, deviceID string, limit int) ([]DashcamCommand, error) {
+	var out []DashcamCommand
+	return out, c.getJSON(ctx, "/v1/dashcams/"+url.PathEscape(deviceID)+"/commands?limit="+strconv.Itoa(limit), &out)
+}
+
 // DashcamDownloadReq asks the telemetry service to pull one clip to S3.
 type DashcamDownloadReq struct {
 	Channel int    `json:"channel"`

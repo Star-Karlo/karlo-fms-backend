@@ -72,6 +72,7 @@ var Taxonomy = []AlertType{
 	// SOP (procedure) checks — thresholds are the company's, see internal/sop.
 	{"SOP_OVERSPEED", "Melebihi Batas Kecepatan SOP", "Sustained Overspeed (SOP)", SourceSystem, SevUrgent, true},
 	{"SOP_LONG_STOP", "Berhenti Melebihi Batas SOP", "Stopped Too Long (SOP)", SourceSystem, SevImportant, false},
+	{"SOP_OVERTIME_DRIVING", "Mengemudi Melebihi Batas SOP", "Driving Too Long Without Rest (SOP)", SourceSystem, SevImportant, true},
 	{"SOP_OFFLINE", "Kendaraan Offline Melebihi Batas SOP", "Offline Too Long (SOP)", SourceSystem, SevImportant, false},
 	{"SOP_SENSOR", "Sensor Tidak Terbaca", "Sensor Not Reporting (SOP)", SourceSystem, SevImportant, false},
 	{"FUEL_GAIN", "Penambahan Bahan Bakar", "Fuel Gain", SourceGPS, SevInfo, false},

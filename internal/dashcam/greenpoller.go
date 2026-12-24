@@ -75,31 +75,30 @@ func (p *GreenPoller) tick(ctx context.Context) error {
 	links := p.imeiLinks(ctx, wanted)
 
 	for _, e := range events {
-		link, ok := links[e.IMEI]
-		if !ok {
-			continue // tracker not on a vehicle we own — nothing to attribute
-		}
 		b, ok := greenBehaviour(e.EventType)
 		if !ok {
 			continue // not one of the harsh accel/brake/corner types
 		}
-		if err := recordGreenEvent(ctx, p.pool, link.tenantID, link, e, b); err != nil {
-			log.Printf("green driving poller: record for %s: %v", e.IMEI, err)
-		}
-		// Severe harsh events (g >= red) also raise a Notification; gentle ones
-		// only score. Best-effort — a failed alert must not stop scoring.
-		if err := notifySevereGreen(ctx, p.pool, link.tenantID, link, e); err != nil {
-			log.Printf("green driving poller: notify for %s: %v", e.IMEI, err)
+		for _, link := range links[e.IMEI] {
+			if err := recordGreenEvent(ctx, p.pool, link.tenantID, link, e, b); err != nil {
+				log.Printf("green driving poller: record for %s (tenant %d): %v", e.IMEI, link.tenantID, err)
+			}
+			// Severe harsh events (g >= red) also raise a Notification; gentle ones
+			// only score. Best-effort — a failed alert must not stop scoring.
+			if err := notifySevereGreen(ctx, p.pool, link.tenantID, link, e); err != nil {
+				log.Printf("green driving poller: notify for %s (tenant %d): %v", e.IMEI, link.tenantID, err)
+			}
 		}
 	}
 	p.cursor = maxID
 	return nil
 }
 
-// imeiLinks resolves tracker IMEIs to their vehicle+tenant+driver. Reads per
+// imeiLinks resolves tracker IMEIs to their vehicle+tenant+driver, one link per
+// company that has the tracker on a truck. Reads per
 // tenant under RLS, like deviceLinks, but joins trackers → vehicles on the IMEI.
-func (p *GreenPoller) imeiLinks(ctx context.Context, wanted map[string]bool) map[string]devLink {
-	out := map[string]devLink{}
+func (p *GreenPoller) imeiLinks(ctx context.Context, wanted map[string]bool) map[string][]devLink {
+	out := map[string][]devLink{}
 	rows, err := p.pool.Query(ctx, `SELECT id FROM tenants`)
 	if err != nil {
 		log.Printf("green driving poller: list tenants: %v", err)
@@ -136,7 +135,7 @@ WHERE NOT EXISTS (SELECT 1 FROM dashcams d WHERE d.vehicle_id = v.id)`)
 					return err
 				}
 				if wanted[imei] {
-					out[imei] = devLink{tenantID: tid, vehicleID: veh, driverID: drv}
+					out[imei] = append(out[imei], devLink{tenantID: tid, vehicleID: veh, driverID: drv})
 				}
 			}
 			return r.Err()

@@ -131,7 +131,7 @@ CREATE TABLE alerts (
   tenant_id    bigint NOT NULL REFERENCES tenants(id),
   vehicle_id   bigint REFERENCES vehicles(id),
   tracker_id   bigint REFERENCES trackers(id),
-  driver_id    bigint REFERENCES employees(id),
+  driver_id    bigint REFERENCES employees(id) ON DELETE SET NULL,
   source       text,
   device_source text,
   alert_code   text,
@@ -347,6 +347,15 @@ CREATE TABLE dashcams (
   master_data_id text,
   is_demo       boolean NOT NULL DEFAULT false,
   created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE dashcam_voice_templates (
+  id              bigserial PRIMARY KEY,
+  tenant_id       bigint NOT NULL REFERENCES tenants(id),
+  text            varchar(120) NOT NULL,
+  created_by      bigint REFERENCES users(id),
+  created_by_name text,
+  created_at      timestamptz NOT NULL DEFAULT now()
 );
 
 -- Saved dashcam clips (0029, 0036, 0065). Table only; RLS and the indexes live
