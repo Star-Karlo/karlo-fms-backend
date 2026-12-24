@@ -237,7 +237,7 @@ lookup (permitted by a bootstrap RLS policy).
 The gate is the pipeline's **Test stage**, defined in `buildspec.ci.yml`. It
 builds, vets, runs the tests with `-race`, lints, and asserts that `go mod
 tidy` leaves `go.mod` and `go.sum` untouched. All of it runs inside
-`TEST_IMAGE` (`golang:1.25-alpine`, pinned to the Dockerfile), so the Go that
+`TEST_IMAGE` (`golang:1.25-alpine`; the script takes the Go version from go.mod), so the Go that
 compiles the tests is the Go that builds the image. The Deploy stage does not
 start until Test passes.
 
@@ -268,7 +268,7 @@ the TMS services:
 | OpenAPI document is current | `make swagger` must leave `cmd/api/docs` unchanged |
 | Docker build | The API image builds |
 
-`govulncheck` only reports for now; it does not fail the check. Everything
+`govulncheck` fails the check when a known vulnerability affects the code. Everything
 outside the first row runs only here, so it never stops a deploy. The linter
 version is written in the file and must match `GOLANGCI_VERSION`.
 
