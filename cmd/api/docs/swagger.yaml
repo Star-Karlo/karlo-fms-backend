@@ -1368,6 +1368,45 @@ definitions:
     - expires_in_seconds
     - url
     type: object
+  dashcam.CommandDTO:
+    properties:
+      actor_name:
+        type: string
+        x-nullable: true
+      at:
+        type: string
+      error:
+        type: string
+        x-nullable: true
+      id:
+        type: integer
+      kind:
+        enum:
+        - text
+        - intercom
+        type: string
+      outcome:
+        enum:
+        - ok
+        - offline
+        - failed
+        type: string
+      speak:
+        type: boolean
+        x-nullable: true
+      text:
+        type: string
+        x-nullable: true
+    required:
+    - actor_name
+    - at
+    - error
+    - id
+    - kind
+    - outcome
+    - speak
+    - text
+    type: object
   dashcam.DTO:
     properties:
       channel_names:
@@ -1501,12 +1540,63 @@ definitions:
     - severity
     - time
     type: object
+  dashcam.IntercomURL:
+    properties:
+      url:
+        type: string
+    required:
+    - url
+    type: object
   dashcam.LiveURL:
     properties:
       url:
         type: string
     required:
     - url
+    type: object
+  dashcam.SpeakResult:
+    properties:
+      command_id:
+        description: |-
+          CommandID is the message's id in the history; nil because the telemetry
+          service does not return it.
+        type: integer
+        x-nullable: true
+      offline:
+        description: 'Offline: the camera was offline, so nothing was sent or queued.'
+        type: boolean
+      sent:
+        type: boolean
+    required:
+    - command_id
+    - offline
+    - sent
+    type: object
+  dashcam.VoiceTemplate:
+    properties:
+      created_at:
+        type: string
+      created_by_name:
+        type: string
+        x-nullable: true
+      id:
+        type: integer
+      text:
+        type: string
+    required:
+    - created_at
+    - created_by_name
+    - id
+    - text
+    type: object
+  dashcam.VoiceText:
+    properties:
+      text:
+        maxLength: 120
+        minLength: 1
+        type: string
+    required:
+    - text
     type: object
   document.CreateRequest:
     properties:
@@ -1705,6 +1795,122 @@ definitions:
       status:
         type: string
         x-nullable: true
+    type: object
+  drivingscore.Day:
+    properties:
+      dashcam:
+        type: integer
+      date:
+        type: string
+      driving:
+        type: integer
+      score:
+        type: number
+    required:
+    - dashcam
+    - date
+    - driving
+    - score
+    type: object
+  drivingscore.Driver:
+    properties:
+      id:
+        type: integer
+      master_data_id:
+        type: string
+        x-nullable: true
+      name:
+        type: string
+    required:
+    - id
+    - master_data_id
+    - name
+    type: object
+  drivingscore.Event:
+    properties:
+      applies:
+        description: 'Applies: the type is switched on and the asked truck is in its
+          scope.'
+        type: boolean
+      count:
+        type: integer
+      group:
+        enum:
+        - driving
+        - dashcam
+        type: string
+      key:
+        type: string
+      points:
+        type: number
+      scored:
+        type: boolean
+      weight:
+        type: number
+    required:
+    - applies
+    - count
+    - group
+    - key
+    - points
+    - scored
+    - weight
+    type: object
+  drivingscore.Score:
+    properties:
+      band:
+        enum:
+        - good
+        - warning
+        - bad
+        type: string
+        x-nullable: true
+      daily:
+        description: Daily is left out unless days is sent, and empty without a driver.
+        items:
+          $ref: '#/definitions/drivingscore.Day'
+        type: array
+      deduction:
+        type: number
+        x-nullable: true
+      driver:
+        allOf:
+        - $ref: '#/definitions/drivingscore.Driver'
+        description: Driver is nil when the truck has none; there is no score then.
+        x-nullable: true
+      events:
+        description: Events always holds the ten event types, in a fixed order.
+        items:
+          $ref: '#/definitions/drivingscore.Event'
+        type: array
+      from:
+        type: string
+      license_plate:
+        type: string
+      period:
+        enum:
+        - daily
+        - weekly
+        - monthly
+        type: string
+      score:
+        type: number
+        x-nullable: true
+      to:
+        type: string
+      vehicle_id:
+        type: integer
+    required:
+    - band
+    - deduction
+    - driver
+    - events
+    - from
+    - license_plate
+    - period
+    - score
+    - to
+    - vehicle_id
     type: object
   features.Def:
     properties:
@@ -2068,6 +2274,18 @@ definitions:
     - items
     - total
     type: object
+  github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dashcam.CommandDTO'
+        type: array
+      total:
+        type: integer
+    required:
+    - items
+    - total
+    type: object
   github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_DTO:
     properties:
       items:
@@ -2085,6 +2303,18 @@ definitions:
       items:
         items:
           $ref: '#/definitions/dashcam.EvidenceDTO'
+        type: array
+      total:
+        type: integer
+    required:
+    - items
+    - total
+    type: object
+  github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_VoiceTemplate:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dashcam.VoiceTemplate'
         type: array
       total:
         type: integer
@@ -7157,6 +7387,11 @@ paths:
         in: query
         name: vehicle_id
         type: integer
+      - description: 'only alerts of this driver, on any truck: whoever was assigned
+          to the truck when the alert was raised'
+        in: query
+        name: driver_id
+        type: integer
       - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
           as WIB
         in: query
@@ -7999,6 +8234,109 @@ paths:
       summary: Save the current user's dashboard layout
       tags:
       - dashboard
+  /v1/dashcam-voice-templates:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_VoiceTemplate'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: The company's voice message templates
+      tags:
+      - dashcams
+    post:
+      consumes:
+      - application/json
+      description: Trimmed, 1 to 120 characters, unique in the company ignoring case.
+        Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.
+      parameters:
+      - description: the message
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dashcam.VoiceText'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dashcam.VoiceTemplate'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Save a voice message template
+      tags:
+      - dashcams
+  /v1/dashcam-voice-templates/{id}:
+    delete:
+      description: Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.
+      parameters:
+      - description: template id
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Delete a voice message template
+      tags:
+      - dashcams
   /v1/dashcams:
     get:
       produces:
@@ -8016,6 +8354,8 @@ paths:
     post:
       consumes:
       - application/json
+      description: '409 when the vehicle already has a dashcam, or when another company
+        has this camera: only Karlo staff may link that one.'
       parameters:
       - description: link
         in: body
@@ -8032,6 +8372,12 @@ paths:
             $ref: '#/definitions/dashcam.DTO'
         "409":
           description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
           schema:
             additionalProperties:
               type: string
@@ -8094,6 +8440,51 @@ paths:
       security:
       - BearerAuth: []
       summary: The saved clip for a camera + window, if any
+      tags:
+      - dashcams
+  /v1/dashcams/{id}/commands:
+    get:
+      description: Newest first, taken from the camera's last 200 commands of any
+        kind. `outcome` is ok when the camera accepted it. `actor_name` is null for
+        a command that was not sent from FMS or TMS.
+      parameters:
+      - description: dashcam id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: how many (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Voice messages and calls sent to a dashcam
       tags:
       - dashcams
   /v1/dashcams/{id}/download:
@@ -8169,6 +8560,53 @@ paths:
       summary: A dashcam's alarm-evidence clips for a date
       tags:
       - dashcams
+  /v1/dashcams/{id}/intercom:
+    get:
+      description: 'Open it at once in a frame that allows the microphone, and do
+        not store it: the page starts the call as it loads. One talker per camera
+        at a time. Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.'
+      parameters:
+      - description: dashcam id
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashcam.IntercomURL'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Page of a live call with the driver
+      tags:
+      - dashcams
   /v1/dashcams/{id}/live:
     get:
       parameters:
@@ -8195,6 +8633,67 @@ paths:
       security:
       - BearerAuth: []
       summary: Live-view URL for a dashcam
+      tags:
+      - dashcams
+  /v1/dashcams/{id}/speak:
+    post:
+      consumes:
+      - application/json
+      description: 'Trimmed, 1 to 120 characters. An offline camera gets nothing and
+        nothing is queued: `sent` is false and `offline` true. Needs an FMS operator,
+        or the TMS permission `dispatch.incident.followUp`.'
+      parameters:
+      - description: dashcam id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: the message
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dashcam.VoiceText'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashcam.SpeakResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Have a dashcam read a text aloud in the cab now
       tags:
       - dashcams
   /v1/dashcams/{id}/videos:
@@ -8227,7 +8726,8 @@ paths:
   /v1/dashcams/available:
     get:
       description: Live from the telemetry service, annotated with whether each device
-        is already linked here.
+        is already linked here. Leaves out cameras another company has, except for
+        Karlo staff.
       produces:
       - application/json
       responses:
@@ -8667,6 +9167,56 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a driver
+      tags:
+      - drivers
+  /v1/driving-score:
+    get:
+      description: 100 minus the weights of the driver's SOP events in the company's
+        current score period, on any truck, never below 0. An event counts when its
+        type is switched on and its own truck is in the type's scope; alerts marked
+        as a false alarm still count. Alerts of one type within 5 minutes of the last
+        one counted are the same event.
+      parameters:
+      - description: the truck whose current driver is scored
+        in: query
+        name: vehicle_id
+        required: true
+        type: integer
+      - description: add one score per day for the last N days, today included
+        enum:
+        - 7
+        - 30
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/drivingscore.Score'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Driving score of a truck's current driver
       tags:
       - drivers
   /v1/features/registry:

@@ -15,6 +15,7 @@ WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') 
   AND (sqlc.narg('severity')::text IS NULL OR a.severity = sqlc.narg('severity'))
   AND (sqlc.narg('alert_code')::text IS NULL OR a.alert_code = sqlc.narg('alert_code'))
   AND (sqlc.narg('vehicle_id')::bigint IS NULL OR a.vehicle_id = sqlc.narg('vehicle_id'))
+  AND (sqlc.narg('driver_id')::bigint IS NULL OR a.driver_id = sqlc.narg('driver_id'))
   AND (sqlc.narg('from')::timestamptz IS NULL OR a.occurred_at >= sqlc.narg('from'))
   AND (sqlc.narg('to')::timestamptz IS NULL OR a.occurred_at <= sqlc.narg('to'))
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
@@ -42,6 +43,7 @@ WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') 
   AND (sqlc.narg('severity')::text IS NULL OR a.severity = sqlc.narg('severity'))
   AND (sqlc.narg('alert_code')::text IS NULL OR a.alert_code = sqlc.narg('alert_code'))
   AND (sqlc.narg('vehicle_id')::bigint IS NULL OR a.vehicle_id = sqlc.narg('vehicle_id'))
+  AND (sqlc.narg('driver_id')::bigint IS NULL OR a.driver_id = sqlc.narg('driver_id'))
   AND (sqlc.narg('from')::timestamptz IS NULL OR a.occurred_at >= sqlc.narg('from'))
   AND (sqlc.narg('to')::timestamptz IS NULL OR a.occurred_at <= sqlc.narg('to'))
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
@@ -188,10 +190,12 @@ GROUP BY a.vehicle_id, v.license_plate ORDER BY count DESC LIMIT 10;
 -- name: CreateAlert :one
 -- Insert a generated alert (from the notification-rule engine or the camera
 -- alarm poller). device_source defaults to 'gps'; camera alarms pass 'camera'
--- so they can be filtered as camera events.
-INSERT INTO alerts (tenant_id, vehicle_id, alert_code, alert_name, severity,
+-- so they can be filtered as camera events. The driver is whoever is assigned to
+-- the truck now, so the alert stays theirs after they change trucks.
+INSERT INTO alerts (tenant_id, vehicle_id, driver_id, alert_code, alert_name, severity,
                     device_source, occurred_at, actual_value, limit_value, lat, lon, check_status, payload)
-VALUES (@tenant_id, @vehicle_id, @alert_code, @alert_name, @severity,
+VALUES (@tenant_id, @vehicle_id, (SELECT v.current_driver_id FROM vehicles v WHERE v.id = @vehicle_id),
+        @alert_code, @alert_name, @severity,
         COALESCE(sqlc.narg('device_source'), 'gps'),
         COALESCE(sqlc.narg('occurred_at')::timestamptz, now()),
         @actual_value, @limit_value, @lat, @lon, 'unchecked',
@@ -223,3 +227,18 @@ JOIN vehicles v ON v.id = a.vehicle_id
 WHERE a.occurred_at >= sqlc.arg('from') AND a.occurred_at <= sqlc.arg('to')
 GROUP BY a.vehicle_id, v.license_plate, a.alert_code
 ORDER BY a.vehicle_id, a.alert_code;
+
+-- name: DriverAlertsForScore :many
+-- One driver's alerts of the given codes in [from, to), oldest first.
+SELECT vehicle_id, alert_code::text AS alert_code, occurred_at
+FROM alerts
+WHERE driver_id = @driver_id::bigint
+  AND occurred_at >= sqlc.arg('from') AND occurred_at < sqlc.arg('to')
+  AND alert_code = ANY(@codes::text[])
+ORDER BY occurred_at, id;
+
+-- name: GetVehicleDriver :one
+SELECT v.license_plate, e.id AS driver_id, e.master_data_id AS driver_master_data_id, e.full_name AS driver_name
+FROM vehicles v
+LEFT JOIN employees e ON e.id = v.current_driver_id
+WHERE v.id = $1;

@@ -9,6 +9,14 @@ package notifengine
 //   SOP_SENSOR      a vehicle configured with a fuel sensor whose fixes have
 //                   carried no fuel reading for at least sensor_timeout_min
 //
+// Only for a company that sets its SOP from TMS (tms_rules_at), because the
+// console has no field for these limits:
+//
+//   EXCEEDED_IDLE         ignition on and below 5 km/h for at least idle_min;
+//                         a long stop is then only counted with the engine off
+//   SOP_OVERTIME_DRIVING  driving for at least driving_limit_min without one
+//                         stop of rest_reset_min
+//
 // Unlike the threshold rules, which fire on one fix, these need memory: the
 // engine keeps the moment each condition was FIRST seen per vehicle and
 // raises the alert once the run is long enough; a raised alert resets the
@@ -17,9 +25,8 @@ package notifengine
 // start, then written back after every tick, so a deploy no longer resets a
 // run in progress.
 //
-// A company that sets its SOP from TMS (tms_rules_at) gets one overspeed and
-// one long-stop alert per continuous run instead of one per window; sopRaised
-// remembers it, so a deploy does not raise the run again.
+// Such a company also gets one alert per continuous run instead of one per
+// window; sopRaised remembers it, so a deploy does not raise the run again.
 //
 // Runs for every active vehicle of a tenant that switched sop_enabled on.
 // No rule attachment needed: an SOP is fleet-wide by definition. Alerts name
@@ -48,15 +55,25 @@ const (
 	codeSopLongStop  = "SOP_LONG_STOP"
 	codeSopOffline   = "SOP_OFFLINE"
 	codeSopSensor    = "SOP_SENSOR"
-	movingKmh        = 3.0 // below this the truck is "not moving"
+	codeSopIdle      = "EXCEEDED_IDLE"
+	codeSopOvertime  = "SOP_OVERTIME_DRIVING"
+	// Not alerts: what the overtime run needs to remember, kept in sop_runs too.
+	runDriveStop = "DRIVE_STOP" // since when the truck stands still, engine on or off
+	runDriveSeen = "DRIVE_SEEN" // time of the truck's last fresh position
+
+	movingKmh    = 3.0 // below this the truck is "not moving"
+	tmsMovingKmh = 5.0 // the same, for a company that sets its SOP from TMS
 )
+
+// sopRuns are the sop_runs codes a vehicle can hold.
+var sopRuns = []string{codeSopOverspeed, codeSopLongStop, codeSopOffline, codeSopSensor, codeSopIdle, codeSopOvertime, runDriveStop, runDriveSeen}
 
 type sopKey struct {
 	vehicle int64
 	code    string
 }
 
-// evalSOP evaluates the four conditions for one tenant. Returns alerts written.
+// evalSOP evaluates the conditions for one tenant. Returns alerts written.
 func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanySopSetting) (int, error) {
 	var vehicles []store.ListTenantVehiclesWithTrackerRow
 	var drivers map[int64]string
@@ -93,7 +110,11 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 	if f := conv.NumF(cfg.SpeedLimitKmh); f != nil && *f > 0 {
 		limit = *f
 	}
-	oncePerRun := cfg.TmsRulesAt.Valid
+	tmsRules := cfg.TmsRulesAt.Valid
+	stoppedKmh := movingKmh
+	if tmsRules {
+		stoppedKmh = tmsMovingKmh
+	}
 	now := time.Now()
 	created := 0
 	for _, v := range vehicles {
@@ -102,7 +123,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 			continue // never reported; nothing to measure a run against
 		}
 		age := now.Sub(pos.Time)
-		for _, c := range []string{codeSopOverspeed, codeSopLongStop, codeSopOffline, codeSopSensor} {
+		for _, c := range sopRuns {
 			e.tagTenant(sopKey{v.VehicleID, c}, tenantID)
 		}
 		driver := drivers[v.VehicleID]
@@ -121,7 +142,10 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 			e.sopSince[sopKey{v.VehicleID, codeSopOffline}] = time.Time{}
 		}
 		if age > 10*time.Minute {
-			// A stale fix says nothing about speed or stop right now.
+			// A stale fix says nothing about speed or stop right now. Idling is
+			// not assumed to go on either: a tracker silent overnight would
+			// otherwise come back as hours of it.
+			e.track(sopKey{v.VehicleID, codeSopIdle}, false, now)
 			continue
 		}
 
@@ -134,31 +158,50 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 		run := e.track(over, speed > limit, now)
 		// With a one-minute window a single bad reading, seen again by the next
 		// pass, would be enough; a newer one has to agree.
-		confirmed := !oncePerRun || pos.Time.After(e.sopSince[over])
+		confirmed := !tmsRules || pos.Time.After(e.sopSince[over])
 		if run >= time.Duration(cfg.OverspeedMin)*time.Minute && confirmed {
 			n := fmt.Sprintf("%s over %d km/h for %s (now %d km/h; SOP limit %d min)", who, int(limit), humanDur(run), int(math.Round(speed)), cfg.OverspeedMin)
-			if e.raiseRun(ctx, tenantID, over, oncePerRun, run, now, n, alert.SevUrgent, float64(cfg.OverspeedMin), pos, alert.Payload{LimitKmh: &limit}.JSON()) {
+			if e.raiseRun(ctx, tenantID, over, tmsRules, run, now, n, alert.SevUrgent, float64(cfg.OverspeedMin), pos, alert.Payload{LimitKmh: &limit}.JSON()) {
 				created++
 			}
 		}
-		// LONG STOP run.
-		stop := sopKey{v.VehicleID, codeSopLongStop}
-		if run := e.track(stop, speed < movingKmh, now); speed < movingKmh && run >= time.Duration(cfg.StopMaxMin)*time.Minute {
+		stopped := speed < stoppedKmh
+		engineOn := pos.Ignition != nil && *pos.Ignition
+		place := strings.TrimSpace(strings.Join(nonEmpty(pos.Jalan, pos.Kecamatan, pos.Kota, pos.Kabupaten), ", "))
+		if place != "" {
+			place = " at " + place
+		}
+		// LONG STOP run. With TMS rules, standing still with the engine on is idling.
+		stop, stopping := sopKey{v.VehicleID, codeSopLongStop}, stopped && !(tmsRules && engineOn)
+		if run := e.track(stop, stopping, now); stopping && run >= time.Duration(cfg.StopMaxMin)*time.Minute {
 			ign := ""
 			if pos.Ignition != nil {
-				if *pos.Ignition {
+				if engineOn {
 					ign = ", engine on"
 				} else {
 					ign = ", engine off"
 				}
 			}
-			place := strings.TrimSpace(strings.Join(nonEmpty(pos.Jalan, pos.Kecamatan, pos.Kota, pos.Kabupaten), ", "))
-			if place != "" {
-				place = " at " + place
-			}
 			n := fmt.Sprintf("%s stopped for %s%s%s (SOP limit %s)", who, humanDur(run), ign, place, humanDur(time.Duration(cfg.StopMaxMin)*time.Minute))
-			if e.raiseRun(ctx, tenantID, stop, oncePerRun, run, now, n, alert.SevImportant, float64(cfg.StopMaxMin), pos, nil) {
+			if e.raiseRun(ctx, tenantID, stop, tmsRules, run, now, n, alert.SevImportant, float64(cfg.StopMaxMin), pos, nil) {
 				created++
+			}
+		}
+		if tmsRules {
+			idle, idling := sopKey{v.VehicleID, codeSopIdle}, stopped && engineOn
+			if run := e.track(idle, idling, now); idling && run >= time.Duration(cfg.IdleMin)*time.Minute {
+				n := fmt.Sprintf("%s idling for %s%s (SOP limit %d min)", who, humanDur(run), place, cfg.IdleMin)
+				if e.raiseRun(ctx, tenantID, idle, true, run, now, n, alert.SevImportant, float64(cfg.IdleMin), pos, nil) {
+					created++
+				}
+			}
+			run := e.driving(v.VehicleID, stopped, pos.Time, time.Duration(cfg.RestResetMin)*time.Minute)
+			// Only while driving: the driver may be resting right now.
+			if limit := time.Duration(cfg.DrivingLimitMin) * time.Minute; !stopped && run >= limit {
+				n := fmt.Sprintf("%s driving for %s without a %d min rest (SOP limit %s)", who, humanDur(run), cfg.RestResetMin, humanDur(limit))
+				if e.raiseRun(ctx, tenantID, sopKey{v.VehicleID, codeSopOvertime}, true, run, now, n, alert.SevImportant, float64(cfg.DrivingLimitMin), pos, nil) {
+					created++
+				}
 			}
 		}
 		// SENSOR run: configured with a fuel sensor, but the fix carries none.
@@ -211,15 +254,14 @@ func (e *Engine) saveSOP(ctx context.Context, tenantID int64) {
 		if _, err := tx.Exec(ctx, `DELETE FROM sop_runs WHERE tenant_id = $1`, tenantID); err != nil {
 			return err
 		}
+		var rows pgx.Batch
 		for k, since := range e.sopSince {
 			if e.sopTenant[k] != tenantID || since.IsZero() {
 				continue
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO sop_runs (tenant_id, vehicle_id, code, since, raised) VALUES ($1, $2, $3, $4, $5)`, tenantID, k.vehicle, k.code, since, e.sopRaised[k]); err != nil {
-				return err
-			}
+			rows.Queue(`INSERT INTO sop_runs (tenant_id, vehicle_id, code, since, raised) VALUES ($1, $2, $3, $4, $5)`, tenantID, k.vehicle, k.code, since, e.sopRaised[k])
 		}
-		return nil
+		return tx.SendBatch(ctx, &rows).Close()
 	})
 	if err != nil {
 		log.Printf("notifengine: save sop runs tenant %d: %v", tenantID, err)
@@ -240,6 +282,27 @@ func (e *Engine) track(k sopKey, cond bool, now time.Time) time.Duration {
 		return 0
 	}
 	return now.Sub(since)
+}
+
+// driving updates a vehicle's drive with a fresh position taken at `at` and
+// returns how long the drive has lasted. One stop of at least rest ends it, and
+// so does a gap that long between two positions: a parked truck's tracker often
+// goes quiet, and the drive must not carry over the night.
+func (e *Engine) driving(vehicle int64, stopped bool, at time.Time, rest time.Duration) time.Duration {
+	drive, stop, seen := sopKey{vehicle, codeSopOvertime}, sopKey{vehicle, runDriveStop}, sopKey{vehicle, runDriveSeen}
+	atLeast := func(k sopKey) bool {
+		since, ok := e.sopSince[k]
+		return ok && at.Sub(since) >= rest
+	}
+	if atLeast(seen) || atLeast(stop) {
+		e.track(drive, false, at)
+	}
+	e.sopSince[seen] = at
+	e.track(stop, stopped, at)
+	if stopped {
+		return 0
+	}
+	return e.track(drive, true, at)
 }
 
 // tagTenant remembers which tenant a key belongs to, for saveSOP.

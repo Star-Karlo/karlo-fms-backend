@@ -71,6 +71,9 @@ type Handler struct {
 	md      *mdwrite.Client         // nil before cutover: links stay local
 	dir     mdwrite.CompanyResolver // tenant -> company for the write-through's caller
 	buckets map[int64]string        // tenant -> clip bucket; missing = telemetry's default
+
+	register DeviceRegister // nil = who owns a camera is read from the links alone
+	names    auth.Names
 }
 
 // WithTenantBuckets sends each listed customer's clips to its own bucket.
@@ -254,7 +257,7 @@ type AvailableDevice struct {
 // available godoc
 //
 //	@Summary		Devices the camera platform sees (install pick-list)
-//	@Description	Live from the telemetry service, annotated with whether each device is already linked here.
+//	@Description	Live from the telemetry service, annotated with whether each device is already linked here. Leaves out cameras another company has, except for Karlo staff.
 //	@Tags			dashcams
 //	@Security		BearerAuth
 //	@Produce		json
@@ -265,6 +268,10 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request) {
 	devices, err := h.tel.Dashcams(r.Context(), strings.TrimSpace(r.URL.Query().Get("q")))
 	if err != nil {
 		h.gatewayError(w, err)
+		return
+	}
+	taken, ok := h.takenCameras(w, r)
+	if !ok {
 		return
 	}
 	linked := map[string]string{}
@@ -287,6 +294,9 @@ LEFT JOIN vehicles v ON v.id = d.vehicle_id`)
 	})
 	out := make([]AvailableDevice, 0, len(devices))
 	for _, d := range devices {
+		if taken[d.DeviceID] {
+			continue
+		}
 		out = append(out, AvailableDevice{Dashcam: d, LinkedTo: linked[d.DeviceID]})
 	}
 	httpx.JSON(w, http.StatusOK, out)
@@ -294,15 +304,17 @@ LEFT JOIN vehicles v ON v.id = d.vehicle_id`)
 
 // attach godoc
 //
-//	@Summary	Link a device to a vehicle
-//	@Tags		dashcams
-//	@Security	BearerAuth
-//	@Accept		json
-//	@Produce	json
-//	@Param		body	body		dashcam.AttachRequest	true	"link"
-//	@Success	201		{object}	dashcam.DTO
-//	@Failure	409		{object}	map[string]string
-//	@Router		/v1/dashcams [post]
+//	@Summary		Link a device to a vehicle
+//	@Description	409 when the vehicle already has a dashcam, or when another company has this camera: only Karlo staff may link that one.
+//	@Tags			dashcams
+//	@Security		BearerAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		dashcam.AttachRequest	true	"link"
+//	@Success		201		{object}	dashcam.DTO
+//	@Failure		409		{object}	map[string]string
+//	@Failure		502		{object}	map[string]string
+//	@Router			/v1/dashcams [post]
 func (h *Handler) attach(w http.ResponseWriter, r *http.Request) {
 	var req AttachRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil || req.VehicleID == 0 || strings.TrimSpace(req.VSSDeviceID) == "" {
@@ -327,6 +339,14 @@ func (h *Handler) attach(w http.ResponseWriter, r *http.Request) {
 	}
 	if dev == nil {
 		httpx.Error(w, http.StatusBadRequest, "no device with that ID on the camera platform")
+		return
+	}
+	taken, ok := h.takenCameras(w, r)
+	if !ok {
+		return
+	}
+	if taken[req.VSSDeviceID] {
+		httpx.Error(w, http.StatusConflict, "this camera is linked to another company; ask Karlo to link it")
 		return
 	}
 

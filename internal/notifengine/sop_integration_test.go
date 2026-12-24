@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ type road struct {
 	tenant int64
 	e      *Engine
 	speed  float64
+	engine *bool // ignition, nil = the tracker does not report it
 	fix    time.Time
 }
 
@@ -38,7 +40,7 @@ func newRoad(t *testing.T, tmsRules bool, set string) *road {
 	dbtest.Exec(t, pool, r.tenant, `INSERT INTO company_sop_settings (tenant_id, sop_enabled, tms_rules_at) VALUES ($1, true, CASE WHEN $2 THEN now() END)`, r.tenant, tmsRules)
 	dbtest.Exec(t, pool, r.tenant, `UPDATE company_sop_settings SET `+set+` WHERE tenant_id = $1`, r.tenant)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode([]map[string]any{{"imei": imei, "time": r.fix.Format(time.RFC3339Nano), "speed": r.speed, "lat": -7, "lon": 110}})
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"imei": imei, "time": r.fix.Format(time.RFC3339Nano), "speed": r.speed, "ignition": r.engine, "lat": -7, "lon": 110}})
 	}))
 	t.Cleanup(srv.Close)
 	r.e = New(pool, telemetry.NewClient(srv.URL, "", 5*time.Second), time.Minute)
@@ -182,5 +184,176 @@ func TestConsoleCompaniesRaiseAgainIntegration(t *testing.T) {
 	for i := range 2 {
 		r.wait(61 * time.Minute)
 		r.want(r.pass(0), 1, fmt.Sprintf("stop window %d", i+1))
+	}
+}
+
+// drive passes the time at this speed, a reading every 20 minutes at most, and
+// returns how many alerts that raised.
+func (r *road) drive(speed float64, d time.Duration) int {
+	r.t.Helper()
+	n := r.pass(speed)
+	for d > 0 {
+		step := min(d, 20*time.Minute)
+		r.wait(step)
+		d -= step
+		n += r.pass(speed)
+	}
+	return n
+}
+
+// raised returns the codes of the alerts so far, oldest first.
+func (r *road) raised() []string {
+	r.t.Helper()
+	var codes []string
+	if err := db.Tx(context.Background(), r.pool, r.tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT COALESCE(array_agg(alert_code ORDER BY occurred_at, id), '{}') FROM alerts`).Scan(&codes)
+	}); err != nil {
+		r.t.Fatal(err)
+	}
+	return codes
+}
+
+func (r *road) wantCodes(want ...string) {
+	r.t.Helper()
+	if got := r.raised(); !slices.Equal(got, want) {
+		r.t.Fatalf("alerts %v, want %v", got, want)
+	}
+}
+
+const quiet = `speed_limit_kmh = 200, stop_max_min = 100000, idle_min = 100000, offline_min = 100000, `
+
+func TestOvertimeOncePerDriveIntegration(t *testing.T) {
+	r := newRoad(t, true, quiet+`driving_limit_min = 240, rest_reset_min = 30`)
+	r.want(r.drive(60, 239*time.Minute), 0, "a minute under the limit")
+	r.wait(time.Minute)
+	r.want(r.pass(60), 1, "at the limit")
+	r.wantCodes(codeSopOvertime)
+	r.want(r.drive(60, 5*time.Hour), 0, "the same drive")
+	r.restart()
+	r.wait(time.Minute)
+	r.want(r.pass(60), 0, "the same drive after a restart")
+
+	r.pass(0)
+	r.wait(30 * time.Minute)
+	r.want(r.pass(60), 0, "driving on after a rest of exactly the reset time")
+	r.wait(time.Minute)
+	r.want(r.drive(60, 238*time.Minute), 0, "a new drive under the limit")
+	r.wait(time.Minute)
+	r.want(r.pass(60), 1, "a new drive at the limit, with no cooldown")
+}
+
+func TestOvertimeOnlyWhileDrivingIntegration(t *testing.T) {
+	set := quiet + `driving_limit_min = 240, rest_reset_min = 30`
+	r := newRoad(t, true, set)
+	r.drive(60, 230*time.Minute)
+	r.want(r.drive(0, 10*time.Minute), 0, "standing still past the limit")
+	r.want(r.drive(4, 5*time.Minute), 0, "crawling below 5 km/h is standing still")
+	r.want(r.pass(60), 1, "driving on without a full rest")
+
+	rested := newRoad(t, true, set)
+	rested.drive(60, 230*time.Minute)
+	rested.want(rested.drive(0, 40*time.Minute), 0, "the stop becomes a full rest")
+	rested.want(rested.drive(60, 230*time.Minute), 0, "a new drive")
+
+	short := newRoad(t, true, set)
+	for range 3 {
+		short.want(short.drive(60, time.Hour), 0, "driving")
+		short.want(short.drive(0, 20*time.Minute), 0, "a short stop")
+	}
+	short.want(short.pass(60), 1, "short stops do not add up to a rest")
+}
+
+func TestOvertimeEndsWhenTheTrackerGoesQuietIntegration(t *testing.T) {
+	r := newRoad(t, true, quiet+`driving_limit_min = 240, rest_reset_min = 30`)
+	r.drive(60, 230*time.Minute)
+	r.wait(40 * time.Minute)
+	r.want(r.repeat(), 0, "the old position")
+	r.restart()
+	r.want(r.pass(60), 0, "the first position after a 40 minute gap")
+	r.want(r.drive(60, 230*time.Minute), 0, "a new drive")
+}
+
+func TestIdleOncePerRunIntegration(t *testing.T) {
+	on, off := true, false
+	r := newRoad(t, true, `stop_max_min = 60, idle_min = 15, driving_limit_min = 100000`)
+	r.engine = &on
+	r.pass(0)
+	r.wait(14 * time.Minute)
+	r.want(r.pass(4), 0, "a minute under the limit")
+	r.wait(time.Minute)
+	r.want(r.pass(0), 1, "idling for the limit")
+	r.wait(5 * time.Hour)
+	r.want(r.pass(0), 0, "the same idle, which is no long stop either")
+	r.wantCodes(codeSopIdle)
+
+	for name, end := range map[string]func(){
+		"the engine goes off":                           func() { r.engine = &off; r.pass(0); r.engine = &on },
+		"the truck moves":                               func() { r.pass(20) },
+		"the tracker is quiet for more than 10 minutes": func() { r.wait(11 * time.Minute); r.repeat() },
+	} {
+		r.wait(2 * time.Minute)
+		end()
+		r.want(r.pass(0), 0, name)
+		r.wait(14 * time.Minute)
+		r.want(r.pass(0), 0, name+", a minute under the limit again")
+		r.wait(time.Minute)
+		r.want(r.pass(0), 1, name+", a new idle at the limit")
+	}
+}
+
+func TestLongStopNeedsTheEngineOffIntegration(t *testing.T) {
+	on, off := true, false
+	for name, c := range map[string]struct {
+		tms    bool
+		speed  float64
+		engine *bool
+		want   []string
+	}{
+		"TMS, engine off":       {true, 0, &off, []string{codeSopLongStop}},
+		"TMS, engine unknown":   {true, 0, nil, []string{codeSopLongStop}},
+		"TMS, 4 km/h":           {true, 4, &off, []string{codeSopLongStop}},
+		"TMS, engine on":        {true, 0, &on, []string{codeSopIdle}},
+		"console, engine on":    {false, 0, &on, []string{codeSopLongStop}},
+		"console, 4 km/h":       {false, 4, &off, []string{}},
+		"console, long driving": {false, 60, &on, []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRoad(t, c.tms, `speed_limit_kmh = 200, stop_max_min = 60, idle_min = 60, driving_limit_min = 60`)
+			r.engine = c.engine
+			r.pass(c.speed)
+			r.wait(20 * time.Minute)
+			r.pass(c.speed)
+			r.wait(41 * time.Minute)
+			r.pass(c.speed)
+			r.wantCodes(c.want...)
+		})
+	}
+}
+
+func TestSopAlertNamesTheDriverIntegration(t *testing.T) {
+	r := newRoad(t, true, `stop_max_min = 0`)
+	driver := dbtest.QueryID(t, r.pool, r.tenant, `INSERT INTO employees (tenant_id, full_name) VALUES ($1, 'Ahmad') RETURNING id`, r.tenant)
+	r.pass(0) // no driver yet
+	r.pass(40)
+	dbtest.Exec(t, r.pool, r.tenant, `UPDATE vehicles SET current_driver_id = $2 WHERE tenant_id = $1`, r.tenant, driver)
+	r.wait(time.Minute)
+	r.pass(0)
+	var drivers []*int64
+	if err := db.Tx(context.Background(), r.pool, r.tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT array_agg(driver_id ORDER BY occurred_at) FROM alerts`).Scan(&drivers)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(drivers) != 2 || drivers[0] != nil || drivers[1] == nil || *drivers[1] != driver {
+		t.Fatalf("drivers %v, want none, then %d", drivers, driver)
+	}
+
+	dbtest.Exec(t, r.pool, r.tenant, `UPDATE vehicles SET current_driver_id = NULL WHERE tenant_id = $1`, r.tenant)
+	dbtest.Exec(t, r.pool, r.tenant, `DELETE FROM employees WHERE id = $1`, driver)
+	var left, named int
+	if err := db.Tx(context.Background(), r.pool, r.tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT count(*), count(driver_id) FROM alerts`).Scan(&left, &named)
+	}); err != nil || left != 2 || named != 0 {
+		t.Fatalf("after deleting the driver: %d alerts, %d with a driver (%v), want 2 and 0", left, named, err)
 	}
 }

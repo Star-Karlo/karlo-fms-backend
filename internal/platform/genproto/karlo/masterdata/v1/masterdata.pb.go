@@ -1627,8 +1627,8 @@ func (x *ListTrucksRequest) GetQuery() *v1.Query {
 
 type ListTrackersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Empty lists Karlo's own stock (devices with no company), which only a
-	// service caller sees.
+	// Empty lists every company's devices, and Karlo's own stock (devices with
+	// no company), which only a service caller sees.
 	CompanyId string `protobuf:"bytes,1,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
 	// "gps" or "dashcam"; empty for both.
 	Kind          string    `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
@@ -2130,8 +2130,11 @@ type Tracker struct {
 	Deleted          bool                   `protobuf:"varint,15,opt,name=deleted,proto3" json:"deleted,omitempty"`
 	CreatedAt        *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt        *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Several companies may register one device_id. True on the single entry
+	// that is the hardware; the others are copies and can't be fitted.
+	IsPrimary     bool `protobuf:"varint,18,opt,name=is_primary,json=isPrimary,proto3" json:"is_primary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Tracker) Reset() {
@@ -2281,6 +2284,13 @@ func (x *Tracker) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *Tracker) GetIsPrimary() bool {
+	if x != nil {
+		return x.IsPrimary
+	}
+	return false
 }
 
 type ListTrucksResponse struct {
@@ -3714,7 +3724,7 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x18\n" +
 	"\adeleted\x18\x05 \x01(\bR\adeleted\x129\n" +
 	"\n" +
-	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xd5\x04\n" +
+	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xf4\x04\n" +
 	"\aTracker\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -3739,7 +3749,9 @@ const file_karlo_masterdata_v1_masterdata_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\x80\x01\n" +
+	"updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n" +
+	"\n" +
+	"is_primary\x18\x12 \x01(\bR\tisPrimary\"\x80\x01\n" +
 	"\x12ListTrucksResponse\x122\n" +
 	"\x06trucks\x18\x01 \x03(\v2\x1a.karlo.masterdata.v1.TruckR\x06trucks\x126\n" +
 	"\tpage_info\x18\x02 \x01(\v2\x19.karlo.common.v1.PageInfoR\bpageInfo\"7\n" +

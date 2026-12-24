@@ -116,6 +116,15 @@ type Dashcam struct {
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }
 
+type DashcamVoiceTemplate struct {
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	Text          string             `json:"text"`
+	CreatedBy     *int64             `json:"created_by"`
+	CreatedByName *string            `json:"created_by_name"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
 type Document struct {
 	ID        int64              `json:"id"`
 	TenantID  int64              `json:"tenant_id"`

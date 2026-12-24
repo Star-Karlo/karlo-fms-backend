@@ -159,8 +159,9 @@ func NewHandler(pool *db.Pool, cold *coldstore.Store, alertDays int) *Handler {
 // WithNames stores the name of whoever changes an alert's check status.
 func (h *Handler) WithNames(n auth.Names) *Handler { h.names = n; return h }
 
-// permFollowUp is the TMS permission to follow up an alert.
-const permFollowUp = "dispatch.incident.followUp"
+// PermFollowUp is the TMS permission to follow up an alert, by a note or by
+// talking to the driver through the dashcam.
+const PermFollowUp = "dispatch.incident.followUp"
 
 // Routes mounts alert endpoints.
 func (h *Handler) Routes(r chi.Router) {
@@ -381,6 +382,7 @@ func deref(s *string) string {
 //	@Param			severity		query		string	false	"urgent|important|info"
 //	@Param			alert_code		query		string	false	"taxonomy code"
 //	@Param			vehicle_id		query		int		false	"vehicle filter"
+//	@Param			driver_id		query		int		false	"only alerts of this driver, on any truck: whoever was assigned to the truck when the alert was raised"
 //	@Param			from			query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			to				query		string	false	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param			sop				query		int		false	"1 = only what the company's SOP counts"	Enums(1)
@@ -394,6 +396,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	p := httpx.ParseList(r)
 	q := r.URL.Query()
 	vehicleID, err := httpx.QueryID(q, "vehicle_id")
+	if err != nil {
+		httpx.InvalidQuery(w, err)
+		return
+	}
+	driverID, err := httpx.QueryID(q, "driver_id")
 	if err != nil {
 		httpx.InvalidQuery(w, err)
 		return
@@ -429,14 +436,14 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	listParams := store.ListAlertsParams{
 		Q: conv.StrPtr(p.Q), CheckStatus: conv.StrPtr(q.Get("check_status")),
 		DeviceSource: conv.StrPtr(q.Get("device_source")), Severity: conv.StrPtr(q.Get("severity")),
-		AlertCode: conv.StrPtr(q.Get("alert_code")), VehicleID: vehicleID,
+		AlertCode: conv.StrPtr(q.Get("alert_code")), VehicleID: vehicleID, DriverID: driverID,
 		From: hotFrom, To: to, Sop: sopOnly, EventCodes: codes, EventKeys: eventKeys,
 		Lim: int32(p.Limit), Off: int32(p.Offset),
 	}
 	countParams := store.CountAlertsParams{
 		Q: conv.StrPtr(p.Q), CheckStatus: conv.StrPtr(q.Get("check_status")),
 		DeviceSource: conv.StrPtr(q.Get("device_source")), Severity: conv.StrPtr(q.Get("severity")),
-		AlertCode: conv.StrPtr(q.Get("alert_code")), VehicleID: vehicleID, From: hotFrom, To: to,
+		AlertCode: conv.StrPtr(q.Get("alert_code")), VehicleID: vehicleID, DriverID: driverID, From: hotFrom, To: to,
 		Sop: sopOnly, EventCodes: codes, EventKeys: eventKeys,
 	}
 
@@ -468,7 +475,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	// page is then sliced across the two tiers.
 	filter := alertFilter{
 		q: p.Q, checkStatus: q.Get("check_status"), deviceSource: q.Get("device_source"),
-		severity: q.Get("severity"), alertCode: q.Get("alert_code"), vehicleID: vehicleID, sop: sopOnly,
+		severity: q.Get("severity"), alertCode: q.Get("alert_code"), vehicleID: vehicleID, driverID: driverID, sop: sopOnly,
 	}
 	coldRows, err := h.coldAlerts(r.Context(), tid, from.Time, to, filter)
 	if err != nil {
@@ -620,7 +627,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 //	@Failure		500		{object}	map[string]string
 //	@Router			/v1/alerts/{id}/check [patch]
 func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
-	if !auth.Allowed(r.Context(), auth.RoleOperator, permFollowUp) {
+	if !auth.Allowed(r.Context(), auth.RoleOperator, PermFollowUp) {
 		httpx.ErrorCode(w, http.StatusForbidden, "FORBIDDEN", "", "you may not follow up alerts")
 		return
 	}
