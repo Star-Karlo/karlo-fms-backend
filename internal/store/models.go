@@ -116,6 +116,21 @@ type Dashcam struct {
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }
 
+type DashcamVoiceMessage struct {
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	DashcamID     int64              `json:"dashcam_id"`
+	VssDeviceID   string             `json:"vss_device_id"`
+	Slot          int16              `json:"slot"`
+	PackageNo     *string            `json:"package_no"`
+	IssueJobID    *string            `json:"issue_job_id"`
+	PlayJobID     *string            `json:"play_job_id"`
+	Status        string             `json:"status"`
+	CreatedBy     *int64             `json:"created_by"`
+	CreatedByName *string            `json:"created_by_name"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
 type DashcamVoiceTemplate struct {
 	ID            int64              `json:"id"`
 	TenantID      int64              `json:"tenant_id"`

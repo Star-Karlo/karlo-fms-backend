@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"slices"
@@ -433,7 +434,7 @@ func (u EventUpdate) apply(e EventSetting) EventSetting {
 // update godoc
 //
 //	@Summary		Change the company's SOP settings
-//	@Description	Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: `sop.sensor.update` for `sensors`, `fuel_theft_min_l`, `door_min_min` and `temp_max_c`; `sop.driving.update` for the driving limits, `events` and `score_period`. The other fields are for FMS admins only. A save carries the version it was loaded with, in `If-Match` or else in the body's `updated_at`; when someone saved in between it answers 412 and nothing is saved. The first save with `If-Match` switches the SOP on.
+//	@Description	Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: `sop.sensor.update` for `sensors`, `fuel_theft_min_l`, `door_min_min` and `temp_max_c`; `sop.driving.update` for the driving limits, `events` and `score_period`. The other fields are for FMS admins only. A save carries the version it was loaded with, in `If-Match` or else in the body's `updated_at`; when someone saved in between it answers 412 and nothing is saved. The first save with `If-Match` switches the SOP on. A save with `events` also sends the recording lengths to the dashcams: to all of them when a dashcam event's `recording_s`, `active` or `scope` changed, otherwise only to those `recording-status` lists in `not_received`. The save succeeds when the dashcam service cannot be reached.
 //	@Tags			company
 //	@Security		BearerAuth
 //	@Accept			json
@@ -486,6 +487,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	var out Settings
 	var tag string
 	var stale *conflict
+	resend := false
 	err = db.Tx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		// The upsert locks the row, so of two saves with the same version the
@@ -518,6 +520,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		for _, u := range in.Events {
 			i := slices.IndexFunc(events, func(e EventSetting) bool { return e.Key == u.Key })
 			e := u.apply(events[i])
+			resend = resend || changesRecording(events[i], e)
 			events[i] = e
 			if err := q.UpsertEventSetting(r.Context(), store.UpsertEventSettingParams{
 				TenantID: tenantID, EventKey: e.Key, Active: e.Active, Scored: e.Scored, Weight: conv.Num(&e.Weight), RecordingS: e.RecordingS,
@@ -526,9 +529,23 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		if resend {
+			// Here and not after the save: were FMS to stop in between, the old
+			// jobs would say the cameras have the new values.
+			if err := q.SetRecordingJobs(r.Context(), store.SetRecordingJobsParams{TenantID: tenantID, JobIds: []string{}}); err != nil {
+				return err
+			}
+		}
 		out, tag = fromRow(r.Context(), q, row, events), etag(row)
 		return nil
 	})
+	if err == nil && stale == nil && in.Events != nil {
+		// The SOP is saved whatever happens to the cameras: recording-status
+		// says which of them need another save.
+		if err := h.recorder.Resend(r.Context(), tenantID, auth.TelemetryActor(r.Context(), h.names)); err != nil {
+			log.Printf("sop: recording length to the cameras (tenant %d): %v", tenantID, err)
+		}
+	}
 	switch {
 	case err != nil:
 		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", "could not save settings")

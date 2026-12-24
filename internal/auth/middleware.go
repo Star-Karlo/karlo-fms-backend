@@ -2,9 +2,11 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/karlo/fms-backend/internal/platform/httpx"
@@ -107,6 +109,29 @@ func CallerName(ctx context.Context, names Names) *string {
 		return nil
 	}
 	return &name
+}
+
+// maxActorName leaves room for the prefix and the id in the 200 bytes the
+// telemetry service takes.
+const maxActorName = 150
+
+// TelemetryActor names the caller in the telemetry service's command log. The
+// name goes with it because a TMS user has no FMS user to look up when the log
+// is read.
+func TelemetryActor(ctx context.Context, names Names) string {
+	id := strconv.FormatInt(UserID(ctx), 10)
+	if c, ok := FromContext(ctx); ok && c.PlatformUserID != "" {
+		id = c.PlatformUserID
+	}
+	name := CallerName(ctx, names)
+	if name == nil {
+		return fmt.Sprintf("fms:(%s)", id)
+	}
+	n := *name
+	if len(n) > maxActorName {
+		n = strings.ToValidUTF8(n[:maxActorName], "")
+	}
+	return fmt.Sprintf("fms:%s (%s)", n, id)
 }
 
 // RequireRole rejects requests whose user does not meet the minimum role.

@@ -48,6 +48,28 @@ func (q *Queries) CreateVoiceTemplate(ctx context.Context, arg CreateVoiceTempla
 	return i, err
 }
 
+const deleteOldVoiceMessages = `-- name: DeleteOldVoiceMessages :exec
+DELETE FROM dashcam_voice_messages
+WHERE created_at < now() - interval '30 days'
+   OR (status = 'delivering' AND issue_job_id IS NULL AND created_at < now() - interval '5 minutes')
+`
+
+// A message without a delivery job after 5 minutes was cut off while it was
+// sent; removing it frees its slot.
+func (q *Queries) DeleteOldVoiceMessages(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteOldVoiceMessages)
+	return err
+}
+
+const deleteVoiceMessage = `-- name: DeleteVoiceMessage :exec
+DELETE FROM dashcam_voice_messages WHERE id = $1
+`
+
+func (q *Queries) DeleteVoiceMessage(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, deleteVoiceMessage, id)
+	return err
+}
+
 const deleteVoiceTemplate = `-- name: DeleteVoiceTemplate :execrows
 DELETE FROM dashcam_voice_templates WHERE id = $1
 `
@@ -58,6 +80,42 @@ func (q *Queries) DeleteVoiceTemplate(ctx context.Context, id int64) (int64, err
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lastVoiceSlot = `-- name: LastVoiceSlot :one
+SELECT slot FROM dashcam_voice_messages WHERE dashcam_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1
+`
+
+func (q *Queries) LastVoiceSlot(ctx context.Context, dashcamID int64) (int16, error) {
+	row := q.db.QueryRow(ctx, lastVoiceSlot, dashcamID)
+	var slot int16
+	err := row.Scan(&slot)
+	return slot, err
+}
+
+const listOpenVoiceMessages = `-- name: ListOpenVoiceMessages :many
+SELECT id FROM dashcam_voice_messages
+WHERE status IN ('delivering', 'playing') AND issue_job_id IS NOT NULL ORDER BY id
+`
+
+func (q *Queries) ListOpenVoiceMessages(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listOpenVoiceMessages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listVoiceTemplates = `-- name: ListVoiceTemplates :many
@@ -94,4 +152,96 @@ func (q *Queries) ListVoiceTemplates(ctx context.Context) ([]ListVoiceTemplatesR
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockOpenVoiceMessage = `-- name: LockOpenVoiceMessage :one
+SELECT id, vss_device_id, slot, package_no, issue_job_id, play_job_id, status FROM dashcam_voice_messages
+WHERE id = $1 AND status IN ('delivering', 'playing')
+FOR UPDATE SKIP LOCKED
+`
+
+type LockOpenVoiceMessageRow struct {
+	ID          int64   `json:"id"`
+	VssDeviceID string  `json:"vss_device_id"`
+	Slot        int16   `json:"slot"`
+	PackageNo   *string `json:"package_no"`
+	IssueJobID  *string `json:"issue_job_id"`
+	PlayJobID   *string `json:"play_job_id"`
+	Status      string  `json:"status"`
+}
+
+func (q *Queries) LockOpenVoiceMessage(ctx context.Context, id int64) (LockOpenVoiceMessageRow, error) {
+	row := q.db.QueryRow(ctx, lockOpenVoiceMessage, id)
+	var i LockOpenVoiceMessageRow
+	err := row.Scan(
+		&i.ID,
+		&i.VssDeviceID,
+		&i.Slot,
+		&i.PackageNo,
+		&i.IssueJobID,
+		&i.PlayJobID,
+		&i.Status,
+	)
+	return i, err
+}
+
+const setVoiceIssued = `-- name: SetVoiceIssued :exec
+UPDATE dashcam_voice_messages SET package_no = $1::text, issue_job_id = $2::text WHERE id = $3
+`
+
+type SetVoiceIssuedParams struct {
+	PackageNo  string `json:"package_no"`
+	IssueJobID string `json:"issue_job_id"`
+	ID         int64  `json:"id"`
+}
+
+func (q *Queries) SetVoiceIssued(ctx context.Context, arg SetVoiceIssuedParams) error {
+	_, err := q.db.Exec(ctx, setVoiceIssued, arg.PackageNo, arg.IssueJobID, arg.ID)
+	return err
+}
+
+const setVoiceStatus = `-- name: SetVoiceStatus :exec
+UPDATE dashcam_voice_messages SET status = $1, play_job_id = COALESCE($2, play_job_id) WHERE id = $3
+`
+
+type SetVoiceStatusParams struct {
+	Status    string  `json:"status"`
+	PlayJobID *string `json:"play_job_id"`
+	ID        int64   `json:"id"`
+}
+
+func (q *Queries) SetVoiceStatus(ctx context.Context, arg SetVoiceStatusParams) error {
+	_, err := q.db.Exec(ctx, setVoiceStatus, arg.Status, arg.PlayJobID, arg.ID)
+	return err
+}
+
+const takeVoiceSlot = `-- name: TakeVoiceSlot :one
+INSERT INTO dashcam_voice_messages (tenant_id, dashcam_id, vss_device_id, slot, created_by, created_by_name)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT DO NOTHING
+RETURNING id
+`
+
+type TakeVoiceSlotParams struct {
+	TenantID      int64   `json:"tenant_id"`
+	DashcamID     int64   `json:"dashcam_id"`
+	VssDeviceID   string  `json:"vss_device_id"`
+	Slot          int16   `json:"slot"`
+	CreatedBy     *int64  `json:"created_by"`
+	CreatedByName *string `json:"created_by_name"`
+}
+
+// No row when the slot is busy, also with another company's message.
+func (q *Queries) TakeVoiceSlot(ctx context.Context, arg TakeVoiceSlotParams) (int64, error) {
+	row := q.db.QueryRow(ctx, takeVoiceSlot,
+		arg.TenantID,
+		arg.DashcamID,
+		arg.VssDeviceID,
+		arg.Slot,
+		arg.CreatedBy,
+		arg.CreatedByName,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }

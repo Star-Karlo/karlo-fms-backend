@@ -64,7 +64,7 @@ func Tenant(t *testing.T, pool *db.Pool, name string) int64 {
 	t.Cleanup(func() {
 		err := db.Tx(ctx, pool, id, func(tx pgx.Tx) error {
 			for _, table := range []string{"tracking_link_access_logs", "tracking_links", "video_clips", "driving_events", "alerts", "sop_runs",
-				"company_event_settings", "company_sop_settings", "dashcam_voice_templates", "dashcams", "vehicles", "trackers", "employees", "fleet_groups", "users"} {
+				"company_event_settings", "company_sop_settings", "dashcam_voice_templates", "dashcam_voice_messages", "dashcams", "vehicles", "trackers", "employees", "fleet_groups", "users"} {
 				if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id = $1`, id); err != nil {
 					return err
 				}

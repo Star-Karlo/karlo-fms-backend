@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -566,6 +567,103 @@ type DashcamCommand struct {
 func (c *Client) DashcamCommands(ctx context.Context, deviceID string, limit int) ([]DashcamCommand, error) {
 	var out []DashcamCommand
 	return out, c.getJSON(ctx, "/v1/dashcams/"+url.PathEscape(deviceID)+"/commands?limit="+strconv.Itoa(limit), &out)
+}
+
+// DashcamControlJob is a queued command and where each camera stands.
+type DashcamControlJob struct {
+	Targets []struct {
+		DeviceID string `json:"device_id"`
+		Status   string `json:"status"` // pending | sending | delivering | done | failed | expired
+	} `json:"targets"`
+}
+
+func (c *Client) DashcamControlJob(ctx context.Context, jobID string) (*DashcamControlJob, error) {
+	var out DashcamControlJob
+	return &out, c.getJSON(ctx, "/v1/dashcams/control-jobs/"+url.PathEscape(jobID), &out)
+}
+
+// A camera still offline after wait is given up.
+func (c *Client) queueDashcams(ctx context.Context, kind, actor string, deviceIDs []string, wait time.Duration, key string, value any) (string, error) {
+	var out struct {
+		JobID string `json:"job_id"`
+	}
+	err := c.postJSON(ctx, "/v1/dashcams/control-jobs", map[string]any{
+		"kind": kind, "actor": actor, "device_ids": deviceIDs, "expires_in_minutes": int(wait.Minutes()), key: value,
+	}, &out)
+	return out.JobID, err
+}
+
+// MaxControlDevices is the telemetry service's limit for one queued command.
+const MaxControlDevices = 1000
+
+// DashcamQueueSettingValues queues settings by Karlo key for the cameras. One
+// key the telemetry service does not let us write refuses the whole job.
+func (c *Client) DashcamQueueSettingValues(ctx context.Context, deviceIDs []string, values map[string]int, actor string, wait time.Duration) (string, error) {
+	return c.queueDashcams(ctx, "setting_values", actor, deviceIDs, wait, "values", values)
+}
+
+// DashcamIssueVoice queues the delivery of an uploaded voice package. The job is
+// done when the camera has the file, which does not play it.
+func (c *Client) DashcamIssueVoice(ctx context.Context, deviceID, packageNo, actor string, wait time.Duration) (string, error) {
+	return c.queueDashcams(ctx, "voice_issue", actor, []string{deviceID}, wait, "voice_package_no", packageNo)
+}
+
+// DashcamPlayVoice queues playing the file in a camera's voice slot, whatever
+// that file is.
+func (c *Client) DashcamPlayVoice(ctx context.Context, deviceID, slot, actor string, wait time.Duration) (string, error) {
+	return c.queueDashcams(ctx, "voice_play", actor, []string{deviceID}, wait, "pcm_no", slot)
+}
+
+// DashcamUploadVoice stores a voice package (a .tar) on the camera platform and
+// returns its number. It stays there until DashcamDeleteVoice.
+func (c *Client) DashcamUploadVoice(ctx context.Context, name, actor string, tar []byte) (string, error) {
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	_ = form.WriteField("name", name)
+	_ = form.WriteField("actor", actor)
+	f, err := form.CreateFormFile("file", name+".tar")
+	if err != nil {
+		return "", err
+	}
+	_, _ = f.Write(tar)
+	if err := form.Close(); err != nil {
+		return "", err
+	}
+	var out struct {
+		PackageNo string `json:"voice_package_no"`
+	}
+	err = c.sendVoiceFile(ctx, http.MethodPost, "/v1/dashcams/voice-files", form.FormDataContentType(), &body, http.StatusCreated, &out)
+	return out.PackageNo, err
+}
+
+func (c *Client) DashcamDeleteVoice(ctx context.Context, packageNo string) error {
+	return c.sendVoiceFile(ctx, http.MethodDelete, "/v1/dashcams/voice-files/"+url.PathEscape(packageNo), "", nil, http.StatusNoContent, nil)
+}
+
+func (c *Client) sendVoiceFile(ctx context.Context, method, path, contentType string, body io.Reader, want int, dst any) error {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if c.key != "" {
+		req.Header.Set("X-Ingest-Key", c.key)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != want {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return &StatusError{Path: path, Code: resp.StatusCode, Body: strings.TrimSpace(string(b))}
+	}
+	if dst == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(dst)
 }
 
 // DashcamDownloadReq asks the telemetry service to pull one clip to S3.

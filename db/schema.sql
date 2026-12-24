@@ -358,6 +358,21 @@ CREATE TABLE dashcam_voice_templates (
   created_at      timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE dashcam_voice_messages (
+  id              bigserial PRIMARY KEY,
+  tenant_id       bigint NOT NULL REFERENCES tenants(id),
+  dashcam_id      bigint NOT NULL REFERENCES dashcams(id) ON DELETE CASCADE,
+  vss_device_id   text NOT NULL,
+  slot            smallint NOT NULL,
+  package_no      text,
+  issue_job_id    text,
+  play_job_id     text,
+  status          text NOT NULL DEFAULT 'delivering',
+  created_by      bigint REFERENCES users(id),
+  created_by_name text,
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+
 -- Saved dashcam clips (0029, 0036, 0065). Table only; RLS and the indexes live
 -- in the migrations.
 CREATE TABLE video_clips (

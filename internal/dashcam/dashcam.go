@@ -379,6 +379,7 @@ RETURNING id, vehicle_id, vss_device_id, device_name, channels, channel_names`,
 		return
 	}
 	h.mirrorLink(r.Context(), caller, tid, out.ID, req.VSSDeviceID, req.VehicleID)
+	h.sendRecording(r.Context(), tid, req.VSSDeviceID)
 	httpx.JSON(w, http.StatusCreated, out)
 }
 

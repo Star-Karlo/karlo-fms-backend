@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -21,6 +22,7 @@ import (
 	"github.com/karlo/fms-backend/internal/platform/authctx"
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/platform/dbtest"
+	"github.com/karlo/fms-backend/internal/telemetry"
 )
 
 type names map[string]string
@@ -43,7 +45,7 @@ type fixture struct {
 func newFixture(t *testing.T) fixture {
 	pool := dbtest.Open(t)
 	return fixture{t: t, pool: pool, tenant: dbtest.Tenant(t, pool, "sop"),
-		h: NewHandler(pool).WithNames(names{"rina": "Rina Admin", "budi": "Budi Admin"})}
+		h: NewHandler(pool, telemetry.NewClient("http://127.0.0.1:0", "", time.Second)).WithNames(names{"rina": "Rina Admin", "budi": "Budi Admin"})}
 }
 
 func (f fixture) fmsAdmin() *auth.Claims {
@@ -58,9 +60,14 @@ func (f fixture) tms(perms ...string) *auth.Claims {
 
 func (f fixture) do(c *auth.Claims, method, body string, header ...string) *httptest.ResponseRecorder {
 	f.t.Helper()
+	return f.request(c, method, "/v1/company/sop", body, header...)
+}
+
+func (f fixture) request(c *auth.Claims, method, path, body string, header ...string) *httptest.ResponseRecorder {
+	f.t.Helper()
 	r := chi.NewRouter()
 	f.h.Routes(r)
-	req := httptest.NewRequest(method, "/v1/company/sop", strings.NewReader(body))
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	for i := 0; i+1 < len(header); i += 2 {
 		req.Header.Set(header[i], header[i+1])
 	}

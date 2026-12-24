@@ -20,17 +20,17 @@ func (p people) UserName(_ context.Context, id string) (string, error) {
 
 func TestActorNamesTheSender(t *testing.T) {
 	const id = "8a1f0f5e-0000-4000-8000-000000000001"
-	h := (&Handler{}).WithNames(people{id: "Rina (Planner)", "long": strings.Repeat("é", 200)})
+	names := people{id: "Rina (Planner)", "long": strings.Repeat("é", 200)}
 	as := func(id string) context.Context {
 		return auth.WithClaims(context.Background(), &auth.Claims{PlatformUserID: id})
 	}
-	if got := h.actor(as(id)); got != "fms:Rina (Planner) ("+id+")" {
+	if got := auth.TelemetryActor(as(id), names); got != "fms:Rina (Planner) ("+id+")" {
 		t.Errorf("actor %q", got)
 	}
-	if got := h.actor(as("unknown")); got != "fms:(unknown)" {
+	if got := auth.TelemetryActor(as("unknown"), names); got != "fms:(unknown)" {
 		t.Errorf("actor without a name %q", got)
 	}
-	if got := h.actor(as("long")); len(got) > 200-len(id) || !strings.HasSuffix(got, "é (long)") {
+	if got := auth.TelemetryActor(as("long"), names); len(got) > 200-len(id) || !strings.HasSuffix(got, "é (long)") {
 		t.Errorf("a long name was not cut on a whole character: %q", got)
 	}
 

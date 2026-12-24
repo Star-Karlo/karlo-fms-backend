@@ -40,6 +40,7 @@ func (h *Handler) VoiceRoutes(r chi.Router) {
 	r.Post("/v1/dashcam-voice-templates", h.createVoiceTemplate)
 	r.Delete("/v1/dashcam-voice-templates/{id}", h.deleteVoiceTemplate)
 	r.Post("/v1/dashcams/{id}/speak", h.speak)
+	r.Post("/v1/dashcams/{id}/voice", h.sendVoice)
 	r.Get("/v1/dashcams/{id}/intercom", h.intercom)
 	r.Get("/v1/dashcams/{id}/commands", h.commands)
 }

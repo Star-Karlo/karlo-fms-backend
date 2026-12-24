@@ -222,6 +222,41 @@ func (q *Queries) ListFuelPrices(ctx context.Context) ([]FuelPrice, error) {
 	return items, nil
 }
 
+const listOwnCameras = `-- name: ListOwnCameras :many
+SELECT d.vss_device_id, v.id AS vehicle_id, v.license_plate
+FROM dashcams d JOIN vehicles v ON v.id = d.vehicle_id
+WHERE d.tenant_id = $1 AND NOT d.is_demo
+ORDER BY v.license_plate, d.vss_device_id
+`
+
+type ListOwnCamerasRow struct {
+	VssDeviceID  string `json:"vss_device_id"`
+	VehicleID    int64  `json:"vehicle_id"`
+	LicensePlate string `json:"license_plate"`
+}
+
+// The company's dashcams on a truck. A demo copy is another company's camera,
+// which only its owner may change.
+func (q *Queries) ListOwnCameras(ctx context.Context, tenantID int64) ([]ListOwnCamerasRow, error) {
+	rows, err := q.db.Query(ctx, listOwnCameras, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnCamerasRow{}
+	for rows.Next() {
+		var i ListOwnCamerasRow
+		if err := rows.Scan(&i.VssDeviceID, &i.VehicleID, &i.LicensePlate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listScopeVehicles = `-- name: ListScopeVehicles :many
 SELECT v.id, COALESCE(g.master_data_id, '')::text AS group_id,
        COALESCE(v.md_truck_type_id, '')::text AS truck_type_id, v.md_cargo_type_ids AS cargo_type_ids
@@ -353,6 +388,21 @@ func (q *Queries) ListTenantVehiclesWithTracker(ctx context.Context, tenantID in
 		return nil, err
 	}
 	return items, nil
+}
+
+const setRecordingJobs = `-- name: SetRecordingJobs :exec
+UPDATE company_sop_settings SET recording_job_ids = $1::text[] WHERE tenant_id = $2
+`
+
+type SetRecordingJobsParams struct {
+	JobIds   []string `json:"job_ids"`
+	TenantID int64    `json:"tenant_id"`
+}
+
+// updated_at stays: it is the version a save is checked against.
+func (q *Queries) SetRecordingJobs(ctx context.Context, arg SetRecordingJobsParams) error {
+	_, err := q.db.Exec(ctx, setRecordingJobs, arg.JobIds, arg.TenantID)
+	return err
 }
 
 const updateSopSettings = `-- name: UpdateSopSettings :one

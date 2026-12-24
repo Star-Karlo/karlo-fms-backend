@@ -1572,6 +1572,23 @@ definitions:
     - offline
     - sent
     type: object
+  dashcam.VoiceJob:
+    properties:
+      job_id:
+        type: string
+      status:
+        enum:
+        - pending
+        - sending
+        - delivering
+        - done
+        - failed
+        - expired
+        type: string
+    required:
+    - job_id
+    - status
+    type: object
   dashcam.VoiceTemplate:
     properties:
       created_at:
@@ -5768,6 +5785,51 @@ definitions:
     - fuel_type
     - price
     type: object
+  sop.NotReceived:
+    properties:
+      license_plate:
+        type: string
+      status:
+        enum:
+        - failed
+        - expired
+        - not_sent
+        type: string
+    required:
+    - license_plate
+    - status
+    type: object
+  sop.RecordingStatus:
+    properties:
+      cameras:
+        description: |-
+          Cameras are the company's dashcams on a truck, without copies of another
+          company's camera.
+        type: integer
+      expired:
+        type: integer
+      failed:
+        type: integer
+      not_received:
+        description: NotReceived are the cameras the next save sends to again, by
+          plate.
+        items:
+          $ref: '#/definitions/sop.NotReceived'
+        type: array
+      pending:
+        description: Pending cameras get the values when they come online, within
+          7 days.
+        type: integer
+      received:
+        type: integer
+    required:
+    - cameras
+    - expired
+    - failed
+    - not_received
+    - pending
+    - received
+    type: object
   sop.Scope:
     properties:
       cargo_types:
@@ -8097,7 +8159,10 @@ paths:
         for FMS admins only. A save carries the version it was loaded with, in `If-Match`
         or else in the body''s `updated_at`; when someone saved in between it answers
         412 and nothing is saved. The first save with `If-Match` switches the SOP
-        on.'
+        on. A save with `events` also sends the recording lengths to the dashcams:
+        to all of them when a dashcam event''s `recording_s`, `active` or `scope`
+        changed, otherwise only to those `recording-status` lists in `not_received`.
+        The save succeeds when the dashcam service cannot be reached.'
       parameters:
       - description: ETag from the last read
         in: header
@@ -8145,6 +8210,36 @@ paths:
       security:
       - BearerAuth: []
       summary: Change the company's SOP settings
+      tags:
+      - company
+  /v1/company/sop/recording-status:
+    get:
+      description: Counts each of the company's dashcams on a truck once, by its newest
+        delivery. `not_received` lists the cameras the next save of the SOP's `events`
+        sends to again; cameras still waiting are not in it. Every count is 0 while
+        all dashcam events are off.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sop.RecordingStatus'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Which dashcams received the latest recording lengths
       tags:
       - company
   /v1/control-tower:
@@ -8721,6 +8816,75 @@ paths:
       security:
       - BearerAuth: []
       summary: A dashcam's clips for a date, with coordinates
+      tags:
+      - dashcams
+  /v1/dashcams/{id}/voice:
+    post:
+      consumes:
+      - multipart/form-data
+      description: '`audio` is raw PCM: 8000 Hz, 16-bit signed little-endian, mono,
+        no header, at most 60 s (960000 bytes). The answer is the delivery to the
+        camera; the message plays by itself after that. It is given up when the camera
+        stays offline for 60 minutes. A camera holds one unplayed message, also from
+        another company that linked it: 409 until that one has played, failed or expired.
+        Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.'
+      parameters:
+      - description: dashcam id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: the recording
+        in: formData
+        name: audio
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashcam.VoiceJob'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Have a dashcam play a recorded message in the cab
       tags:
       - dashcams
   /v1/dashcams/available:

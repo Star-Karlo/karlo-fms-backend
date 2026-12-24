@@ -488,6 +488,8 @@ func main() {
 	// Dashcam alarms: poll the telemetry service and raise FMS alerts. No-op
 	// effect until cameras report; safe when telemetry has none.
 	go dashcam.NewAlarmPoller(pool, tel).Run(ctx)
+	// Plays each recorded voice message once its camera has received it.
+	go dashcam.NewVoiceLoop(pool, tel).Run(ctx)
 	// Completes pending clip saves in the background (start Save -> ready/failed).
 	go dashcamH.ReconcileClips(ctx)
 	// Saves every camera event clip of DASHCAM_AUTOSAVE_TENANTS (no-op when empty).
@@ -590,7 +592,7 @@ func main() {
 		telemetrySyncH.Routes(pr)
 		gated(pr, chain(featureH.RequireFeature("ai_dashboard"), rolesH.Require("dashboard.ai")), aiDashH.Routes)
 		companyH.Routes(pr)
-		sop.NewHandler(pool).WithNames(names).Routes(pr)
+		sop.NewHandler(pool, tel).WithNames(names).Routes(pr)
 		prefsH.Routes(pr)
 		retentionH.Routes(pr)
 		platformH.Routes(pr)

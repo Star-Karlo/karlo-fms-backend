@@ -159,6 +159,7 @@ from their token. FMS users keep the access described above.
 | `PUT /v1/company/sop`: driving limits, `events`, `score_period` | `sop.driving.update` |
 | `PATCH /v1/alerts/{id}/check` | `dispatch.incident.followUp` |
 | `GET /v1/dashcams`, `GET /v1/dashcams/{id}/live`, `GET /v1/video-clips`, `GET /v1/video-clips/{id}/url` (the company also needs `dashcams`) | `dispatch.incident.read` |
+| `POST /v1/dashcams/{id}/voice` (the company also needs `dashcams`) | `dispatch.incident.followUp` |
 
 Every other SOP field needs an FMS admin.
 
