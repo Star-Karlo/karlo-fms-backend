@@ -480,20 +480,22 @@ func (q *Queries) CountRecentAlert(ctx context.Context, arg CountRecentAlertPara
 }
 
 const countSearchAlerts = `-- name: CountSearchAlerts :many
-SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count
-FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since, unnest($3::timestamptz[]) AS open_since) t
+SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count,
+  count(*) FILTER (WHERE a.occurred_at <@ t.order_periods)::bigint AS on_order
+FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since, unnest($3::timestamptz[]) AS open_since, unnest($4::text[])::tstzmultirange AS order_periods) t
 JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
 JOIN vehicles v ON v.id = a.vehicle_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
-WHERE a.alert_code = ANY($4::text[]) -- lets the index narrow by code; the rule below is checked row by row
+WHERE a.alert_code = ANY($5::text[]) -- lets the index narrow by code; the rule below is checked row by row
   -- The same rule as followedUp in the alert package.
   AND (a.occurred_at >= t.since OR a.check_status = 'unchecked'
     OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+  AND ($6::boolean IS NULL OR a.occurred_at <@ t.order_periods = $6::boolean)
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
-    SELECT 1 FROM unnest($4::text[]) WITH ORDINALITY AS c(code, n)
+    SELECT 1 FROM unnest($5::text[]) WITH ORDINALITY AS c(code, n)
     LEFT JOIN company_event_settings s
-           ON s.tenant_id = a.tenant_id AND s.event_key = ($5::text[])[c.n]
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($7::text[])[c.n]
     WHERE c.code = a.alert_code
       AND COALESCE(s.active, true)
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
@@ -504,11 +506,13 @@ ORDER BY v.id, a.alert_code
 `
 
 type CountSearchAlertsParams struct {
-	VehicleIds []int64              `json:"vehicle_ids"`
-	Froms      []pgtype.Timestamptz `json:"froms"`
-	OpenFroms  []pgtype.Timestamptz `json:"open_froms"`
-	EventCodes []string             `json:"event_codes"`
-	EventKeys  []string             `json:"event_keys"`
+	VehicleIds   []int64              `json:"vehicle_ids"`
+	Froms        []pgtype.Timestamptz `json:"froms"`
+	OpenFroms    []pgtype.Timestamptz `json:"open_froms"`
+	OrderPeriods []string             `json:"order_periods"`
+	EventCodes   []string             `json:"event_codes"`
+	OnOrder      *bool                `json:"on_order"`
+	EventKeys    []string             `json:"event_keys"`
 }
 
 type CountSearchAlertsRow struct {
@@ -516,6 +520,7 @@ type CountSearchAlertsRow struct {
 	LicensePlate string  `json:"license_plate"`
 	AlertCode    *string `json:"alert_code"`
 	Count        int64   `json:"count"`
+	OnOrder      int64   `json:"on_order"`
 }
 
 // How many alerts SearchAlerts finds over all its pages, per vehicle and code.
@@ -524,7 +529,9 @@ func (q *Queries) CountSearchAlerts(ctx context.Context, arg CountSearchAlertsPa
 		arg.VehicleIds,
 		arg.Froms,
 		arg.OpenFroms,
+		arg.OrderPeriods,
 		arg.EventCodes,
+		arg.OnOrder,
 		arg.EventKeys,
 	)
 	if err != nil {
@@ -539,6 +546,7 @@ func (q *Queries) CountSearchAlerts(ctx context.Context, arg CountSearchAlertsPa
 			&i.LicensePlate,
 			&i.AlertCode,
 			&i.Count,
+			&i.OnOrder,
 		); err != nil {
 			return nil, err
 		}
@@ -990,7 +998,7 @@ SELECT
   a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name,
   v.license_plate,
   e.full_name AS driver_name
-FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since, unnest($3::timestamptz[]) AS open_since) t
+FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since, unnest($3::timestamptz[]) AS open_since, unnest($4::text[])::tstzmultirange AS order_periods) t
 JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
   -- Implied by the line above, but it stops a plan that walks the company's alerts
   -- newest first from reading them all when fewer than a page match.
@@ -998,32 +1006,35 @@ JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
 LEFT JOIN vehicles v  ON v.id = a.vehicle_id
 LEFT JOIN employees e ON e.id = a.driver_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
-WHERE a.alert_code = ANY($4::text[]) -- lets the index narrow by code; the rule below is checked row by row
+WHERE a.alert_code = ANY($5::text[]) -- lets the index narrow by code; the rule below is checked row by row
   -- The same rule as followedUp in the alert package.
   AND (a.occurred_at >= t.since OR a.check_status = 'unchecked'
     OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+  AND ($6::boolean IS NULL OR a.occurred_at <@ t.order_periods = $6::boolean)
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
-    SELECT 1 FROM unnest($4::text[]) WITH ORDINALITY AS c(code, n)
+    SELECT 1 FROM unnest($5::text[]) WITH ORDINALITY AS c(code, n)
     LEFT JOIN company_event_settings s
-           ON s.tenant_id = a.tenant_id AND s.event_key = ($5::text[])[c.n]
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($7::text[])[c.n]
     WHERE c.code = a.alert_code
       AND COALESCE(s.active, true)
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
       AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
       AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types))
 ORDER BY a.occurred_at DESC, a.id DESC
-LIMIT $7 OFFSET $6
+LIMIT $9 OFFSET $8
 `
 
 type SearchAlertsParams struct {
-	VehicleIds []int64              `json:"vehicle_ids"`
-	Froms      []pgtype.Timestamptz `json:"froms"`
-	OpenFroms  []pgtype.Timestamptz `json:"open_froms"`
-	EventCodes []string             `json:"event_codes"`
-	EventKeys  []string             `json:"event_keys"`
-	Off        int32                `json:"off"`
-	Lim        int32                `json:"lim"`
+	VehicleIds   []int64              `json:"vehicle_ids"`
+	Froms        []pgtype.Timestamptz `json:"froms"`
+	OpenFroms    []pgtype.Timestamptz `json:"open_froms"`
+	OrderPeriods []string             `json:"order_periods"`
+	EventCodes   []string             `json:"event_codes"`
+	OnOrder      *bool                `json:"on_order"`
+	EventKeys    []string             `json:"event_keys"`
+	Off          int32                `json:"off"`
+	Lim          int32                `json:"lim"`
 }
 
 type SearchAlertsRow struct {
@@ -1065,7 +1076,9 @@ func (q *Queries) SearchAlerts(ctx context.Context, arg SearchAlertsParams) ([]S
 		arg.VehicleIds,
 		arg.Froms,
 		arg.OpenFroms,
+		arg.OrderPeriods,
 		arg.EventCodes,
+		arg.OnOrder,
 		arg.EventKeys,
 		arg.Off,
 		arg.Lim,

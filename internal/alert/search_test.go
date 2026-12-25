@@ -77,12 +77,24 @@ func TestSearchOpenFrom(t *testing.T) {
 		"next order of yesterday, midnight": {today, "", now.Add(time.Minute), "2026-12-26T03:00:00Z"},
 		"no order, midnight":                {"", "", now.Add(time.Minute), "2026-12-26T17:00:00Z"},
 	} {
-		p, bad := SearchRequest{Vehicles: []SearchVehicle{{VehicleID: 7, From: c.from, OpenFrom: c.open}}}.params(c.now)
+		var periods []SearchPeriod
+		if c.open != "" {
+			periods = []SearchPeriod{{From: c.open}}
+		}
+		p, bad := SearchRequest{Vehicles: []SearchVehicle{{VehicleID: 7, From: c.from, OrderPeriods: periods}}}.params(c.now)
 		if got := p.OpenFroms[0].Time.UTC().Format(time.RFC3339); bad != nil || got != c.want {
 			t.Errorf("%s: got %s %v, want %s", name, got, bad, c.want)
 		}
 	}
-	if _, bad := (SearchRequest{Vehicles: []SearchVehicle{{VehicleID: 7, OpenFrom: "x"}}}).params(now); bad == nil || bad.Param != "vehicles.0.open_from" {
-		t.Errorf("a wrong time: %+v", bad)
+	for field, period := range map[string]SearchPeriod{
+		"from": {From: "x"},
+		"to":   {From: today, To: today},
+	} {
+		if _, bad := (SearchRequest{Vehicles: []SearchVehicle{{VehicleID: 7, OrderPeriods: []SearchPeriod{period}}}}).params(now); bad == nil || bad.Param != "vehicles.0.order_periods.0."+field {
+			t.Errorf("a wrong %s: %+v", field, bad)
+		}
+	}
+	if _, bad := (SearchRequest{Vehicles: []SearchVehicle{{VehicleID: 7, OrderPeriods: make([]SearchPeriod, 101)}}}).params(now); bad == nil {
+		t.Error("101 periods were taken")
 	}
 }

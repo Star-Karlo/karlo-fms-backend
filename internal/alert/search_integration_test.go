@@ -69,7 +69,11 @@ func TestSearchCountsEachTruckFromItsOwnStart(t *testing.T) {
 	startA, startB := now.Add(-48*time.Hour), now.Add(-time.Hour)
 	f.alert(a, "SOP_OVERSPEED", startA.Add(-time.Second))
 	atStart := f.alert(a, "SOP_OVERSPEED", startA)
-	f.alert(b, "SOP_LONG_STOP", startB.Add(-time.Second)) // inside truck A's window only
+	before := startB
+	if m := httpx.Midnight(now); m.Before(before) {
+		before = m
+	}
+	f.alert(b, "SOP_LONG_STOP", before.Add(-time.Second)) // inside truck A's window only
 	stopB := f.alert(b, "SOP_LONG_STOP", startB.Add(time.Minute))
 	f.alert(a, "OVERSPEED", now) // belongs to no event
 	f.alert(f.truck("NOT ASKED", "", "", nil), "SOP_OVERSPEED", now)
@@ -208,11 +212,14 @@ func TestSearchKeepsOpenAlertsOfAnEndedOrder(t *testing.T) {
 	body := func(rest string) string {
 		return fmt.Sprintf(`{"vehicles":[{"vehicle_id":%d,"from":%q%s}]}`, a, next.Format(time.RFC3339), rest)
 	}
+	period := func(from, to time.Time) string {
+		return fmt.Sprintf(`,"order_periods":[{"from":%q,"to":%q}]`, from.Format(time.RFC3339), to.Format(time.RFC3339))
+	}
 	for name, c := range map[string]struct {
 		rest string
 		want []int64
 	}{
-		"ended order from yesterday": {fmt.Sprintf(`,"open_from":%q`, ended.Format(time.RFC3339)), []int64{handled, onlyRead, evening}},
+		"ended order from yesterday": {period(ended, midnight.Add(-time.Hour)), []int64{handled, onlyRead, evening}},
 		"only today":                 {"", []int64{handled, onlyRead}},
 	} {
 		w := f.do(f.tms(), http.MethodPost, "/v1/alerts/search", body(c.rest))
@@ -227,6 +234,40 @@ func TestSearchKeepsOpenAlertsOfAnEndedOrder(t *testing.T) {
 		}
 		if !slices.Equal(got, c.want) || res.Total != int64(len(c.want)) || res.ByEventKey["overspeed"] != res.Total {
 			t.Errorf("%s: got %v (total %d), want %v", name, got, res.Total, c.want)
+		}
+	}
+}
+
+func TestSearchTellsAlertsOnAnOrderApart(t *testing.T) {
+	f := newFixture(t)
+	a, b, midnight := f.truck("B 5 E", "", "", nil), f.truck("B 6 F", "", "", nil), httpx.Midnight(time.Now())
+	at := func(h int) time.Time { return midnight.Add(time.Duration(h) * time.Hour) }
+	first := f.alert(a, "SOP_OVERSPEED", at(-4))
+	atTheEnd := f.alert(a, "SOP_OVERSPEED", at(2))
+	between := f.alert(a, "SOP_LONG_STOP", at(3))
+	second := f.alert(a, "SOP_LONG_STOP", at(5))
+	free := f.alert(b, "SOP_LONG_STOP", at(1))
+
+	for want, ids := range map[string][]int64{
+		``:                  {second, between, atTheEnd, free, first},
+		`,"on_order":true`:  {second, first},
+		`,"on_order":false`: {between, atTheEnd, free},
+	} {
+		w := f.do(f.tms(), http.MethodPost, "/v1/alerts/search", fmt.Sprintf(`{"vehicles":[{"vehicle_id":%d,"order_periods":[{"from":%q,"to":%q},{"from":%q}]},{"vehicle_id":%d}]%s}`,
+			a, at(-4).Format(time.RFC3339), at(2).Format(time.RFC3339), at(4).Format(time.RFC3339), b, want))
+		var res SearchResult
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		got := []int64{}
+		for _, i := range res.Items {
+			got = append(got, i.ID)
+		}
+		if !slices.Equal(got, ids) || res.Total != int64(len(ids)) {
+			t.Errorf("%q: got %v (total %d), want %v", want, got, res.Total, ids)
+		}
+		if want == "" {
+			if v := res.ByVehicle; fmt.Sprint(v[0].EventCounts, v[0].OnOrder, v[1].EventCounts, v[1].OnOrder) != "map[overspeed:2 stop:2] map[overspeed:1 stop:1] map[stop:1] map[]" {
+				t.Errorf("counts: %+v", v)
+			}
 		}
 	}
 }

@@ -66,7 +66,7 @@ SELECT
   a.*,
   v.license_plate,
   e.full_name AS driver_name
-FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since, unnest(@open_froms::timestamptz[]) AS open_since) t
+FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since, unnest(@open_froms::timestamptz[]) AS open_since, unnest(@order_periods::text[])::tstzmultirange AS order_periods) t
 JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
   -- Implied by the line above, but it stops a plan that walks the company's alerts
   -- newest first from reading them all when fewer than a page match.
@@ -78,6 +78,7 @@ WHERE a.alert_code = ANY(@event_codes::text[]) -- lets the index narrow by code;
   -- The same rule as followedUp in the alert package.
   AND (a.occurred_at >= t.since OR a.check_status = 'unchecked'
     OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+  AND (sqlc.narg('on_order')::boolean IS NULL OR a.occurred_at <@ t.order_periods = sqlc.narg('on_order')::boolean)
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
     SELECT 1 FROM unnest(@event_codes::text[]) WITH ORDINALITY AS c(code, n)
@@ -93,8 +94,9 @@ LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
 -- name: CountSearchAlerts :many
 -- How many alerts SearchAlerts finds over all its pages, per vehicle and code.
-SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count
-FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since, unnest(@open_froms::timestamptz[]) AS open_since) t
+SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count,
+  count(*) FILTER (WHERE a.occurred_at <@ t.order_periods)::bigint AS on_order
+FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since, unnest(@open_froms::timestamptz[]) AS open_since, unnest(@order_periods::text[])::tstzmultirange AS order_periods) t
 JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
 JOIN vehicles v ON v.id = a.vehicle_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
@@ -102,6 +104,7 @@ WHERE a.alert_code = ANY(@event_codes::text[]) -- lets the index narrow by code;
   -- The same rule as followedUp in the alert package.
   AND (a.occurred_at >= t.since OR a.check_status = 'unchecked'
     OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+  AND (sqlc.narg('on_order')::boolean IS NULL OR a.occurred_at <@ t.order_periods = sqlc.narg('on_order')::boolean)
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
     SELECT 1 FROM unnest(@event_codes::text[]) WITH ORDINALITY AS c(code, n)
