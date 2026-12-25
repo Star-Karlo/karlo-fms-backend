@@ -2180,7 +2180,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Newest first, taken from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known.",
+                "description": "Newest first. Recorded messages (`voice`) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known.",
                 "produces": [
                     "application/json"
                 ],
@@ -11115,21 +11115,27 @@
                     "x-nullable": true
                 },
                 "id": {
+                    "description": "ID is unique within one kind.",
                     "type": "integer"
                 },
                 "kind": {
+                    "description": "Kind: voice is a recorded message.",
                     "type": "string",
                     "enum": [
                         "text",
-                        "intercom"
+                        "intercom",
+                        "voice"
                     ]
                 },
                 "outcome": {
+                    "description": "Outcome: ok means that the camera platform accepted the command. Nothing\nreports that the sound was played or heard. waiting and expired are for a\nvoice only: it expires when the camera stays offline.",
                     "type": "string",
                     "enum": [
                         "ok",
                         "offline",
-                        "failed"
+                        "failed",
+                        "waiting",
+                        "expired"
                     ]
                 },
                 "speak": {

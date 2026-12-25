@@ -118,6 +118,48 @@ func (q *Queries) ListOpenVoiceMessages(ctx context.Context) ([]int64, error) {
 	return items, nil
 }
 
+const listVoiceMessages = `-- name: ListVoiceMessages :many
+SELECT id, status, created_by_name, created_at FROM dashcam_voice_messages
+WHERE dashcam_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2
+`
+
+type ListVoiceMessagesParams struct {
+	DashcamID int64 `json:"dashcam_id"`
+	MaxRows   int32 `json:"max_rows"`
+}
+
+type ListVoiceMessagesRow struct {
+	ID            int64              `json:"id"`
+	Status        string             `json:"status"`
+	CreatedByName *string            `json:"created_by_name"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListVoiceMessages(ctx context.Context, arg ListVoiceMessagesParams) ([]ListVoiceMessagesRow, error) {
+	rows, err := q.db.Query(ctx, listVoiceMessages, arg.DashcamID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVoiceMessagesRow{}
+	for rows.Next() {
+		var i ListVoiceMessagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.CreatedByName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVoiceTemplates = `-- name: ListVoiceTemplates :many
 SELECT id, text, created_by_name, created_at FROM dashcam_voice_templates ORDER BY created_at, id
 `

@@ -5,7 +5,9 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +15,7 @@ import (
 	"github.com/karlo/fms-backend/internal/auth"
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/platform/httpx"
+	"github.com/karlo/fms-backend/internal/store"
 )
 
 // WithNames names the person behind a message in the camera's history.
@@ -35,12 +38,17 @@ type IntercomURL struct {
 
 // CommandDTO is one voice message or call sent to a camera.
 type CommandDTO struct {
-	ID        int64   `json:"id"`
-	Kind      string  `json:"kind" enums:"text,intercom"`
-	Text      *string `json:"text" extensions:"x-nullable"`
-	Speak     *bool   `json:"speak" extensions:"x-nullable"`
-	At        string  `json:"at"`
-	Outcome   string  `json:"outcome" enums:"ok,offline,failed"`
+	// ID is unique within one kind.
+	ID int64 `json:"id"`
+	// Kind: voice is a recorded message.
+	Kind  string  `json:"kind" enums:"text,intercom,voice"`
+	Text  *string `json:"text" extensions:"x-nullable"`
+	Speak *bool   `json:"speak" extensions:"x-nullable"`
+	At    string  `json:"at"`
+	// Outcome: ok means that the camera platform accepted the command. Nothing
+	// reports that the sound was played or heard. waiting and expired are for a
+	// voice only: it expires when the camera stays offline.
+	Outcome   string  `json:"outcome" enums:"ok,offline,failed,waiting,expired"`
 	Error     *string `json:"error" extensions:"x-nullable"`
 	ActorName *string `json:"actor_name" extensions:"x-nullable"`
 }
@@ -165,7 +173,7 @@ const (
 // commands godoc
 //
 //	@Summary		Voice messages and calls sent to a dashcam
-//	@Description	Newest first, taken from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known.
+//	@Description	Newest first. Recorded messages (`voice`) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known.
 //	@Tags			dashcams
 //	@Security		BearerAuth
 //	@Produce		json
@@ -210,5 +218,37 @@ func (h *Handler) commands(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, d)
 	}
+	voices, err := h.voices(r, limit)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	items = append(items, voices...)
+	slices.SortStableFunc(items, func(a, b CommandDTO) int { return parseTime(b.At).Compare(parseTime(a.At)) })
+	items = items[:min(limit, len(items))]
 	httpx.JSON(w, http.StatusOK, httpx.List[CommandDTO]{Items: items, Total: int64(len(items))})
+}
+
+// voices are the newest recorded messages of the caller's company.
+func (h *Handler) voices(r *http.Request, limit int) ([]CommandDTO, error) {
+	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	var out []CommandDTO
+	err := db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
+		rows, err := store.New(tx).ListVoiceMessages(r.Context(), store.ListVoiceMessagesParams{DashcamID: id, MaxRows: int32(limit)})
+		for _, m := range rows {
+			out = append(out, CommandDTO{ID: m.ID, Kind: "voice", At: m.CreatedAt.Time.UTC().Format(time.RFC3339), Outcome: voiceOutcome(m.Status), ActorName: m.CreatedByName})
+		}
+		return err
+	})
+	return out, err
+}
+
+func voiceOutcome(status string) string {
+	switch status {
+	case "delivering", "playing":
+		return "waiting"
+	case "done":
+		return "ok"
+	}
+	return status // failed, expired
 }

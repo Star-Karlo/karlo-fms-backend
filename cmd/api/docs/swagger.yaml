@@ -1420,17 +1420,26 @@ definitions:
         type: string
         x-nullable: true
       id:
+        description: ID is unique within one kind.
         type: integer
       kind:
+        description: 'Kind: voice is a recorded message.'
         enum:
         - text
         - intercom
+        - voice
         type: string
       outcome:
+        description: |-
+          Outcome: ok means that the camera platform accepted the command. Nothing
+          reports that the sound was played or heard. waiting and expired are for a
+          voice only: it expires when the camera stays offline.
         enum:
         - ok
         - offline
         - failed
+        - waiting
+        - expired
         type: string
       speak:
         type: boolean
@@ -9197,10 +9206,11 @@ paths:
       - dashcams
   /v1/dashcams/{id}/commands:
     get:
-      description: 'Newest first, taken from the camera''s last 200 commands of any
-        kind. Only those of the caller''s company: a command whose company is not
-        known is left out. `outcome` is ok when the camera accepted it. `actor_name`
-        is null when the name was not known.'
+      description: 'Newest first. Recorded messages (`voice`) of the last 30 days;
+        texts and calls from the camera''s last 200 commands of any kind. Only those
+        of the caller''s company: a command whose company is not known is left out.
+        `outcome` is ok when the camera accepted it. `actor_name` is null when the
+        name was not known.'
       parameters:
       - description: dashcam id
         in: path

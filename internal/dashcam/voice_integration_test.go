@@ -187,3 +187,52 @@ func TestSpeakAndCallIntegration(t *testing.T) {
 		wantError(t, do(rina, http.MethodGet, path(cam, what), ""), http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "")
 	}
 }
+
+func TestRecordedMessagesInTheHistoryIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a, b := newFleet(t, pool, "history A"), newFleet(t, pool, "history B")
+	dbtest.Exec(t, pool, b.tenant, `UPDATE dashcams SET vss_device_id = $1`, a.device)
+	cam := dbtest.QueryID(t, pool, a.tenant, `SELECT id FROM dashcams`)
+	camB := dbtest.QueryID(t, pool, b.tenant, `SELECT id FROM dashcams`)
+	tel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `[{"id":1,"kind":"text","actor":"staging:fms:Rina (company %d, u1)","request":{"content":"Pak, istirahat","speak":true},"outcome":"ok","error":null,"at":"2026-12-20T07:00:00Z"}]`, a.tenant)
+	}))
+	defer tel.Close()
+	do := voiceAPI(t, &Handler{pool: pool, tel: telemetry.NewClient(tel.URL, "", 5*time.Second)})
+	add := func(tenant, dashcam int64, status, at string) {
+		dbtest.Exec(t, pool, tenant, `INSERT INTO dashcam_voice_messages (tenant_id, dashcam_id, vss_device_id, slot, status, created_by_name, created_at)
+VALUES ($1, $2, $3, 35, $4, 'Rina', $5::timestamptz)`, tenant, dashcam, a.device, status, at)
+	}
+	history := func(tenant, dashcam int64, query string) []CommandDTO {
+		t.Helper()
+		var l struct{ Items []CommandDTO }
+		w := do(planner(tenant, "dispatch.incident.read"), http.MethodGet, fmt.Sprintf("/v1/dashcams/%d/commands%s", dashcam, query), "")
+		if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		return l.Items
+	}
+
+	for i, status := range []string{"done", "failed", "expired", "playing"} {
+		add(a.tenant, cam, status, fmt.Sprintf("2026-12-20T0%d:30:00Z", 5+i))
+	}
+	got := []string{}
+	for _, c := range history(a.tenant, cam, "") {
+		got = append(got, c.Kind+" "+c.Outcome)
+	}
+	if want := "voice waiting,voice expired,text ok,voice failed,voice ok"; strings.Join(got, ",") != want {
+		t.Errorf("history %v, want %s", got, want)
+	}
+	if l := history(b.tenant, camB, ""); len(l) != 0 {
+		t.Errorf("the other company of the camera sees %v", l)
+	}
+	for i := range 50 {
+		add(b.tenant, camB, "done", fmt.Sprintf("2026-12-21T00:%02d:00Z", i))
+	}
+	if l := history(b.tenant, camB, "?limit=100"); len(l) != 50 || l[0].At != "2026-12-21T00:49:00Z" {
+		t.Errorf("50 messages: %d, first %+v", len(l), l[0])
+	}
+	if l := history(b.tenant, camB, "?limit=7"); len(l) != 7 {
+		t.Errorf("limit 7: %d", len(l))
+	}
+}
