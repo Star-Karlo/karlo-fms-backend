@@ -26,6 +26,8 @@ import (
 const (
 	permSensor  = "sop.sensor.update"
 	permDriving = "sop.driving.update"
+	// The permission that saves the fuel price of the trip allowance in TMS.
+	permFuelPrice = "order.allowance.configure"
 
 	// What the first save from TMS stores when the SOP was off and the save did
 	// not send them, so the SOP never goes live with limits nobody chose there.
@@ -206,7 +208,11 @@ func (in *UpdateRequest) hasDrivingFields() bool {
 
 func (in *UpdateRequest) hasAdminFields() bool {
 	return in.SopEnabled != nil || in.OfflineMin != nil || in.SensorTimeout != nil || in.FuelType != nil ||
-		in.IdleLph != nil || in.CustomFuelPrice != nil
+		in.IdleLph != nil
+}
+
+func (in *UpdateRequest) onlyFuelPrice() bool {
+	return in.CustomFuelPrice != nil && !in.hasSensorFields() && !in.hasDrivingFields() && !in.hasAdminFields()
 }
 
 // permitted reports whether the caller may change every part of the body.
@@ -217,7 +223,9 @@ func (in *UpdateRequest) permitted(r *http.Request) bool {
 	admin := c != nil && auth.AtLeast(c.Role, auth.RoleAdmin)
 	// A body with nothing to change can still switch the SOP on, so it needs
 	// one of the rights too.
-	return (sensor || driving) &&
+	price := auth.Allowed(r.Context(), auth.RoleAdmin, permFuelPrice)
+	return (sensor || driving || in.onlyFuelPrice()) &&
+		(price || in.CustomFuelPrice == nil) &&
 		(sensor || !in.hasSensorFields()) &&
 		(driving || !in.hasDrivingFields()) &&
 		(admin || !in.hasAdminFields())
@@ -434,7 +442,7 @@ func (u EventUpdate) apply(e EventSetting) EventSetting {
 // update godoc
 //
 //	@Summary		Change the company's SOP settings
-//	@Description	Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: `sop.sensor.update` for `sensors`, `fuel_theft_min_l`, `door_min_min` and `temp_max_c`; `sop.driving.update` for the driving limits, `events` and `score_period`. The other fields are for FMS admins only. A save carries the version it was loaded with, in `If-Match` or else in the body's `updated_at`; when someone saved in between it answers 412 and nothing is saved. The first save with `If-Match` switches the SOP on. A save with `events` also sends the recording lengths to the dashcams: to all of them when a dashcam event's `recording_s`, `active` or `scope` changed, otherwise only to those `recording-status` lists in `not_received`. The save succeeds when the dashcam service cannot be reached.
+//	@Description	Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: `sop.sensor.update` for `sensors`, `fuel_theft_min_l`, `door_min_min` and `temp_max_c`; `sop.driving.update` for the driving limits, `events` and `score_period`. `order.allowance.configure` for `custom_fuel_price`. The other fields are for FMS admins only. A save carries the version it was loaded with, in `If-Match` or else in the body's `updated_at`; when someone saved in between it answers 412 and nothing is saved. The first save with `If-Match` switches the SOP on, except one with only `custom_fuel_price`. A save with `events` also sends the recording lengths to the dashcams: to all of them when a dashcam event's `recording_s`, `active` or `scope` changed, otherwise only to those `recording-status` lists in `not_received`. The save succeeds when the dashcam service cannot be reached.
 //	@Tags			company
 //	@Security		BearerAuth
 //	@Accept			json
@@ -466,6 +474,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	ifMatch := r.Header.Get("If-Match")
 	fromTMS := ifMatch != "" // only the TMS pages send it; the FMS console never does
+	setsRules := fromTMS && !in.onlyFuelPrice()
 	if err == nil && !fromTMS {
 		loadedAt, hasLoadedAt, err = in.loadedAt()
 	}
@@ -500,7 +509,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 			stale = conflictFor(row)
 			return nil
 		}
-		row = in.apply(row, fromTMS)
+		row = in.apply(row, setsRules)
 		row, err = q.UpdateSopSettings(r.Context(), store.UpdateSopSettingsParams{
 			TenantID: tenantID, SopEnabled: row.SopEnabled, SpeedLimitKmh: row.SpeedLimitKmh, OverspeedMin: row.OverspeedMin,
 			StopMaxMin: row.StopMaxMin, OfflineMin: row.OfflineMin, SensorTimeoutMin: row.SensorTimeoutMin, IdleMin: row.IdleMin,
@@ -508,7 +517,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 			DrivingLimitMin: row.DrivingLimitMin, RestResetMin: row.RestResetMin, FuelTheftMinL: row.FuelTheftMinL,
 			DoorMinMin: row.DoorMinMin, TempMaxC: row.TempMaxC, RefuelOn: row.RefuelOn, FuelTheftOn: row.FuelTheftOn,
 			DoorOn: row.DoorOn, TempOn: row.TempOn, ScorePeriod: row.ScorePeriod,
-			FromTms: fromTMS, UpdatedBy: by, UpdatedByName: byName,
+			FromTms: setsRules, UpdatedBy: by, UpdatedByName: byName,
 		})
 		if err != nil {
 			return err
