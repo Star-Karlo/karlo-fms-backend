@@ -38,17 +38,24 @@ func silences(points []TracePoint, from, to time.Time) []silence {
 	return out
 }
 
+// GPSOff is the total and the longest GPS silence of [from, to], its two edges
+// included.
+func GPSOff(points []TracePoint, from, to time.Time) (total, longest time.Duration) {
+	for _, s := range silences(points, from, to) {
+		d := s.to.Sub(s.from)
+		total += d
+		longest = max(longest, d)
+	}
+	return total, longest
+}
+
 type routeFunc func(ctx context.Context, from, to Point) (*Route, error)
 
 func fill(ctx context.Context, route routeFunc, m MatchedTrace, points []TracePoint, from, to time.Time) *FilledTrace {
 	out := &FilledTrace{MatchedTrace: m}
+	out.SilenceTotal, out.SilenceLongest = GPSOff(points, from, to)
 	unrouted := false
 	for _, s := range silences(points, from, to) {
-		d := s.to.Sub(s.from)
-		out.SilenceTotal += d
-		if d > out.SilenceLongest {
-			out.SilenceLongest = d
-		}
 		if s.before == nil || s.after == nil {
 			continue
 		}

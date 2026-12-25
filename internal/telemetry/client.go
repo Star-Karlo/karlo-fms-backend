@@ -253,6 +253,13 @@ func (c *Client) HistoryAll(ctx context.Context, imei string, from, to time.Time
 	return out, truncated, nil
 }
 
+// HistoryHot fetches every fix of a window inside the hot tier as one read,
+// paged but not split into chunks: those are for windows that may be archived.
+func (c *Client) HistoryHot(ctx context.Context, imei string, from, to time.Time, fields []string) ([]Position, error) {
+	pts, _, err := c.historyWindow(ctx, imei, from, to, fields, 0)
+	return pts, err
+}
+
 // historyWindow fetches one window, paging it when nothing is downsampled.
 func (c *Client) historyWindow(ctx context.Context, imei string, from, to time.Time, fields []string, maxPoints int) ([]Position, bool, error) {
 	base := url.Values{}

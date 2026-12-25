@@ -580,6 +580,9 @@ type FuelTrip struct {
 	CostPerHour *float64 `json:"cost_per_hour" extensions:"x-nullable"`    // fuel cost ÷ engine-on hours
 
 	Note string `json:"note,omitempty" validate:"optional"`
+
+	idleSec, movingSec float64
+	balanceFailed      bool // the tank balance came out below zero
 }
 
 // fuelTrip godoc
@@ -721,6 +724,7 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 		}
 	}
 	out.DistanceKm = round1(out.DistanceKm)
+	out.idleSec, out.movingSec = idleSec, movingSec
 	if engineSec > 0 {
 		out.EngineHours = ptrF(round1(engineSec / 3600))
 		out.IdleHours = ptrF(round1(idleSec / 3600))
@@ -860,7 +864,7 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 	// Kept before the clamp, because the clamp destroys the evidence that the
 	// sum failed: a balance of -18 and a trip that genuinely burned nothing
 	// both leave 0 behind, and they want opposite words.
-	balanceFailed := usedPct < 0
+	out.balanceFailed = usedPct < 0
 	if usedPct < 0 {
 		usedPct = 0
 	}
@@ -893,7 +897,7 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 	switch {
 	case tank == nil || *tank == 0:
 		out.Note = "Set a Fuel Tank (L) on the vehicle to convert % used into litres and km/L."
-	case balanceFailed:
+	case out.balanceFailed:
 		// Deliberately silent, at the product owner's request (28 Oct 2026).
 		//
 		// This branch used to carry a paragraph explaining that the tank

@@ -18,6 +18,7 @@ import (
 // an integrator uses the identifier it already shares with the tracking service.
 func (h *Handler) IntegrationRoutes(r chi.Router) {
 	r.Get("/v1/integration/vehicles/{imei}/analytics", h.integrationAnalytics)
+	r.Get("/v1/integration/vehicles/{imei}/trip", h.integrationTrip)
 	// Addressed by nomor polisi or hull number rather than by IMEI or by this
 	// system's id — the numbers an outside system actually has. Mounted here,
 	// not in the JWT group, because the callers are integrations holding an API key;

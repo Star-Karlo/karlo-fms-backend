@@ -4778,6 +4778,99 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/integration/vehicles/{imei}/trip": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Distance on roads with GPS silences filled, engine idle and moving time, fuel used, the line, stops, overspeed points, refuels and suspected fuel thefts of the tracker IMEI, all from the same GPS points. The IMEI is looked up in the caller's account only. The period is at most 7 days and must lie in telemetry's hot history (from midnight UTC, 7 days ago by default); an older one answers 400 PERIOD_TOO_OLD. A figure that could not be measured is left out, never 0. Stops and overspeed use the limits of the company's SOP. Accepts a per-tenant API token or a user login.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "integration"
+                ],
+                "summary": "The figures and map points of a trip, from one GPS read",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "tracker IMEI",
+                        "name": "imei",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/liveview.Trip"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/live-view": {
             "get": {
                 "security": [
@@ -14117,6 +14210,150 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "imei": {
+                    "type": "string"
+                }
+            }
+        },
+        "liveview.Trip": {
+            "type": "object",
+            "required": [
+                "flags",
+                "from",
+                "gps_off_longest_s",
+                "gps_off_total_s",
+                "line",
+                "overspeed",
+                "piece_starts",
+                "stops",
+                "to"
+            ],
+            "properties": {
+                "distance_km": {
+                    "description": "DistanceKm is measured along roads and includes GPSOffKm. Left out with\nfewer than two GPS points, and with the flag partialMatch.",
+                    "type": "number"
+                },
+                "flags": {
+                    "description": "Flags says why a figure is missing. partialMatch: the roads were matched\nonly partly or not at all, so there is no distance and no km per litre.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "fuel_basis": {
+                    "description": "FuelBasis says where FuelUsedLiters comes from: the tank level or the\nfuel rate of the engine.",
+                    "type": "string",
+                    "enum": [
+                        "sensor",
+                        "obd_rate"
+                    ]
+                },
+                "fuel_used_liters": {
+                    "description": "FuelUsedLiters is left out without a fuel sensor, without a tank size (a\ntank level sensor needs it), and when the tank balance is below zero.",
+                    "type": "number"
+                },
+                "gps_off_km": {
+                    "description": "GPSOffKm is the road across the GPS silences over 10 minutes.",
+                    "type": "number"
+                },
+                "gps_off_longest_s": {
+                    "type": "integer"
+                },
+                "gps_off_total_s": {
+                    "description": "GPSOffTotalS and GPSOffLongestS count every silence over 10 minutes, the\nstart and the end of the period included.",
+                    "type": "integer"
+                },
+                "idle_s": {
+                    "description": "IdleS is engine on and standing still, MovingS engine on and driving.\nLeft out when no GPS point says whether the engine is on.",
+                    "type": "integer"
+                },
+                "km_per_liter": {
+                    "type": "number"
+                },
+                "line": {
+                    "description": "Line is the path on the roads as [lon, lat], or the GPS points when the\nroads could not be matched.",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "number"
+                        }
+                    }
+                },
+                "moving_s": {
+                    "type": "integer"
+                },
+                "overspeed": {
+                    "description": "Overspeed has one entry for each GPS point above the speed limit of the\ncompany's SOP.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.BehaviorEvent"
+                    }
+                },
+                "piece_starts": {
+                    "description": "PieceStarts are the indexes in Line where a new piece starts: the line\nfrom the point before it was not seen.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "refuels": {
+                    "description": "Refuels and Thefts are left out when the tank level could not be read.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.TripFuelEvent"
+                    }
+                },
+                "stops": {
+                    "description": "Stops are at least as long as the stop limit of the company's SOP.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.IdleStop"
+                    }
+                },
+                "thefts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.TripFuelEvent"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "liveview.TripFuelEvent": {
+            "type": "object",
+            "required": [
+                "address",
+                "lat",
+                "lon",
+                "pct",
+                "time"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "lat": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "liters": {
+                    "description": "Liters is left out when the vehicle has no tank size.",
+                    "type": "number"
+                },
+                "lon": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "pct": {
+                    "description": "Pct is how much the tank level rose (refuel) or fell (theft).",
+                    "type": "number"
+                },
+                "time": {
                     "type": "string"
                 }
             }
