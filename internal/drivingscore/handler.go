@@ -36,6 +36,9 @@ type Score struct {
 	Daily []Day `json:"daily,omitzero" validate:"optional"`
 	// Incidents are the driver's alerts in the period, newest first. Only in the POST answer.
 	Incidents []Incident `json:"incidents,omitzero" validate:"optional"`
+	// VehicleIDs are the trucks with an alert saved with this driver in the time
+	// read, also when another driver drove for an order. Only in the POST answer.
+	VehicleIDs []int64 `json:"vehicle_ids,omitzero" validate:"optional"`
 }
 
 // Incident is one alert and the points it cost: 0 for a repeat of an event that
@@ -100,15 +103,18 @@ type Request struct {
 	// Driver is the master data id of the driver to score; left out = the truck's current driver.
 	Driver string `json:"driver_master_data_id" validate:"optional"`
 	Days   int    `json:"days" validate:"optional" enums:"7,30"`
-	// Orders are the orders the company's trucks drive now, at most 5000, each truck once.
+	// Orders say who drove which truck for an order, at most 5000. A truck can be
+	// sent many times; of two orders at one time the later start counts.
 	Orders []Order `json:"orders" validate:"optional"`
 }
 
-// Order says who drives a truck since when.
+// Order says who drove a truck for an order, from when to when.
 type Order struct {
 	VehicleID int64     `json:"vehicle_id"`
 	Driver    string    `json:"driver_master_data_id"`
 	From      time.Time `json:"from"`
+	// To is left out while the order runs.
+	To *time.Time `json:"to" validate:"optional" extensions:"x-nullable"`
 }
 
 // get godoc
@@ -150,12 +156,12 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 // post godoc
 //
 //	@Summary		Driving score of the driver of an order
-//	@Description	Reads only; a POST because the list of orders is too long for a query string. Scores as the GET does, but from the start of its order an alert on a truck belongs to the driver of that order, not to the driver paired with the truck. Every other alert keeps the driver it was saved with. Saved alerts do not change.
+//	@Description	Reads only; a POST because the list of orders is too long for a query string. Scores as the GET does, but from the start to the end of an order an alert on its truck belongs to the driver of that order, not to the driver paired with the truck. Every other alert keeps the driver it was saved with. Saved alerts do not change.
 //	@Tags			drivers
 //	@Security		BearerAuth
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		drivingscore.Request	true	"truck, driver and the orders that run now"
+//	@Param			body	body		drivingscore.Request	true	"truck, driver and who drove for which order"
 //	@Success		200		{object}	drivingscore.Score
 //	@Failure		400		{object}	map[string]string
 //	@Failure		404		{object}	map[string]string
@@ -172,13 +178,11 @@ func (h *Handler) post(w http.ResponseWriter, r *http.Request) {
 		httpx.ErrorCode(w, http.StatusBadRequest, "SCORE_INVALID_DAYS", "days", "days must be 7 or 30")
 		return
 	}
-	seen := make(map[int64]bool, len(req.Orders))
 	for _, o := range req.Orders {
-		if len(req.Orders) > maxOrders || seen[o.VehicleID] || o.Driver == "" || o.From.IsZero() {
-			httpx.ErrorCode(w, http.StatusBadRequest, "INVALID_BODY", "orders", "send at most 5000 orders, each truck once, with a driver and a start")
+		if len(req.Orders) > maxOrders || o.Driver == "" || o.From.IsZero() || o.To != nil && !o.To.After(o.From) {
+			httpx.ErrorCode(w, http.StatusBadRequest, "INVALID_BODY", "orders", "send at most 5000 orders, each with a driver, a start and no end before it")
 			return
 		}
-		seen[o.VehicleID] = true
 	}
 	h.answer(w, r, req, true)
 }
@@ -224,18 +228,31 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, req Request, li
 			}
 			codes, _ := sop.CodeKeys()
 			var vehicles []int64
-			var froms []pgtype.Timestamptz
+			var froms, tos []pgtype.Timestamptz
 			var drivers []string
 			for _, o := range req.Orders {
 				vehicles, drivers = append(vehicles, o.VehicleID), append(drivers, o.Driver)
 				froms = append(froms, pgtype.Timestamptz{Time: o.From, Valid: true})
+				until := pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}
+				if o.To != nil {
+					until = pgtype.Timestamptz{Time: *o.To, Valid: true}
+				}
+				tos = append(tos, until)
 			}
 			if rows, err = q.DriverAlertsForScore(ctx, store.DriverAlertsForScoreParams{
-				OrderVehicleIds: vehicles, OrderFroms: froms, OrderDrivers: drivers,
+				OrderVehicleIds: vehicles, OrderFroms: froms, OrderTos: tos, OrderDrivers: drivers,
 				DriverID: *truck.DriverID, Codes: codes,
 				From: pgtype.Timestamptz{Time: since, Valid: true}, To: pgtype.Timestamptz{Time: to, Valid: true},
 			}); err != nil {
 				return err
+			}
+			if list {
+				if out.VehicleIDs, err = q.VehiclesOfDriverAlerts(ctx, store.VehiclesOfDriverAlertsParams{
+					DriverID: *truck.DriverID,
+					From:     pgtype.Timestamptz{Time: since, Valid: true}, To: pgtype.Timestamptz{Time: to, Valid: true},
+				}); err != nil {
+					return err
+				}
 			}
 		}
 		ids := []int64{vehicleID}

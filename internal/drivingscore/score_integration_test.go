@@ -252,3 +252,68 @@ func TestScoreBelongsToTheDriverOfTheOrder(t *testing.T) {
 		t.Fatalf("another company: %d", code)
 	}
 }
+
+func TestScoreStaysWithTheDriverAfterTheOrderEnds(t *testing.T) {
+	f := newFleet(t)
+	f.driver("Budi")
+	andi := f.driver("Andi")
+	truck := f.truck("B 1 END", &andi)
+	f.alerts(truck, andi, "SOP_OVERSPEED", "2026-12-20 07:00:00", "2026-12-20 08:00:00", "2026-12-20 09:00:00", "2026-12-20 10:00:00", "2026-12-20 11:00:00")
+	other := newFleet(t)
+	theirs := other.driver("Theirs")
+	theirTruck := other.truck("B 2 END", &theirs)
+	other.alerts(theirTruck, theirs, "SOP_OVERSPEED", "2026-12-20 09:00:00")
+
+	order := func(truck int64, driver, from, to string) string {
+		if to != "" {
+			to = fmt.Sprintf(`,"to":"2026-12-20T%s:00+07:00"`, to)
+		}
+		return fmt.Sprintf(`{"vehicle_id":%d,"driver_master_data_id":"%s","from":"2026-12-20T%s:00+07:00"%s}`, truck, driver, from, to)
+	}
+	mdBudi, mdAndi, mdTheirs := fmt.Sprintf("md-%d-Budi", f.tenant), fmt.Sprintf("md-%d-Andi", f.tenant), fmt.Sprintf("md-%d-Theirs", other.tenant)
+	post := func(driver string, orders ...string) (Score, int) {
+		return f.post(f.tenant, fmt.Sprintf(`{"vehicle_id":%d,"driver_master_data_id":"%s","days":30,"orders":[%s]}`, truck, driver, strings.Join(orders, ",")))
+	}
+	running, ended := order(truck, mdBudi, "08:00", ""), order(truck, mdBudi, "08:00", "10:30")
+	for name, c := range map[string]struct {
+		driver string
+		orders []string
+		want   int
+	}{
+		"before the end":                    {mdBudi, []string{running}, 4},
+		"after the end":                     {mdBudi, []string{ended}, 3},
+		"the paired driver after the end":   {mdAndi, []string{ended}, 2},
+		"no order":                          {mdAndi, nil, 5},
+		"two orders of one truck":           {mdBudi, []string{order(truck, mdBudi, "08:00", "08:30"), order(truck, mdBudi, "09:30", "10:30")}, 2},
+		"two orders at one time":            {mdBudi, []string{running, order(truck, mdAndi, "09:30", "")}, 2},
+		"a truck of another company":        {mdBudi, []string{order(theirTruck, mdBudi, "08:00", "")}, 0},
+		"a driver of another company drove": {mdBudi, []string{order(truck, mdTheirs, "08:00", "")}, 0},
+	} {
+		got, code := post(c.driver, c.orders...)
+		if day := got.Daily; code != 200 || len(got.Incidents) != c.want || day[29].Driving != c.want {
+			t.Errorf("%s: %d, %d incidents, want %d", name, code, len(got.Incidents), c.want)
+		}
+	}
+	if got, _ := post(mdAndi, ended); len(got.VehicleIDs) != 1 || got.VehicleIDs[0] != truck {
+		t.Errorf("trucks of the saved alerts: %v", got.VehicleIDs)
+	}
+	if _, code := post(mdTheirs, ended); code != 404 {
+		t.Errorf("score of a driver of another company: %d", code)
+	}
+	if _, code := post(mdBudi, order(truck, mdBudi, "08:00", "07:00")); code != 400 {
+		t.Errorf("an end before the start: %d", code)
+	}
+
+	dbtest.Exec(t, f.pool, f.tenant, `INSERT INTO alerts (tenant_id, vehicle_id, driver_id, alert_code, occurred_at)
+		SELECT $1, $2, $3, 'SOP_OVERSPEED', $4::timestamptz - n * interval '30 seconds' FROM generate_series(1, 1200) n`, f.tenant, truck, andi, at(t, "2026-12-20 10:29:30"))
+	many := make([]string, 5000)
+	for i := range many {
+		many[i] = order(truck, mdBudi, "00:00", "10:30")
+	}
+	began := time.Now()
+	got, code := post(mdBudi, many...)
+	if code != 200 || len(got.Incidents) != 1204 {
+		t.Fatalf("1,200 more events, 5,000 orders: %d, %d incidents", code, len(got.Incidents))
+	}
+	t.Logf("1,200 events and 5,000 orders took %s", time.Since(began))
+}

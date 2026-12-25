@@ -233,23 +233,35 @@ GROUP BY a.vehicle_id, v.license_plate, a.alert_code
 ORDER BY a.vehicle_id, a.alert_code;
 
 -- name: DriverAlertsForScore :many
--- One driver's alerts of the given codes in [from, to), oldest first. On a truck
--- with an order, order_vehicle_ids[i], the driver of that order drove since
--- order_froms[i]; every other alert keeps the driver it was saved with.
+-- One driver's alerts of the given codes in [from, to), oldest first. The driver
+-- of an order drove order_vehicle_ids[i] in [order_froms[i], order_tos[i]); of two
+-- orders at one time the later start counts. Every other alert keeps the driver it
+-- was saved with.
 SELECT a.*, v.license_plate, d.full_name AS driver_name
 FROM alerts a
 LEFT JOIN vehicles v ON v.id = a.vehicle_id
 LEFT JOIN employees d ON d.id = @driver_id::bigint
-LEFT JOIN (
-  SELECT unnest(@order_vehicle_ids::bigint[]) AS vehicle_id, unnest(@order_froms::timestamptz[]) AS since,
-         unnest(@order_drivers::text[]) AS driver
-) o ON o.vehicle_id = a.vehicle_id AND a.occurred_at >= o.since
+LEFT JOIN LATERAL (
+  SELECT t.driver FROM (
+    SELECT unnest(@order_vehicle_ids::bigint[]) AS vehicle_id, unnest(@order_froms::timestamptz[]) AS since,
+           unnest(@order_tos::timestamptz[]) AS until, unnest(@order_drivers::text[]) AS driver
+  ) t
+  WHERE t.vehicle_id = a.vehicle_id AND a.occurred_at >= t.since AND a.occurred_at < t.until
+  ORDER BY t.since DESC, t.driver LIMIT 1
+) o ON a.vehicle_id = ANY(@order_vehicle_ids::bigint[])
 LEFT JOIN employees e ON e.master_data_id = o.driver AND e.tenant_id = a.tenant_id
 WHERE (a.driver_id = @driver_id::bigint OR a.vehicle_id = ANY(@order_vehicle_ids::bigint[]))
-  AND CASE WHEN o.vehicle_id IS NULL THEN a.driver_id ELSE e.id END = @driver_id::bigint
+  AND CASE WHEN o.driver IS NULL THEN a.driver_id ELSE e.id END = @driver_id::bigint
   AND a.occurred_at >= sqlc.arg('from') AND a.occurred_at < sqlc.arg('to')
   AND a.alert_code = ANY(@codes::text[])
 ORDER BY a.occurred_at, a.id;
+
+-- name: VehiclesOfDriverAlerts :many
+-- The trucks with an alert saved with this driver in [from, to).
+SELECT DISTINCT a.vehicle_id::bigint AS vehicle_id FROM alerts a
+WHERE a.driver_id = @driver_id::bigint AND a.vehicle_id IS NOT NULL
+  AND a.occurred_at >= sqlc.arg('from') AND a.occurred_at < sqlc.arg('to')
+ORDER BY 1;
 
 -- name: GetDriverByMasterID :one
 SELECT id AS driver_id, master_data_id AS driver_master_data_id, full_name AS driver_name

@@ -2062,6 +2062,10 @@ definitions:
         type: string
       from:
         type: string
+      to:
+        description: To is left out while the order runs.
+        type: string
+        x-nullable: true
       vehicle_id:
         type: integer
     required:
@@ -2081,8 +2085,9 @@ definitions:
           = the truck's current driver.
         type: string
       orders:
-        description: Orders are the orders the company's trucks drive now, at most
-          5000, each truck once.
+        description: |-
+          Orders say who drove which truck for an order, at most 5000. A truck can be
+          sent many times; of two orders at one time the later start counts.
         items:
           $ref: '#/definitions/drivingscore.Order'
         type: array
@@ -2142,6 +2147,13 @@ definitions:
         type: string
       vehicle_id:
         type: integer
+      vehicle_ids:
+        description: |-
+          VehicleIDs are the trucks with an alert saved with this driver in the time
+          read, also when another driver drove for an order. Only in the POST answer.
+        items:
+          type: integer
+        type: array
     required:
     - band
     - deduction
@@ -9956,12 +9968,12 @@ paths:
       consumes:
       - application/json
       description: Reads only; a POST because the list of orders is too long for a
-        query string. Scores as the GET does, but from the start of its order an alert
-        on a truck belongs to the driver of that order, not to the driver paired with
-        the truck. Every other alert keeps the driver it was saved with. Saved alerts
-        do not change.
+        query string. Scores as the GET does, but from the start to the end of an
+        order an alert on its truck belongs to the driver of that order, not to the
+        driver paired with the truck. Every other alert keeps the driver it was saved
+        with. Saved alerts do not change.
       parameters:
-      - description: truck, driver and the orders that run now
+      - description: truck, driver and who drove for which order
         in: body
         name: body
         required: true
