@@ -20,13 +20,14 @@ const repeatWindow = 5 * time.Minute
 
 // event is an alert that applies to its own truck, by SOP event type.
 type event struct {
+	id  int64
 	key string
 	at  time.Time
 }
 
 // period returns the bounds of the score period now falls in, in WIB.
 func period(name string, now time.Time) (from, to time.Time) {
-	from = midnight(now)
+	from = httpx.Midnight(now)
 	switch name {
 	case "weekly":
 		from = from.AddDate(0, 0, -(int(from.Weekday())+6)%7)
@@ -38,15 +39,11 @@ func period(name string, now time.Time) (from, to time.Time) {
 	return from, from.AddDate(0, 0, 1)
 }
 
-func midnight(t time.Time) time.Time {
-	y, m, d := t.In(httpx.WIB).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, httpx.WIB)
-}
-
-// count returns how many events of each type fall in [from, to), repeats aside.
+// counted returns the events in [from, to) that cost points, repeats aside.
 // events must be oldest first.
-func count(events []event, from, to time.Time) map[string]int {
-	n, last := map[string]int{}, map[string]time.Time{}
+func counted(events []event, from, to time.Time) []event {
+	var out []event
+	last := map[string]time.Time{}
 	for _, e := range events {
 		if e.at.Before(from) || !e.at.Before(to) {
 			continue
@@ -55,6 +52,14 @@ func count(events []event, from, to time.Time) map[string]int {
 			continue
 		}
 		last[e.key] = e.at
+		out = append(out, e)
+	}
+	return out
+}
+
+func count(events []event, from, to time.Time) map[string]int {
+	n := map[string]int{}
+	for _, e := range counted(events, from, to) {
 		n[e.key]++
 	}
 	return n

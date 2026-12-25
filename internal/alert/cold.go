@@ -157,7 +157,8 @@ func (h *Handler) coldAlerts(ctx context.Context, tid int64, from time.Time, to 
 		out = append(out, d)
 	}
 	sort.Slice(out, func(i, j int) bool {
-		return occ(out[i].OccurredAt).After(occ(out[j].OccurredAt))
+		a, b := occ(out[i].OccurredAt), occ(out[j].OccurredAt)
+		return a.After(b) || a.Equal(b) && out[i].ID > out[j].ID
 	})
 	return out, nil
 }

@@ -590,7 +590,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reads only; a POST because the list of vehicles is too long for a query string. `items` is one page, newest first; `total`, `by_event_key` and `by_vehicle` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.",
+                "description": "Reads only; a POST because the list of vehicles is too long for a query string. `items` is one page, newest first; `total`, `by_event_key` and `by_vehicle` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. A vehicle without `from` counts from 00:00 WIB today. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3331,6 +3331,70 @@
                         "description": "add one score per day for the last N days, today included",
                         "name": "days",
                         "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/drivingscore.Score"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads only; a POST because the list of orders is too long for a query string. Scores as the GET does, but from the start of its order an alert on a truck belongs to the driver of that order, not to the driver paired with the truck. Every other alert keeps the driver it was saved with. Saved alerts do not change.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "drivers"
+                ],
+                "summary": "Driving score of the driver of an order",
+                "parameters": [
+                    {
+                        "description": "truck, driver and the orders that run now",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/drivingscore.Request"
+                        }
                     }
                 ],
                 "responses": {
@@ -9756,7 +9820,7 @@
                     "type": "integer"
                 },
                 "vehicles": {
-                    "description": "1-1000, each vehicle once",
+                    "description": "1-5000, each vehicle once",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/alert.SearchVehicle"
@@ -9800,12 +9864,11 @@
         "alert.SearchVehicle": {
             "type": "object",
             "required": [
-                "from",
                 "vehicle_id"
             ],
             "properties": {
                 "from": {
-                    "description": "RFC3339",
+                    "description": "RFC3339; left out = 00:00 WIB today",
                     "type": "string"
                 },
                 "vehicle_id": {
@@ -11647,6 +11710,203 @@
                 }
             }
         },
+        "drivingscore.Incident": {
+            "type": "object",
+            "required": [
+                "actual_value",
+                "address",
+                "alarm_id",
+                "alert_code",
+                "alert_name",
+                "check_status",
+                "checked_at",
+                "checked_by",
+                "checked_by_name",
+                "device_source",
+                "driver_id",
+                "driver_name",
+                "event_key",
+                "id",
+                "lat",
+                "license_plate",
+                "limit_kmh",
+                "limit_value",
+                "lon",
+                "media_url",
+                "name_en",
+                "note",
+                "occurred_at",
+                "points",
+                "severity",
+                "source",
+                "vehicle_id"
+            ],
+            "properties": {
+                "actual_value": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "address": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "alarm_id": {
+                    "description": "AlarmID is the camera alarm behind the alert; its clips carry the same id.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "alert_code": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "alert_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "check_status": {
+                    "type": "string",
+                    "enum": [
+                        "unchecked",
+                        "followed_up",
+                        "checked",
+                        "false_alert"
+                    ]
+                },
+                "checked_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "checked_by": {
+                    "description": "Who last changed check_status: the FMS user id, nil for a TMS user, who has none.",
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "checked_by_name": {
+                    "description": "CheckedByName is their name when they did it; nil when it was not known then.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "device_source": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "driver_id": {
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "driver_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "event_key": {
+                    "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "lat": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "license_plate": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "limit_kmh": {
+                    "description": "LimitKmh is the speed limit in force when an SOP overspeed was raised\n(its limit_value holds minutes).",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "limit_value": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "lon": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "media_url": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "name_en": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "occurred_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "points": {
+                    "type": "number"
+                },
+                "severity": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "source": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "vehicle_id": {
+                    "type": "integer",
+                    "x-nullable": true
+                }
+            }
+        },
+        "drivingscore.Order": {
+            "type": "object",
+            "required": [
+                "driver_master_data_id",
+                "from",
+                "vehicle_id"
+            ],
+            "properties": {
+                "driver_master_data_id": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "drivingscore.Request": {
+            "type": "object",
+            "required": [
+                "vehicle_id"
+            ],
+            "properties": {
+                "days": {
+                    "type": "integer",
+                    "enum": [
+                        7,
+                        30
+                    ]
+                },
+                "driver_master_data_id": {
+                    "description": "Driver is the master data id of the driver to score; left out = the truck's current driver.",
+                    "type": "string"
+                },
+                "orders": {
+                    "description": "Orders are the orders the company's trucks drive now, at most 5000, each truck once.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/drivingscore.Order"
+                    }
+                },
+                "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
         "drivingscore.Score": {
             "type": "object",
             "required": [
@@ -11683,7 +11943,7 @@
                     "x-nullable": true
                 },
                 "driver": {
-                    "description": "Driver is nil when the truck has none; there is no score then.",
+                    "description": "Driver is nil when the truck has none and none was asked for; there is no score then.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/drivingscore.Driver"
@@ -11700,6 +11960,13 @@
                 },
                 "from": {
                     "type": "string"
+                },
+                "incidents": {
+                    "description": "Incidents are the driver's alerts in the period, newest first. Only in the POST answer.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/drivingscore.Incident"
+                    }
                 },
                 "license_plate": {
                     "type": "string"

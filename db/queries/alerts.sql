@@ -28,7 +28,7 @@ WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') 
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
       AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
       AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)))
-ORDER BY a.occurred_at DESC
+ORDER BY a.occurred_at DESC, a.id DESC
 LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
 -- name: CountAlerts :one
@@ -229,13 +229,27 @@ GROUP BY a.vehicle_id, v.license_plate, a.alert_code
 ORDER BY a.vehicle_id, a.alert_code;
 
 -- name: DriverAlertsForScore :many
--- One driver's alerts of the given codes in [from, to), oldest first.
-SELECT vehicle_id, alert_code::text AS alert_code, occurred_at
-FROM alerts
-WHERE driver_id = @driver_id::bigint
-  AND occurred_at >= sqlc.arg('from') AND occurred_at < sqlc.arg('to')
-  AND alert_code = ANY(@codes::text[])
-ORDER BY occurred_at, id;
+-- One driver's alerts of the given codes in [from, to), oldest first. On a truck
+-- with an order, order_vehicle_ids[i], the driver of that order drove since
+-- order_froms[i]; every other alert keeps the driver it was saved with.
+SELECT a.*, v.license_plate, d.full_name AS driver_name
+FROM alerts a
+LEFT JOIN vehicles v ON v.id = a.vehicle_id
+LEFT JOIN employees d ON d.id = @driver_id::bigint
+LEFT JOIN (
+  SELECT unnest(@order_vehicle_ids::bigint[]) AS vehicle_id, unnest(@order_froms::timestamptz[]) AS since,
+         unnest(@order_drivers::text[]) AS driver
+) o ON o.vehicle_id = a.vehicle_id AND a.occurred_at >= o.since
+LEFT JOIN employees e ON e.master_data_id = o.driver AND e.tenant_id = a.tenant_id
+WHERE (a.driver_id = @driver_id::bigint OR a.vehicle_id = ANY(@order_vehicle_ids::bigint[]))
+  AND CASE WHEN o.vehicle_id IS NULL THEN a.driver_id ELSE e.id END = @driver_id::bigint
+  AND a.occurred_at >= sqlc.arg('from') AND a.occurred_at < sqlc.arg('to')
+  AND a.alert_code = ANY(@codes::text[])
+ORDER BY a.occurred_at, a.id;
+
+-- name: GetDriverByMasterID :one
+SELECT id AS driver_id, master_data_id AS driver_master_data_id, full_name AS driver_name
+FROM employees WHERE master_data_id = @master_data_id::text;
 
 -- name: GetVehicleDriver :one
 SELECT v.license_plate, e.id AS driver_id, e.master_data_id AS driver_master_data_id, e.full_name AS driver_name

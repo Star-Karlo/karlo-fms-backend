@@ -9,6 +9,12 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/karlo/fms-backend/internal/platform/db"
+	"github.com/karlo/fms-backend/internal/platform/httpx"
+	"github.com/karlo/fms-backend/internal/store"
 )
 
 const (
@@ -22,7 +28,11 @@ func (f fixture) search(starts map[int64]time.Time, rest string) SearchResult {
 	f.t.Helper()
 	var vs []SearchVehicle
 	for id, from := range starts {
-		vs = append(vs, SearchVehicle{VehicleID: id, From: from.Format(time.RFC3339Nano)})
+		v := SearchVehicle{VehicleID: id}
+		if !from.IsZero() {
+			v.From = from.Format(time.RFC3339Nano)
+		}
+		vs = append(vs, v)
 	}
 	list, _ := json.Marshal(vs)
 	w := f.do(f.tms(), http.MethodPost, "/v1/alerts/search", `{"vehicles":`+string(list)+rest+`}`)
@@ -140,5 +150,39 @@ func TestSearchIgnoresAnotherCompanysTruck(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || res.Total != want {
 			t.Fatalf("%s asking for another account: %d %s, want %d", role, w.Code, w.Body, want)
 		}
+	}
+}
+
+func TestSearchWithoutAStartCountsFromMidnight(t *testing.T) {
+	f := newFixture(t)
+	a, midnight := f.truck("B 3 C", "", "", nil), httpx.Midnight(time.Now())
+	f.alert(a, "SOP_OVERSPEED", midnight.Add(-time.Second))
+	first := f.alert(a, "SOP_OVERSPEED", midnight)
+	if res := f.search(map[int64]time.Time{a: {}}, ""); ids(res.Items) != ids([]DTO{{ID: first}}) || res.Total != 1 {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestListPagesOfEventsAtTheSameSecond(t *testing.T) {
+	f := newFixture(t)
+	a, at := f.truck("B 4 D", "", "", nil), time.Now().Truncate(time.Second)
+	for range 1200 {
+		f.alert(a, "SOP_OVERSPEED", at)
+	}
+	seen := map[int64]bool{}
+	err := db.Tx(t.Context(), f.pool, f.tenant, func(tx pgx.Tx) error {
+		for off := int32(0); off < 1200; off += 500 {
+			rows, err := store.New(tx).ListAlerts(t.Context(), store.ListAlertsParams{Lim: 500, Off: off})
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				seen[r.ID] = true
+			}
+		}
+		return nil
+	})
+	if err != nil || len(seen) != 1200 {
+		t.Fatalf("%d different events, %v", len(seen), err)
 	}
 }

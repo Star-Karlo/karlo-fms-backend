@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,5 +197,58 @@ func TestScoreRefusalsIntegration(t *testing.T) {
 		if w.Code != want.status || e.Code != want.code || e.Field != want.field {
 			t.Errorf("%q: %d %s, want %+v", query, w.Code, w.Body, want)
 		}
+	}
+}
+
+func (f fleet) post(tenant int64, body string) (Score, int) {
+	h := NewHandler(f.pool)
+	h.now = func() time.Time { return f.now }
+	r := chi.NewRouter()
+	h.Routes(r)
+	req := httptest.NewRequest(http.MethodPost, "/v1/driving-score", strings.NewReader(body))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{TenantID: tenant, Role: auth.RoleOperator, FallbackRank: true})))
+	var out Score
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return out, w.Code
+}
+
+func TestScoreBelongsToTheDriverOfTheOrder(t *testing.T) {
+	f := newFleet(t)
+	paired, ofOrder := f.driver("Paired"), f.driver("Order")
+	truck := f.truck("B 1 ORD", &paired)
+	f.alerts(truck, paired, "SOP_OVERSPEED", "2026-12-20 07:00:00", "2026-12-20 09:00:00", "2026-12-20 09:02:00", "2026-12-20 10:00:00")
+	body := func(driver, orderDriver string) string {
+		return fmt.Sprintf(`{"vehicle_id":%d,"driver_master_data_id":"md-%d-%s","days":7,"orders":[{"vehicle_id":%d,"driver_master_data_id":"md-%d-%s","from":"2026-12-20T08:00:00+07:00"}]}`,
+			truck, f.tenant, driver, truck, f.tenant, orderDriver)
+	}
+	names := func(s Score) string {
+		out := ""
+		for _, i := range s.Incidents {
+			out += fmt.Sprintf("%s %s %v;", i.OccurredAt.In(f.now.Location()).Format("15:04"), *i.DriverName, i.Points > 0)
+		}
+		return out
+	}
+
+	got, code := f.post(f.tenant, body("Order", "Order"))
+	if code != 200 || got.Driver == nil || got.Driver.ID != ofOrder || names(got) != "10:00 Order true;09:02 Order false;09:00 Order true;" {
+		t.Fatalf("driver of the order: %d %+v %s", code, got.Driver, names(got))
+	}
+	if d := got.Daily[6]; d.Driving != 2 || d.Score != *got.Score {
+		t.Fatalf("trend: %+v, score %v", d, *got.Score)
+	}
+	got, _ = f.post(f.tenant, body("Paired", "Order"))
+	if names(got) != "07:00 Paired true;" {
+		t.Fatalf("paired driver keeps only what came before the order: %s", names(got))
+	}
+	got, _ = f.post(f.tenant, body("Paired", "Unknown"))
+	if names(got) != "07:00 Paired true;" {
+		t.Fatalf("an unknown driver's alerts fell back to the paired one: %s", names(got))
+	}
+	if _, code = f.post(f.tenant, body("Unknown", "Order")); code != 404 {
+		t.Fatalf("unknown driver: %d", code)
+	}
+	if _, code = f.post(dbtest.Tenant(t, f.pool, "other"), body("Order", "Order")); code != 404 {
+		t.Fatalf("another company: %d", code)
 	}
 }

@@ -114,7 +114,8 @@ func nameEN(code *string) string {
 	return ""
 }
 
-func fromList(a store.ListAlertsRow) DTO {
+// FromList is the JSON form of a row with its plate and driver name.
+func FromList(a store.ListAlertsRow) DTO {
 	p := readPayload(a.Payload)
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
@@ -458,7 +459,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			}
 			items = make([]DTO, 0, len(rows))
 			for _, a := range rows {
-				items = append(items, fromList(a))
+				items = append(items, FromList(a))
 			}
 			total, err = st.CountAlerts(r.Context(), countParams)
 			return err
@@ -508,7 +509,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 				return e
 			}
 			for _, a := range rows {
-				items = append(items, fromList(a))
+				items = append(items, FromList(a))
 			}
 			return nil
 		}); err != nil {

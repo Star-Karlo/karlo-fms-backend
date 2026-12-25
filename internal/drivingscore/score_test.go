@@ -38,9 +38,9 @@ func TestPeriod(t *testing.T) {
 func TestCountRepeats(t *testing.T) {
 	start := at(t, "2026-12-20 08:00:00")
 	day := func(events ...event) map[string]int {
-		return count(events, midnight(start), midnight(start).AddDate(0, 0, 1))
+		return count(events, httpx.Midnight(start), httpx.Midnight(start).AddDate(0, 0, 1))
 	}
-	on := func(key string, after time.Duration) event { return event{key, start.Add(after)} }
+	on := func(key string, after time.Duration) event { return event{key: key, at: start.Add(after)} }
 
 	if n := day(on("phone", 0), on("phone", 4*time.Minute+59*time.Second))["phone"]; n != 1 {
 		t.Errorf("4:59 apart: %d, want 1", n)

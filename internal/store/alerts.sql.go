@@ -594,31 +594,71 @@ func (q *Queries) CreateAlert(ctx context.Context, arg CreateAlertParams) (int64
 }
 
 const driverAlertsForScore = `-- name: DriverAlertsForScore :many
-SELECT vehicle_id, alert_code::text AS alert_code, occurred_at
-FROM alerts
-WHERE driver_id = $1::bigint
-  AND occurred_at >= $2 AND occurred_at < $3
-  AND alert_code = ANY($4::text[])
-ORDER BY occurred_at, id
+SELECT a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name, v.license_plate, d.full_name AS driver_name
+FROM alerts a
+LEFT JOIN vehicles v ON v.id = a.vehicle_id
+LEFT JOIN employees d ON d.id = $1::bigint
+LEFT JOIN (
+  SELECT unnest($2::bigint[]) AS vehicle_id, unnest($3::timestamptz[]) AS since,
+         unnest($4::text[]) AS driver
+) o ON o.vehicle_id = a.vehicle_id AND a.occurred_at >= o.since
+LEFT JOIN employees e ON e.master_data_id = o.driver AND e.tenant_id = a.tenant_id
+WHERE (a.driver_id = $1::bigint OR a.vehicle_id = ANY($2::bigint[]))
+  AND CASE WHEN o.vehicle_id IS NULL THEN a.driver_id ELSE e.id END = $1::bigint
+  AND a.occurred_at >= $5 AND a.occurred_at < $6
+  AND a.alert_code = ANY($7::text[])
+ORDER BY a.occurred_at, a.id
 `
 
 type DriverAlertsForScoreParams struct {
-	DriverID int64              `json:"driver_id"`
-	From     pgtype.Timestamptz `json:"from"`
-	To       pgtype.Timestamptz `json:"to"`
-	Codes    []string           `json:"codes"`
+	DriverID        int64                `json:"driver_id"`
+	OrderVehicleIds []int64              `json:"order_vehicle_ids"`
+	OrderFroms      []pgtype.Timestamptz `json:"order_froms"`
+	OrderDrivers    []string             `json:"order_drivers"`
+	From            pgtype.Timestamptz   `json:"from"`
+	To              pgtype.Timestamptz   `json:"to"`
+	Codes           []string             `json:"codes"`
 }
 
 type DriverAlertsForScoreRow struct {
-	VehicleID  *int64             `json:"vehicle_id"`
-	AlertCode  string             `json:"alert_code"`
-	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	VehicleID     *int64             `json:"vehicle_id"`
+	TrackerID     *int64             `json:"tracker_id"`
+	DriverID      *int64             `json:"driver_id"`
+	Source        *string            `json:"source"`
+	DeviceSource  *string            `json:"device_source"`
+	AlertCode     *string            `json:"alert_code"`
+	AlertName     *string            `json:"alert_name"`
+	Severity      *string            `json:"severity"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+	ActualValue   pgtype.Numeric     `json:"actual_value"`
+	LimitValue    pgtype.Numeric     `json:"limit_value"`
+	Lat           *float64           `json:"lat"`
+	Lon           *float64           `json:"lon"`
+	MediaUrl      *string            `json:"media_url"`
+	Address       *string            `json:"address"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	ReadAt        pgtype.Timestamptz `json:"read_at"`
+	CheckedAt     pgtype.Timestamptz `json:"checked_at"`
+	CheckedBy     *int64             `json:"checked_by"`
+	Payload       []byte             `json:"payload"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	CheckedByName *string            `json:"checked_by_name"`
+	LicensePlate  *string            `json:"license_plate"`
+	DriverName    *string            `json:"driver_name"`
 }
 
-// One driver's alerts of the given codes in [from, to), oldest first.
+// One driver's alerts of the given codes in [from, to), oldest first. On a truck
+// with an order, order_vehicle_ids[i], the driver of that order drove since
+// order_froms[i]; every other alert keeps the driver it was saved with.
 func (q *Queries) DriverAlertsForScore(ctx context.Context, arg DriverAlertsForScoreParams) ([]DriverAlertsForScoreRow, error) {
 	rows, err := q.db.Query(ctx, driverAlertsForScore,
 		arg.DriverID,
+		arg.OrderVehicleIds,
+		arg.OrderFroms,
+		arg.OrderDrivers,
 		arg.From,
 		arg.To,
 		arg.Codes,
@@ -630,7 +670,35 @@ func (q *Queries) DriverAlertsForScore(ctx context.Context, arg DriverAlertsForS
 	items := []DriverAlertsForScoreRow{}
 	for rows.Next() {
 		var i DriverAlertsForScoreRow
-		if err := rows.Scan(&i.VehicleID, &i.AlertCode, &i.OccurredAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.VehicleID,
+			&i.TrackerID,
+			&i.DriverID,
+			&i.Source,
+			&i.DeviceSource,
+			&i.AlertCode,
+			&i.AlertName,
+			&i.Severity,
+			&i.OccurredAt,
+			&i.ActualValue,
+			&i.LimitValue,
+			&i.Lat,
+			&i.Lon,
+			&i.MediaUrl,
+			&i.Address,
+			&i.CheckStatus,
+			&i.Note,
+			&i.ReadAt,
+			&i.CheckedAt,
+			&i.CheckedBy,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.CheckedByName,
+			&i.LicensePlate,
+			&i.DriverName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -714,6 +782,24 @@ func (q *Queries) GetAlert(ctx context.Context, id int64) (GetAlertRow, error) {
 	return i, err
 }
 
+const getDriverByMasterID = `-- name: GetDriverByMasterID :one
+SELECT id AS driver_id, master_data_id AS driver_master_data_id, full_name AS driver_name
+FROM employees WHERE master_data_id = $1::text
+`
+
+type GetDriverByMasterIDRow struct {
+	DriverID           int64   `json:"driver_id"`
+	DriverMasterDataID *string `json:"driver_master_data_id"`
+	DriverName         string  `json:"driver_name"`
+}
+
+func (q *Queries) GetDriverByMasterID(ctx context.Context, masterDataID string) (GetDriverByMasterIDRow, error) {
+	row := q.db.QueryRow(ctx, getDriverByMasterID, masterDataID)
+	var i GetDriverByMasterIDRow
+	err := row.Scan(&i.DriverID, &i.DriverMasterDataID, &i.DriverName)
+	return i, err
+}
+
 const getVehicleDriver = `-- name: GetVehicleDriver :one
 SELECT v.license_plate, e.id AS driver_id, e.master_data_id AS driver_master_data_id, e.full_name AS driver_name
 FROM vehicles v
@@ -770,7 +856,7 @@ WHERE ($1::text IS NULL OR a.alert_name ILIKE '%' || $1 || '%' OR v.license_plat
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
       AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
       AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)))
-ORDER BY a.occurred_at DESC
+ORDER BY a.occurred_at DESC, a.id DESC
 LIMIT $14 OFFSET $13
 `
 

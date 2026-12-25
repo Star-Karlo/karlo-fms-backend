@@ -194,6 +194,30 @@ type FleetGroup struct {
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 }
 
+type FuelEvent struct {
+	ID             int64              `json:"id"`
+	TenantID       int64              `json:"tenant_id"`
+	VehicleID      int64              `json:"vehicle_id"`
+	Kind           string             `json:"kind"`
+	At             pgtype.Timestamptz `json:"at"`
+	LastChangeAt   pgtype.Timestamptz `json:"last_change_at"`
+	Lat            *float64           `json:"lat"`
+	Lon            *float64           `json:"lon"`
+	Address        string             `json:"address"`
+	Province       string             `json:"province"`
+	Pct            float64            `json:"pct"`
+	LevelBeforePct *float64           `json:"level_before_pct"`
+	LevelAfterPct  *float64           `json:"level_after_pct"`
+}
+
+type FuelEventScan struct {
+	VehicleID    int64              `json:"vehicle_id"`
+	TenantID     int64              `json:"tenant_id"`
+	CountedSince pgtype.Timestamptz `json:"counted_since"`
+	SettledTo    pgtype.Timestamptz `json:"settled_to"`
+	ScannedAt    pgtype.Timestamptz `json:"scanned_at"`
+}
+
 type FuelPrice struct {
 	ID            int64              `json:"id"`
 	FuelType      string             `json:"fuel_type"`

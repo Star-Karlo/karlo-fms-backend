@@ -88,3 +88,9 @@ func parseLayouts(s string) (time.Time, bool) {
 	}
 	return time.Time{}, false
 }
+
+// Midnight is 00:00 WIB of the day t falls on.
+func Midnight(t time.Time) time.Time {
+	y, m, d := t.In(WIB).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, WIB)
+}

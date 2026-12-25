@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -29,7 +30,6 @@ func TestSearchRefusesBadBody(t *testing.T) {
 		{"vehicle twice", `{"vehicles":[` + truck + `,` + truck + `]}`, "vehicles.1.vehicle_id"},
 		{"no vehicle id", `{"vehicles":[{"from":"2026-12-22T13:05:00Z"}]}`, "vehicles.0.vehicle_id"},
 		{"vehicle id as text", `{"vehicles":[{"vehicle_id":"1","from":"2026-12-22T13:05:00Z"}]}`, "vehicles.vehicle_id"},
-		{"no start", `{"vehicles":[` + truck + `,{"vehicle_id":2}]}`, "vehicles.1.from"},
 		{"start without a timezone", `{"vehicles":[{"vehicle_id":1,"from":"2026-12-22T13:05:00"}]}`, "vehicles.0.from"},
 		{"empty event keys", with(`"event_keys":[]`), "event_keys"},
 		{"unknown event key", with(`"event_keys":["overspeed","speeding"]`), "event_keys"},
@@ -52,11 +52,11 @@ func TestSearchRefusesBadBody(t *testing.T) {
 
 func TestSearchParams(t *testing.T) {
 	one := []SearchVehicle{{VehicleID: 7, From: "2026-12-22T20:05:00+07:00"}}
-	p, bad := SearchRequest{Vehicles: one}.params()
+	p, bad := SearchRequest{Vehicles: one}.params(time.Now())
 	if bad != nil || p.Lim != 50 || p.Off != 0 || len(p.EventCodes) != 14 || p.Froms[0].Time.UTC().Hour() != 13 {
 		t.Fatalf("defaults: %+v %v", p, bad)
 	}
-	p, bad = SearchRequest{Vehicles: one, EventKeys: []string{"stop", "harsh"}}.params()
+	p, bad = SearchRequest{Vehicles: one, EventKeys: []string{"stop", "harsh"}}.params(time.Now())
 	if got := fmt.Sprint(p.EventCodes, p.EventKeys); bad != nil || got != "[HARSH_BRAKING HARSH_ACCEL SHARP_TURN SOP_LONG_STOP] [harsh harsh harsh stop]" {
 		t.Fatalf("codes of two events: %s %v", got, bad)
 	}
