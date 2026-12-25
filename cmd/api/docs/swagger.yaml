@@ -245,6 +245,21 @@ definitions:
     - key
     - label
     type: object
+  alert.ChangedError:
+    properties:
+      alert:
+        $ref: '#/definitions/alert.DTO'
+      code:
+        enum:
+        - ALERT_CHANGED
+        type: string
+      error:
+        type: string
+    required:
+    - alert
+    - code
+    - error
+    type: object
   alert.CheckAllResult:
     properties:
       checked:
@@ -264,6 +279,12 @@ definitions:
         type: string
       note:
         type: string
+        x-nullable: true
+      seen:
+        allOf:
+        - $ref: '#/definitions/alert.SeenCheck'
+        description: Seen is the follow-up the caller had on the screen. Left out
+          = save over any other.
         x-nullable: true
     required:
     - check_status
@@ -321,6 +342,9 @@ definitions:
           that has none.
         type: string
         x-nullable: true
+      followed_up:
+        description: FollowedUp is false for an alert that was only marked as read.
+        type: boolean
       id:
         type: integer
       lat:
@@ -375,6 +399,7 @@ definitions:
     - driver_id
     - driver_name
     - event_key
+    - followed_up
     - id
     - lat
     - license_plate
@@ -505,6 +530,14 @@ definitions:
         type: integer
     required:
     - vehicle_id
+    type: object
+  alert.SeenCheck:
+    properties:
+      checked_at:
+        type: string
+        x-nullable: true
+    required:
+    - checked_at
     type: object
   alert.VehCount:
     properties:
@@ -1925,6 +1958,9 @@ definitions:
           that has none.
         type: string
         x-nullable: true
+      followed_up:
+        description: FollowedUp is false for an alert that was only marked as read.
+        type: boolean
       id:
         type: integer
       lat:
@@ -1981,6 +2017,7 @@ definitions:
     - driver_id
     - driver_name
     - event_key
+    - followed_up
     - id
     - lat
     - license_plate
@@ -8030,8 +8067,10 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Stores who did it and when, and answers with the whole alert. Needs
-        an FMS operator, or the TMS permission `dispatch.incident.followUp`.
+      description: 'Stores who did it and when, and answers with the whole alert.
+        With `seen`, a follow-up that another person saved since then is kept: 409
+        ALERT_CHANGED with the alert as it is now. Needs an FMS operator, or the TMS
+        permission `dispatch.incident.followUp`.'
       parameters:
       - description: alert id
         in: path
@@ -8069,6 +8108,10 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/alert.ChangedError'
         "500":
           description: Internal Server Error
           schema:

@@ -115,7 +115,7 @@ LEFT JOIN vehicles v  ON v.id = a.vehicle_id
 LEFT JOIN employees e ON e.id = a.driver_id
 WHERE a.id = $1;
 
--- name: UpdateAlertCheck :one
+-- name: UpdateAlertCheck :execrows
 -- The casts are needed: in a CASE with NULL, Postgres reads a bare parameter as
 -- text and refuses to store it in checked_by.
 UPDATE alerts
@@ -125,13 +125,17 @@ SET check_status = $2,
     checked_by   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE sqlc.narg('checked_by')::bigint END,
     checked_by_name = CASE WHEN $2 = 'unchecked' THEN NULL ELSE sqlc.narg('checked_by_name')::text END
 WHERE id = $1
-RETURNING *;
+  AND (NOT @only_seen::bool OR checked_at IS NOT DISTINCT FROM sqlc.narg('seen_at')::timestamptz
+       OR check_status = 'unchecked' OR (check_status = 'checked' AND COALESCE(btrim(note), '') = ''));
 
 -- name: CheckAllAlerts :execrows
--- Mark every currently-unchecked alert as checked (tenant-scoped via RLS).
+-- Mark every currently-unchecked alert as checked (tenant-scoped via RLS). A
+-- follow-up keeps who did it and when.
 UPDATE alerts
-SET check_status = 'checked', checked_at = now(),
-    checked_by = sqlc.narg('checked_by'), checked_by_name = sqlc.narg('checked_by_name')
+SET check_status = 'checked',
+    checked_at      = CASE WHEN check_status = 'followed_up' THEN checked_at ELSE now() END,
+    checked_by      = CASE WHEN check_status = 'followed_up' THEN checked_by ELSE sqlc.narg('checked_by')::bigint END,
+    checked_by_name = CASE WHEN check_status = 'followed_up' THEN checked_by_name ELSE sqlc.narg('checked_by_name')::text END
 WHERE check_status IN ('unchecked', 'followed_up');
 
 -- name: AlertsInWindow :many

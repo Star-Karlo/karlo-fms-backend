@@ -778,7 +778,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Stores who did it and when, and answers with the whole alert. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
+                "description": "Stores who did it and when, and answers with the whole alert. With ` + "`" + `seen` + "`" + `, a follow-up that another person saved since then is kept: 409 ALERT_CHANGED with the alert as it is now. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
                 "consumes": [
                     "application/json"
                 ],
@@ -839,6 +839,12 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/alert.ChangedError"
                         }
                     },
                     "500": {
@@ -9538,6 +9544,28 @@ const docTemplate = `{
                 }
             }
         },
+        "alert.ChangedError": {
+            "type": "object",
+            "required": [
+                "alert",
+                "code",
+                "error"
+            ],
+            "properties": {
+                "alert": {
+                    "$ref": "#/definitions/alert.DTO"
+                },
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "ALERT_CHANGED"
+                    ]
+                },
+                "error": {
+                    "type": "string"
+                }
+            }
+        },
         "alert.CheckAllResult": {
             "type": "object",
             "required": [
@@ -9568,6 +9596,15 @@ const docTemplate = `{
                 "note": {
                     "type": "string",
                     "x-nullable": true
+                },
+                "seen": {
+                    "description": "Seen is the follow-up the caller had on the screen. Left out = save over any other.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/alert.SeenCheck"
+                        }
+                    ],
+                    "x-nullable": true
                 }
             }
         },
@@ -9587,6 +9624,7 @@ const docTemplate = `{
                 "driver_id",
                 "driver_name",
                 "event_key",
+                "followed_up",
                 "id",
                 "lat",
                 "license_plate",
@@ -9662,6 +9700,10 @@ const docTemplate = `{
                     "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
                     "type": "string",
                     "x-nullable": true
+                },
+                "followed_up": {
+                    "description": "FollowedUp is false for an alert that was only marked as read.",
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "integer"
@@ -9880,6 +9922,18 @@ const docTemplate = `{
                 },
                 "vehicle_id": {
                     "type": "integer"
+                }
+            }
+        },
+        "alert.SeenCheck": {
+            "type": "object",
+            "required": [
+                "checked_at"
+            ],
+            "properties": {
+                "checked_at": {
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -11733,6 +11787,7 @@ const docTemplate = `{
                 "driver_id",
                 "driver_name",
                 "event_key",
+                "followed_up",
                 "id",
                 "lat",
                 "license_plate",
@@ -11809,6 +11864,10 @@ const docTemplate = `{
                     "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
                     "type": "string",
                     "x-nullable": true
+                },
+                "followed_up": {
+                    "description": "FollowedUp is false for an alert that was only marked as read.",
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "integer"

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -44,7 +45,9 @@ type DTO struct {
 	Address      *string    `json:"address" extensions:"x-nullable"`
 	CheckStatus  string     `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
 	Note         *string    `json:"note" extensions:"x-nullable"`
-	CheckedAt    *time.Time `json:"checked_at" extensions:"x-nullable"`
+	// FollowedUp is false for an alert that was only marked as read.
+	FollowedUp bool       `json:"followed_up"`
+	CheckedAt  *time.Time `json:"checked_at" extensions:"x-nullable"`
 	// Who last changed check_status: the FMS user id, nil for a TMS user, who has none.
 	CheckedBy *int64 `json:"checked_by" extensions:"x-nullable"`
 	// CheckedByName is their name when they did it; nil when it was not known then.
@@ -102,6 +105,30 @@ type Detail struct {
 type CheckRequest struct {
 	CheckStatus string  `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"` // unchecked (open) | followed_up | checked (resolved) | false_alert
 	Note        *string `json:"note" validate:"optional" extensions:"x-nullable"`
+	// Seen is the follow-up the caller had on the screen. Left out = save over any other.
+	Seen *SeenCheck `json:"seen" validate:"optional" extensions:"x-nullable"`
+}
+
+// SeenCheck names a follow-up by its time, nil for none.
+type SeenCheck struct {
+	CheckedAt *time.Time `json:"checked_at" extensions:"x-nullable"`
+}
+
+// ChangedError refuses a follow-up because another one was saved first.
+type ChangedError struct {
+	Error string `json:"error"`
+	Code  string `json:"code" enums:"ALERT_CHANGED"`
+	Alert DTO    `json:"alert"`
+}
+
+func followedUp(status string, note *string) bool {
+	switch status {
+	case "unchecked":
+		return false
+	case "checked":
+		return note != nil && strings.TrimSpace(*note) != ""
+	}
+	return true
 }
 
 func nameEN(code *string) string {
@@ -123,7 +150,7 @@ func FromList(a store.ListAlertsRow) DTO {
 		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Severity: a.Severity,
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
-		CheckStatus: a.CheckStatus, Note: a.Note, CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
+		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
 		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
 	}
 }
@@ -136,7 +163,7 @@ func fromGet(a store.GetAlertRow) DTO {
 		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Severity: a.Severity,
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
-		CheckStatus: a.CheckStatus, Note: a.Note, CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
+		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
 		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
 	}
 }
@@ -614,7 +641,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 // check godoc
 //
 //	@Summary		Set an alert's lifecycle status (unchecked=open / followed_up / checked=resolved / false_alert)
-//	@Description	Stores who did it and when, and answers with the whole alert. Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.
+//	@Description	Stores who did it and when, and answers with the whole alert. With `seen`, a follow-up that another person saved since then is kept: 409 ALERT_CHANGED with the alert as it is now. Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.
 //	@Tags			alerts
 //	@Security		BearerAuth
 //	@Accept			json
@@ -625,6 +652,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 //	@Failure		400		{object}	map[string]string
 //	@Failure		403		{object}	map[string]string
 //	@Failure		404		{object}	map[string]string
+//	@Failure		409		{object}	alert.ChangedError
 //	@Failure		500		{object}	map[string]string
 //	@Router			/v1/alerts/{id}/check [patch]
 func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
@@ -649,14 +677,22 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	by, byName := h.caller(r.Context())
+	p := store.UpdateAlertCheckParams{ID: id, CheckStatus: req.CheckStatus, Note: req.Note, CheckedBy: by, CheckedByName: byName}
+	if req.Seen != nil {
+		p.OnlySeen = true
+		if req.Seen.CheckedAt != nil {
+			p.SeenAt = pgtype.Timestamptz{Time: *req.Seen.CheckedAt, Valid: true}
+		}
+	}
 	var dto DTO
+	changed := false
 	err = db.Tx(r.Context(), h.pool, auth.TenantID(r.Context()), func(tx pgx.Tx) error {
 		q := store.New(tx)
-		if _, err := q.UpdateAlertCheck(r.Context(), store.UpdateAlertCheckParams{
-			ID: id, CheckStatus: req.CheckStatus, Note: req.Note, CheckedBy: by, CheckedByName: byName,
-		}); err != nil {
+		n, err := q.UpdateAlertCheck(r.Context(), p)
+		if err != nil {
 			return err
 		}
+		changed = n == 0
 		a, err := q.GetAlert(r.Context(), id)
 		dto = fromGet(a)
 		return err
@@ -667,6 +703,10 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
+		return
+	}
+	if changed {
+		httpx.JSON(w, http.StatusConflict, ChangedError{"another person followed up this alert", "ALERT_CHANGED", dto})
 		return
 	}
 	httpx.JSON(w, http.StatusOK, dto)

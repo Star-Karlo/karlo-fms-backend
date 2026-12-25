@@ -368,8 +368,10 @@ func (q *Queries) AlertsInWindow(ctx context.Context, arg AlertsInWindowParams) 
 
 const checkAllAlerts = `-- name: CheckAllAlerts :execrows
 UPDATE alerts
-SET check_status = 'checked', checked_at = now(),
-    checked_by = $1, checked_by_name = $2
+SET check_status = 'checked',
+    checked_at      = CASE WHEN check_status = 'followed_up' THEN checked_at ELSE now() END,
+    checked_by      = CASE WHEN check_status = 'followed_up' THEN checked_by ELSE $1::bigint END,
+    checked_by_name = CASE WHEN check_status = 'followed_up' THEN checked_by_name ELSE $2::text END
 WHERE check_status IN ('unchecked', 'followed_up')
 `
 
@@ -378,7 +380,8 @@ type CheckAllAlertsParams struct {
 	CheckedByName *string `json:"checked_by_name"`
 }
 
-// Mark every currently-unchecked alert as checked (tenant-scoped via RLS).
+// Mark every currently-unchecked alert as checked (tenant-scoped via RLS). A
+// follow-up keeps who did it and when.
 func (q *Queries) CheckAllAlerts(ctx context.Context, arg CheckAllAlertsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, checkAllAlerts, arg.CheckedBy, arg.CheckedByName)
 	if err != nil {
@@ -1095,7 +1098,7 @@ func (q *Queries) SearchAlerts(ctx context.Context, arg SearchAlertsParams) ([]S
 	return items, nil
 }
 
-const updateAlertCheck = `-- name: UpdateAlertCheck :one
+const updateAlertCheck = `-- name: UpdateAlertCheck :execrows
 UPDATE alerts
 SET check_status = $2,
     note         = COALESCE($3, note),
@@ -1103,54 +1106,34 @@ SET check_status = $2,
     checked_by   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE $4::bigint END,
     checked_by_name = CASE WHEN $2 = 'unchecked' THEN NULL ELSE $5::text END
 WHERE id = $1
-RETURNING id, tenant_id, vehicle_id, tracker_id, driver_id, source, device_source, alert_code, alert_name, severity, occurred_at, actual_value, limit_value, lat, lon, media_url, address, check_status, note, read_at, checked_at, checked_by, payload, created_at, checked_by_name
+  AND (NOT $6::bool OR checked_at IS NOT DISTINCT FROM $7::timestamptz
+       OR check_status = 'unchecked' OR (check_status = 'checked' AND COALESCE(btrim(note), '') = ''))
 `
 
 type UpdateAlertCheckParams struct {
-	ID            int64   `json:"id"`
-	CheckStatus   string  `json:"check_status"`
-	Note          *string `json:"note"`
-	CheckedBy     *int64  `json:"checked_by"`
-	CheckedByName *string `json:"checked_by_name"`
+	ID            int64              `json:"id"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	CheckedBy     *int64             `json:"checked_by"`
+	CheckedByName *string            `json:"checked_by_name"`
+	OnlySeen      bool               `json:"only_seen"`
+	SeenAt        pgtype.Timestamptz `json:"seen_at"`
 }
 
 // The casts are needed: in a CASE with NULL, Postgres reads a bare parameter as
 // text and refuses to store it in checked_by.
-func (q *Queries) UpdateAlertCheck(ctx context.Context, arg UpdateAlertCheckParams) (Alert, error) {
-	row := q.db.QueryRow(ctx, updateAlertCheck,
+func (q *Queries) UpdateAlertCheck(ctx context.Context, arg UpdateAlertCheckParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateAlertCheck,
 		arg.ID,
 		arg.CheckStatus,
 		arg.Note,
 		arg.CheckedBy,
 		arg.CheckedByName,
+		arg.OnlySeen,
+		arg.SeenAt,
 	)
-	var i Alert
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.VehicleID,
-		&i.TrackerID,
-		&i.DriverID,
-		&i.Source,
-		&i.DeviceSource,
-		&i.AlertCode,
-		&i.AlertName,
-		&i.Severity,
-		&i.OccurredAt,
-		&i.ActualValue,
-		&i.LimitValue,
-		&i.Lat,
-		&i.Lon,
-		&i.MediaUrl,
-		&i.Address,
-		&i.CheckStatus,
-		&i.Note,
-		&i.ReadAt,
-		&i.CheckedAt,
-		&i.CheckedBy,
-		&i.Payload,
-		&i.CreatedAt,
-		&i.CheckedByName,
-	)
-	return i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
