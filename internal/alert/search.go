@@ -27,7 +27,8 @@ const (
 )
 
 // SearchRequest asks for the alerts of many vehicles, each from its own start
-// or from 00:00 WIB today.
+// or from 00:00 WIB today. An alert nobody followed up counts from 00:00 WIB
+// today at the latest.
 type SearchRequest struct {
 	Vehicles  []SearchVehicle `json:"vehicles"`                                          // 1-5000, each vehicle once
 	EventKeys []string        `json:"event_keys" validate:"optional"`                    // SOP event types; left out = all of them
@@ -39,6 +40,9 @@ type SearchRequest struct {
 type SearchVehicle struct {
 	VehicleID int64  `json:"vehicle_id"`
 	From      string `json:"from" validate:"optional"` // RFC3339; left out = 00:00 WIB today
+	// OpenFrom is the earlier start of the alerts nobody followed up, RFC3339.
+	// They count from the earliest of from, open_from and 00:00 WIB today.
+	OpenFrom string `json:"open_from" validate:"optional"`
 }
 
 // SearchResult is one page of alerts, newest first, and the counts over all pages.
@@ -78,14 +82,28 @@ func (req SearchRequest) params(now time.Time) (store.SearchAlertsParams, *httpx
 		}
 		seen[v.VehicleID] = true
 		from := httpx.Midnight(now)
+		openFrom := from
 		if v.From != "" {
 			var err error
 			if from, err = time.Parse(time.RFC3339, v.From); err != nil {
 				return bad(path+"from", "not an RFC3339 time")
 			}
 		}
+		if v.OpenFrom != "" {
+			sent, err := time.Parse(time.RFC3339, v.OpenFrom)
+			if err != nil {
+				return bad(path+"open_from", "not an RFC3339 time")
+			}
+			if sent.Before(openFrom) {
+				openFrom = sent
+			}
+		}
+		if from.Before(openFrom) {
+			openFrom = from
+		}
 		p.VehicleIds = append(p.VehicleIds, v.VehicleID)
 		p.Froms = append(p.Froms, pgtype.Timestamptz{Time: from, Valid: true})
+		p.OpenFroms = append(p.OpenFroms, pgtype.Timestamptz{Time: openFrom, Valid: true})
 	}
 	codes, keys := sop.CodeKeys()
 	if req.EventKeys != nil && len(req.EventKeys) == 0 {
@@ -116,7 +134,7 @@ func (req SearchRequest) params(now time.Time) (store.SearchAlertsParams, *httpx
 // search godoc
 //
 //	@Summary		Alerts and counts of many vehicles, each from its own start
-//	@Description	Reads only; a POST because the list of vehicles is too long for a query string. `items` is one page, newest first; `total`, `by_event_key` and `by_vehicle` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. A vehicle without `from` counts from 00:00 WIB today. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.
+//	@Description	Reads only; a POST because the list of vehicles is too long for a query string. `items` is one page, newest first; `total`, `by_event_key` and `by_vehicle` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. A vehicle without `from` counts from 00:00 WIB today. An alert nobody followed up (`followed_up` is false) also counts when it is from today, or from `open_from` on: send there the start of an order that ended today. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.
 //	@Tags			alerts
 //	@Security		BearerAuth
 //	@Accept			json
@@ -156,7 +174,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 			out.Items = append(out.Items, FromList(store.ListAlertsRow(a)))
 		}
 		counts, err := st.CountSearchAlerts(r.Context(), store.CountSearchAlertsParams{
-			VehicleIds: p.VehicleIds, Froms: p.Froms, EventCodes: p.EventCodes, EventKeys: p.EventKeys,
+			VehicleIds: p.VehicleIds, Froms: p.Froms, OpenFroms: p.OpenFroms, EventCodes: p.EventCodes, EventKeys: p.EventKeys,
 		})
 		if err != nil {
 			return err

@@ -481,16 +481,19 @@ func (q *Queries) CountRecentAlert(ctx context.Context, arg CountRecentAlertPara
 
 const countSearchAlerts = `-- name: CountSearchAlerts :many
 SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count
-FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since) t
-JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
+FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since, unnest($3::timestamptz[]) AS open_since) t
+JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
 JOIN vehicles v ON v.id = a.vehicle_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
-WHERE a.alert_code = ANY($3::text[]) -- lets the index narrow by code; the rule below is checked row by row
+WHERE a.alert_code = ANY($4::text[]) -- lets the index narrow by code; the rule below is checked row by row
+  -- The same rule as followedUp in the alert package.
+  AND (a.occurred_at >= t.since OR a.check_status = 'unchecked'
+    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
-    SELECT 1 FROM unnest($3::text[]) WITH ORDINALITY AS c(code, n)
+    SELECT 1 FROM unnest($4::text[]) WITH ORDINALITY AS c(code, n)
     LEFT JOIN company_event_settings s
-           ON s.tenant_id = a.tenant_id AND s.event_key = ($4::text[])[c.n]
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($5::text[])[c.n]
     WHERE c.code = a.alert_code
       AND COALESCE(s.active, true)
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
@@ -503,6 +506,7 @@ ORDER BY v.id, a.alert_code
 type CountSearchAlertsParams struct {
 	VehicleIds []int64              `json:"vehicle_ids"`
 	Froms      []pgtype.Timestamptz `json:"froms"`
+	OpenFroms  []pgtype.Timestamptz `json:"open_froms"`
 	EventCodes []string             `json:"event_codes"`
 	EventKeys  []string             `json:"event_keys"`
 }
@@ -519,6 +523,7 @@ func (q *Queries) CountSearchAlerts(ctx context.Context, arg CountSearchAlertsPa
 	rows, err := q.db.Query(ctx, countSearchAlerts,
 		arg.VehicleIds,
 		arg.Froms,
+		arg.OpenFroms,
 		arg.EventCodes,
 		arg.EventKeys,
 	)
@@ -985,32 +990,36 @@ SELECT
   a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name,
   v.license_plate,
   e.full_name AS driver_name
-FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since) t
-JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
+FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since, unnest($3::timestamptz[]) AS open_since) t
+JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
   -- Implied by the line above, but it stops a plan that walks the company's alerts
   -- newest first from reading them all when fewer than a page match.
-  AND a.occurred_at >= (SELECT min(f.since) FROM unnest($2::timestamptz[]) AS f(since))
+  AND a.occurred_at >= (SELECT min(f.since) FROM unnest($3::timestamptz[]) AS f(since))
 LEFT JOIN vehicles v  ON v.id = a.vehicle_id
 LEFT JOIN employees e ON e.id = a.driver_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
-WHERE a.alert_code = ANY($3::text[]) -- lets the index narrow by code; the rule below is checked row by row
+WHERE a.alert_code = ANY($4::text[]) -- lets the index narrow by code; the rule below is checked row by row
+  -- The same rule as followedUp in the alert package.
+  AND (a.occurred_at >= t.since OR a.check_status = 'unchecked'
+    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
-    SELECT 1 FROM unnest($3::text[]) WITH ORDINALITY AS c(code, n)
+    SELECT 1 FROM unnest($4::text[]) WITH ORDINALITY AS c(code, n)
     LEFT JOIN company_event_settings s
-           ON s.tenant_id = a.tenant_id AND s.event_key = ($4::text[])[c.n]
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($5::text[])[c.n]
     WHERE c.code = a.alert_code
       AND COALESCE(s.active, true)
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
       AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
       AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types))
 ORDER BY a.occurred_at DESC, a.id DESC
-LIMIT $6 OFFSET $5
+LIMIT $7 OFFSET $6
 `
 
 type SearchAlertsParams struct {
 	VehicleIds []int64              `json:"vehicle_ids"`
 	Froms      []pgtype.Timestamptz `json:"froms"`
+	OpenFroms  []pgtype.Timestamptz `json:"open_froms"`
 	EventCodes []string             `json:"event_codes"`
 	EventKeys  []string             `json:"event_keys"`
 	Off        int32                `json:"off"`
@@ -1047,13 +1056,15 @@ type SearchAlertsRow struct {
 	DriverName    *string            `json:"driver_name"`
 }
 
-// Alerts of many vehicles, vehicle_ids[i] from froms[i] on. The two lists are
+// Alerts of many vehicles, vehicle_ids[i] from froms[i] on, and from the earlier
+// open_froms[i] on the ones nobody followed up. The lists are
 // paired in a subquery because sqlc cannot type unnest(a, b), and reading froms
 // by position keeps the start out of the index under row-level security.
 func (q *Queries) SearchAlerts(ctx context.Context, arg SearchAlertsParams) ([]SearchAlertsRow, error) {
 	rows, err := q.db.Query(ctx, searchAlerts,
 		arg.VehicleIds,
 		arg.Froms,
+		arg.OpenFroms,
 		arg.EventCodes,
 		arg.EventKeys,
 		arg.Off,

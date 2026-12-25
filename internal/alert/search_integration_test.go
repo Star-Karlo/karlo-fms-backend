@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -184,5 +185,48 @@ func TestListPagesOfEventsAtTheSameSecond(t *testing.T) {
 	})
 	if err != nil || len(seen) != 1200 {
 		t.Fatalf("%d different events, %v", len(seen), err)
+	}
+}
+
+func TestSearchKeepsOpenAlertsOfAnEndedOrder(t *testing.T) {
+	f := newFixture(t)
+	a, midnight := f.truck("B 4 D", "", "", nil), httpx.Midnight(time.Now())
+	ended, next := midnight.Add(-4*time.Hour), midnight.Add(10*time.Hour)
+	mark := func(id int64, status, note string) {
+		f.id(`UPDATE alerts SET check_status = $3, note = NULLIF($4, '') WHERE tenant_id = $1 AND id = $2 RETURNING id`, id, status, note)
+	}
+	f.alert(a, "SOP_OVERSPEED", ended.Add(-time.Second))
+	evening := f.alert(a, "SOP_OVERSPEED", ended)
+	onlyRead := f.alert(a, "SOP_OVERSPEED", midnight.Add(time.Hour))
+	mark(onlyRead, "checked", " \n")
+	for i, status := range []string{"followed_up", "false_alert", "checked"} {
+		mark(f.alert(a, "SOP_OVERSPEED", midnight.Add(time.Duration(i+2)*time.Hour)), status, "Driver ditelepon")
+	}
+	handled := f.alert(a, "SOP_OVERSPEED", next)
+	mark(handled, "followed_up", "Driver ditelepon")
+
+	body := func(rest string) string {
+		return fmt.Sprintf(`{"vehicles":[{"vehicle_id":%d,"from":%q%s}]}`, a, next.Format(time.RFC3339), rest)
+	}
+	for name, c := range map[string]struct {
+		rest string
+		want []int64
+	}{
+		"ended order from yesterday": {fmt.Sprintf(`,"open_from":%q`, ended.Format(time.RFC3339)), []int64{handled, onlyRead, evening}},
+		"only today":                 {"", []int64{handled, onlyRead}},
+	} {
+		w := f.do(f.tms(), http.MethodPost, "/v1/alerts/search", body(c.rest))
+		var res SearchResult
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		got := []int64{}
+		for _, i := range res.Items {
+			got = append(got, i.ID)
+			if i.FollowedUp != (i.ID == handled) {
+				t.Errorf("%s: alert %d followed_up %v", name, i.ID, i.FollowedUp)
+			}
+		}
+		if !slices.Equal(got, c.want) || res.Total != int64(len(c.want)) || res.ByEventKey["overspeed"] != res.Total {
+			t.Errorf("%s: got %v (total %d), want %v", name, got, res.Total, c.want)
+		}
 	}
 }
