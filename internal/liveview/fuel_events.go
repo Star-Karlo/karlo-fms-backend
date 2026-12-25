@@ -61,6 +61,9 @@ type fuelScan struct {
 	imei                      string
 	tank                      *float64
 	since, settled, scannedAt *time.Time
+	// When the tracker was fitted to this vehicle. Its GPS before that is of
+	// another vehicle, maybe of another company.
+	fitted *time.Time
 }
 
 func (s *FuelEventSaver) pass(ctx context.Context, now time.Time) {
@@ -88,9 +91,10 @@ func (s *FuelEventSaver) tenant(ctx context.Context, tenantID int64, now time.Ti
 	var rules sop.Settings
 	if err := db.Tx(ctx, s.svc.pool, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT v.id, t.imei, v.fuel_tank_liters, s.counted_since, s.settled_to, s.scanned_at
+			SELECT v.id, t.imei, v.fuel_tank_liters, s.counted_since, s.settled_to, s.scanned_at, a.fitted_at
 			FROM vehicles v
 			JOIN trackers t ON t.id = v.tracker_id AND NOT t.is_demo
+			LEFT JOIN tracker_assignments a ON a.tracker_id = t.id AND a.vehicle_id = v.id AND a.unfitted_at IS NULL
 			LEFT JOIN fuel_event_scans s ON s.vehicle_id = v.id
 			WHERE v.tenant_id = $1 AND v.status <> 'archive' AND (s.scanned_at IS NULL OR s.scanned_at <= $2)
 			ORDER BY v.id`, tenantID, now.Add(-fuelScanEvery))
@@ -98,7 +102,7 @@ func (s *FuelEventSaver) tenant(ctx context.Context, tenantID int64, now time.Ti
 			return err
 		}
 		due, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (f fuelScan, err error) {
-			err = r.Scan(&f.vehicleID, &f.imei, &f.tank, &f.since, &f.settled, &f.scannedAt)
+			err = r.Scan(&f.vehicleID, &f.imei, &f.tank, &f.since, &f.settled, &f.scannedAt, &f.fitted)
 			return f, err
 		})
 		if err != nil || len(due) == 0 {
@@ -138,13 +142,17 @@ func (s *FuelEventSaver) tenant(ctx context.Context, tenantID int64, now time.Ti
 
 func (s *FuelEventSaver) vehicle(ctx context.Context, tenantID int64, v fuelScan, rules sop.Settings, now time.Time) error {
 	hot := hotStart(now, s.hotDays)
+	first := hot
+	if v.fitted != nil && v.fitted.After(hot) {
+		first = *v.fitted
+	}
 	notOld := func(t time.Time) time.Time {
-		if t.Before(hot) {
-			return hot
+		if t.Before(first) {
+			return first
 		}
 		return t
 	}
-	from := now.Add(-fuelScanFirst)
+	from := notOld(now.Add(-fuelScanFirst))
 	since := from
 	if v.settled != nil {
 		from, since = notOld(*v.settled), *v.since

@@ -160,3 +160,89 @@ func TestFuelEventsIntegration(t *testing.T) {
 		t.Errorf("30 days: %d refuels, want 25", len(got.Refuels))
 	}
 }
+
+func TestFuelEventsOfAMovedTrackerIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	tid, former := dbtest.Tenant(t, pool, "moved tracker"), dbtest.Tenant(t, pool, "moved tracker former owner")
+	t.Cleanup(func() {
+		for _, id := range []int64{tid, former} {
+			dbtest.Exec(t, pool, id, `UPDATE trackers SET vehicle_id = NULL WHERE tenant_id = $1`, id)
+		}
+	})
+	points, start := fuelTrack(), time.Now().UTC().Truncate(time.Second).Add(-3*24*time.Hour)
+	for _, p := range points {
+		at, _ := time.Parse(time.RFC3339, p["time"].(string))
+		p["time"] = at.Add(start.Sub(fuelStart)).Format(time.RFC3339)
+	}
+	now := start.Add(3 * time.Hour)
+	tel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/live") {
+			live := []map[string]any{}
+			for _, imei := range strings.Split(r.URL.Query().Get("imeis"), ",") {
+				live = append(live, map[string]any{"imei": imei, "time": now, "metadata": map[string]any{"Fuel Level (CAN)": 80}})
+			}
+			_ = json.NewEncoder(w).Encode(live)
+			return
+		}
+		from, _ := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+		in := []map[string]any{}
+		for _, p := range points {
+			if at, _ := time.Parse(time.RFC3339, p["time"].(string)); !at.Before(from) {
+				in = append(in, p)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"points": in})
+	}))
+	defer tel.Close()
+	svc := NewService(pool, telemetry.NewClient(tel.URL, "", 5*time.Second))
+	fit := func(tenant, tracker, vehicle int64, at time.Time) {
+		dbtest.Exec(t, pool, tenant, `UPDATE vehicles SET tracker_id = NULL WHERE tracker_id = $1`, tracker)
+		dbtest.Exec(t, pool, tenant, `UPDATE vehicles SET tracker_id = $2, fuel_tank_liters = 100 WHERE id = $1`, vehicle, tracker)
+		dbtest.Exec(t, pool, tenant, `UPDATE trackers SET vehicle_id = NULL WHERE vehicle_id = $1`, vehicle)
+		dbtest.Exec(t, pool, tenant, `UPDATE trackers SET vehicle_id = $2 WHERE id = $1`, tracker, vehicle)
+		dbtest.Exec(t, pool, tenant, `UPDATE tracker_assignments SET fitted_at = $2 WHERE tracker_id = $1 AND unfitted_at IS NULL`, tracker, at)
+	}
+	tracker := func(tenant int64, imei string) int64 {
+		return dbtest.QueryID(t, pool, tenant, `INSERT INTO trackers (tenant_id, imei) VALUES ($1, $2) RETURNING id`, tenant, imei)
+	}
+	scan := func(tenant, vehicle int64) *FuelEvents {
+		t.Helper()
+		if err := NewFuelEventSaver(svc, 7).tenant(context.Background(), tenant, now); err != nil {
+			t.Fatal(err)
+		}
+		got, err := svc.savedFuelEvents(context.Background(), tenant, vehicle, now.AddDate(0, 0, -30), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	// The theft is 22 minutes after the start, the refuel 44.
+	between, after := start.Add(30*time.Minute), start.Add(2*time.Hour)
+	imei := fmt.Sprintf("MOVED-%d", tid)
+	oldTruck, newTruck := truck(t, pool, tid, 1, "active", false), truck(t, pool, tid, 2, "active", false)
+	id := tracker(tid, imei)
+	fit(tid, id, oldTruck, start.Add(-time.Hour))
+	fit(tid, id, newTruck, between)
+	if got := scan(tid, newTruck); len(got.Refuels) != 1 || len(got.Thefts) != 0 || !got.CountedSince.Equal(between) {
+		t.Errorf("from another truck: %+v, want its own refuel only", got)
+	}
+
+	// A truck that gets another tracker keeps what its first one found.
+	fit(tid, tracker(tid, imei+"-2"), newTruck, after)
+	now = now.Add(7 * time.Hour)
+	if got := scan(tid, newTruck); len(got.Refuels) != 1 || len(got.Thefts) != 0 || !got.CountedSince.Equal(between) {
+		t.Errorf("after another tracker: %+v, want the refuel kept", got)
+	}
+
+	theirs, mine := truck(t, pool, former, 1, "active", false), truck(t, pool, tid, 3, "active", false)
+	shared := fmt.Sprintf("SOLD-%d", tid)
+	fit(former, tracker(former, shared), theirs, start.Add(-time.Hour))
+	if got := scan(former, theirs); len(got.Refuels) != 1 || len(got.Thefts) != 1 {
+		t.Errorf("the former owner: %+v, want both events", got)
+	}
+	fit(tid, tracker(tid, shared), mine, after)
+	if got := scan(tid, mine); len(got.Refuels) != 0 || len(got.Thefts) != 0 || got.CheckedAt == nil || !got.CountedSince.Equal(after) {
+		t.Errorf("from another company: %+v, want nothing of the former owner", got)
+	}
+}
