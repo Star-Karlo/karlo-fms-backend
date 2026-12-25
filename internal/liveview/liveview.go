@@ -939,6 +939,19 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 		return nil, err
 	}
 
+	res := behaviorFromPoints(pts, limit, idleThreshold, func(lat, lon float64) string {
+		return s.geofenceAt(ctx, tenantID, lat, lon)
+	})
+	cfg := s.behaviorConfig(ctx, tenantID, vehicleID)
+	res.HullNo, res.LicensePlate = cfg.HullNo, cfg.LicensePlate
+	res.FuelRatioKmpl, res.FuelTankLiters = cfg.FuelRatioKmpl, cfg.FuelTankLiters
+	s.trueUpFromRollup(ctx, tenantID, vehicleID, from, to, pts, &res)
+	return &res, nil
+}
+
+// behaviorFromPoints works out the events and stops of a track. It reads
+// nothing itself; geofenceAt names the geofence at a place, or "".
+func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceAt func(lat, lon float64) string) BehaviorResult {
 	// Harsh thresholds (km/h per second). Only trusted when samples are close in
 	// time — GPS history is downsampled, so far-apart points are skipped.
 	const harshAccel, harshBrake, maxGapSec = 10.0, -12.0, 30.0
@@ -994,7 +1007,7 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 		}
 		dwell := math.Round(c.DwellMin*10) / 10
 		lat, lon := c.Lat, c.Lon
-		reason, place := classifyStop(c, pts, s.geofenceAt(ctx, tenantID, lat, lon))
+		reason, place := classifyStop(c, pts, geofenceAt(lat, lon))
 		res.Stops = append(res.Stops, IdleStop{Lat: &lat, Lon: &lon, Start: c.Start, End: c.End, DwellMin: dwell, Reason: reason, Place: place})
 		res.Summary.IdleByReason[reason] = math.Round((res.Summary.IdleByReason[reason]+dwell)*10) / 10
 		res.Summary.IdleCount++
@@ -1004,12 +1017,7 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 		}
 	}
 	res.Summary.TotalIdleMin = math.Round(res.Summary.TotalIdleMin*10) / 10
-
-	cfg := s.behaviorConfig(ctx, tenantID, vehicleID)
-	res.HullNo, res.LicensePlate = cfg.HullNo, cfg.LicensePlate
-	res.FuelRatioKmpl, res.FuelTankLiters = cfg.FuelRatioKmpl, cfg.FuelTankLiters
-	s.trueUpFromRollup(ctx, tenantID, vehicleID, from, to, pts, &res)
-	return &res, nil
+	return res
 }
 
 // trueUpFromRollup replaces the two figures a sampled track cannot measure.
@@ -1316,6 +1324,10 @@ func (s *Service) trackerHistory(ctx context.Context, imei string, from, to time
 	if err != nil {
 		return nil, err
 	}
+	return trackerPoints(ps), nil
+}
+
+func trackerPoints(ps []telemetry.Position) []TripPoint {
 	// GPS quality filter: drop physically impossible fixes before any analysis.
 	ps = telemetry.FilterTeleports(ps)
 	out := make([]TripPoint, 0, len(ps))
@@ -1331,7 +1343,7 @@ func (s *Service) trackerHistory(ctx context.Context, imei string, from, to time
 		}
 		out = append(out, TripPoint{Source: "tracker", Lat: p.Lat, Lon: p.Lon, Speed: p.Speed, Bearing: p.Bearing, Ignition: p.Ignition, Time: p.Time, Address: addr})
 	}
-	return out, nil
+	return out
 }
 
 // cameraHistory builds a trip track from a dashcam's own GPS, for a vehicle with

@@ -1,0 +1,1381 @@
+{
+ "GPS gap, a point without a position and a jump": {
+  "fuel": {
+   "points": 40,
+   "distance_km": 96.2,
+   "fuel_readings": 40,
+   "fuel_start_pct": 60,
+   "fuel_end_pct": 52,
+   "tank_liters": 200,
+   "fuel_ratio_kmpl": null,
+   "used_pct": 8,
+   "used_liters": 16,
+   "cost_rp": 108800,
+   "refuel_pct": null,
+   "refuel_liters": null,
+   "refuel_events": 0,
+   "refuels": [],
+   "thefts": [],
+   "kmpl_actual": 6,
+   "kmpl_configured": null,
+   "engine_hours": 0.7,
+   "idle_hours": 0,
+   "moving_hours": 0.7,
+   "cost_basis": "sensor",
+   "cost_per_km": 1131,
+   "cost_per_hour": 167385
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 40,
+    "distance_km": 94.5,
+    "max_speed": 90,
+    "avg_moving_speed": 70,
+    "overspeed_count": 20,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 0,
+    "total_idle_min": 0,
+    "longest_stop_min": 0,
+    "idle_by_reason": {},
+    "distance_source": "track",
+    "sample_gap_s": 60,
+    "events_sampled": true
+   },
+   "events": [
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:21:00Z",
+     "lat": -7,
+     "lon": 110.61969696969697,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:22:00Z",
+     "lat": -7,
+     "lon": 110.63333333333334,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:23:00Z",
+     "lat": -7,
+     "lon": 110.64696969696969,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:24:00Z",
+     "lat": -7,
+     "lon": 110.66060606060606,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:25:00Z",
+     "lat": -7,
+     "lon": 110.67424242424242,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:26:00Z",
+     "lat": -7,
+     "lon": 110.68787878787879,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:27:00Z",
+     "lat": -7,
+     "lon": 110.70151515151515,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:28:00Z",
+     "lat": -7,
+     "lon": 110.71515151515152,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:29:00Z",
+     "lat": -7,
+     "lon": 110.72878787878788,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:30:00Z",
+     "lat": -7,
+     "lon": 110.74242424242425,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:31:00Z",
+     "lat": -7,
+     "lon": 110.7560606060606,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:32:00Z",
+     "lat": -7,
+     "lon": 110.76969696969697,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:33:00Z",
+     "lat": -7,
+     "lon": 110.78333333333333,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:34:00Z",
+     "lat": -7,
+     "lon": 110.7969696969697,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:35:00Z",
+     "lat": -7,
+     "lon": 110.81060606060606,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:36:00Z",
+     "lat": -7,
+     "lon": 110.82424242424243,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:37:00Z",
+     "lat": -7,
+     "lon": 110.8378787878788,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:38:00Z",
+     "lat": -7,
+     "lon": 110.85151515151514,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:39:00Z",
+     "lat": -7,
+     "lon": 110.86515151515151,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    },
+    {
+     "type": "overspeed",
+     "time": "2026-12-10T04:40:00Z",
+     "lat": -7,
+     "lon": 110.87878787878788,
+     "speed": 90,
+     "value": 10,
+     "address": "Jalan Test, Jawa Tengah"
+    }
+   ],
+   "stops": [],
+   "fuel_ratio_kmpl": null,
+   "fuel_tank_liters": 200
+  },
+  "history_sha256": "7ecb1c90318bd8e90aaf215f67946fa97ba8c3badaaead9ef65a8299555062fb",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ },
+ "engine off": {
+  "fuel": {
+   "points": 40,
+   "distance_km": 0,
+   "fuel_readings": 40,
+   "fuel_start_pct": null,
+   "fuel_end_pct": null,
+   "tank_liters": 200,
+   "fuel_ratio_kmpl": null,
+   "used_pct": null,
+   "used_liters": null,
+   "cost_rp": null,
+   "refuel_pct": null,
+   "refuel_liters": null,
+   "refuel_events": 0,
+   "refuels": [],
+   "thefts": [],
+   "kmpl_actual": null,
+   "kmpl_configured": null,
+   "engine_hours": null,
+   "idle_hours": null,
+   "moving_hours": null,
+   "cost_per_km": null,
+   "cost_per_hour": null,
+   "note": "The engine was off for almost all of this period, and the fuel gauge cannot be read with the engine off. Distance is shown; fuel used, refuels and suspected losses are not."
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 40,
+    "distance_km": 0,
+    "max_speed": 0,
+    "avg_moving_speed": 0,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 1,
+    "total_idle_min": 39,
+    "longest_stop_min": 39,
+    "idle_by_reason": {
+     "loading": 39
+    },
+    "distance_source": "track",
+    "sample_gap_s": 60,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7,
+     "lon": 110,
+     "start_time": "2026-12-10T03:01:00Z",
+     "end_time": "2026-12-10T03:40:00Z",
+     "dwell_min": 39,
+     "reason": "loading",
+     "place": "Gudang Test"
+    }
+   ],
+   "fuel_ratio_kmpl": null,
+   "fuel_tank_liters": 200
+  },
+  "history_sha256": "339f84334272e38124c1373571b91b11bf9983e42c627ee47bc3d03b7707abb3",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ },
+ "fuel rate only": {
+  "fuel": {
+   "points": 60,
+   "distance_km": 21.8,
+   "fuel_readings": 0,
+   "fuel_start_pct": null,
+   "fuel_end_pct": null,
+   "tank_liters": 200,
+   "fuel_ratio_kmpl": null,
+   "used_pct": 3.9,
+   "used_liters": 7.8,
+   "cost_rp": 52813,
+   "refuel_pct": null,
+   "refuel_liters": null,
+   "refuel_events": 0,
+   "refuels": [],
+   "thefts": [],
+   "kmpl_actual": 2.8,
+   "kmpl_configured": null,
+   "engine_hours": 1,
+   "idle_hours": 0.5,
+   "moving_hours": 0.5,
+   "cost_basis": "obd_rate",
+   "cost_per_km": 2423,
+   "cost_per_hour": 53708,
+   "note": "Fuel from the engine's OBD fuel-rate — consumption, km/L and cost. Refuels and theft need a tank-level sensor."
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 60,
+    "distance_km": 21.8,
+    "max_speed": 45,
+    "avg_moving_speed": 45,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 1,
+    "total_idle_min": 30,
+    "longest_stop_min": 30,
+    "idle_by_reason": {
+     "unknown": 30
+    },
+    "distance_source": "track",
+    "sample_gap_s": 60,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7,
+     "lon": 110.20454545454548,
+     "start_time": "2026-12-10T03:30:00Z",
+     "end_time": "2026-12-10T04:00:00Z",
+     "dwell_min": 30,
+     "reason": "unknown"
+    }
+   ],
+   "fuel_ratio_kmpl": null,
+   "fuel_tank_liters": 200
+  },
+  "history_sha256": "8568b371bfc9712c4c13c5034ee05aa45348f7b90dd145b25f8bc3884edd5fc5",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ },
+ "no fuel sensor": {
+  "fuel": {
+   "points": 60,
+   "distance_km": 21.8,
+   "fuel_readings": 0,
+   "fuel_start_pct": null,
+   "fuel_end_pct": null,
+   "tank_liters": 200,
+   "fuel_ratio_kmpl": 3,
+   "used_pct": null,
+   "used_liters": null,
+   "cost_rp": null,
+   "refuel_pct": null,
+   "refuel_liters": null,
+   "refuel_events": 0,
+   "refuels": [],
+   "thefts": [],
+   "kmpl_actual": null,
+   "kmpl_configured": 3,
+   "engine_hours": 1,
+   "idle_hours": 0.5,
+   "moving_hours": 0.5,
+   "cost_basis": "rate",
+   "cost_per_km": 2267,
+   "cost_per_hour": 50251,
+   "note": "No fuel-sensor readings in this window — showing distance only."
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 60,
+    "distance_km": 21.8,
+    "max_speed": 45,
+    "avg_moving_speed": 45,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 1,
+    "total_idle_min": 30,
+    "longest_stop_min": 30,
+    "idle_by_reason": {
+     "unknown": 30
+    },
+    "distance_source": "track",
+    "sample_gap_s": 60,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7,
+     "lon": 110.20454545454548,
+     "start_time": "2026-12-10T03:30:00Z",
+     "end_time": "2026-12-10T04:00:00Z",
+     "dwell_min": 30,
+     "reason": "unknown"
+    }
+   ],
+   "fuel_ratio_kmpl": 3,
+   "fuel_tank_liters": 200
+  },
+  "history_sha256": "8568b371bfc9712c4c13c5034ee05aa45348f7b90dd145b25f8bc3884edd5fc5",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ },
+ "no points": {
+  "fuel": {
+   "points": 0,
+   "distance_km": 0,
+   "fuel_readings": 0,
+   "fuel_start_pct": null,
+   "fuel_end_pct": null,
+   "tank_liters": 200,
+   "fuel_ratio_kmpl": 3,
+   "used_pct": null,
+   "used_liters": null,
+   "cost_rp": null,
+   "refuel_pct": null,
+   "refuel_liters": null,
+   "refuel_events": 0,
+   "refuels": [],
+   "thefts": [],
+   "kmpl_actual": null,
+   "kmpl_configured": 3,
+   "engine_hours": null,
+   "idle_hours": null,
+   "moving_hours": null,
+   "cost_per_km": null,
+   "cost_per_hour": null,
+   "note": "No fuel-sensor readings in this window — showing distance only."
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 0,
+    "distance_km": 0,
+    "max_speed": 0,
+    "avg_moving_speed": 0,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 0,
+    "total_idle_min": 0,
+    "longest_stop_min": 0,
+    "idle_by_reason": {},
+    "distance_source": "track",
+    "sample_gap_s": 0,
+    "events_sampled": false
+   },
+   "events": [],
+   "stops": [],
+   "fuel_ratio_kmpl": 3,
+   "fuel_tank_liters": 200
+  },
+  "history_sha256": "4bf7c8639bc34bbbae5aef4aba3c724f9a425cbdc0416ab6384f7745ae1acb96",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ },
+ "no tank size": {
+  "fuel": {
+   "points": 53,
+   "distance_km": 22.7,
+   "fuel_readings": 53,
+   "fuel_start_pct": 50,
+   "fuel_end_pct": 42,
+   "tank_liters": null,
+   "fuel_ratio_kmpl": 3,
+   "used_pct": 8,
+   "used_liters": null,
+   "cost_rp": null,
+   "refuel_pct": null,
+   "refuel_liters": null,
+   "refuel_events": 0,
+   "refuels": [],
+   "thefts": [],
+   "kmpl_actual": null,
+   "kmpl_configured": 3,
+   "engine_hours": 0.6,
+   "idle_hours": 0,
+   "moving_hours": 0.6,
+   "cost_basis": "rate",
+   "cost_per_km": 2267,
+   "cost_per_hour": 90800,
+   "note": "Set a Fuel Tank (L) on the vehicle to convert % used into litres and km/L."
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 53,
+    "distance_km": 22.7,
+    "max_speed": 40,
+    "avg_moving_speed": 40,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 1,
+    "total_idle_min": 22,
+    "longest_stop_min": 22,
+    "idle_by_reason": {
+     "rest": 22
+    },
+    "distance_source": "track",
+    "sample_gap_s": 60,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7,
+     "lon": 110.09090909090905,
+     "start_time": "2026-12-10T03:15:00Z",
+     "end_time": "2026-12-10T03:37:00Z",
+     "dwell_min": 22,
+     "reason": "rest"
+    }
+   ],
+   "fuel_ratio_kmpl": 3,
+   "fuel_tank_liters": null
+  },
+  "history_sha256": "0ecac1899dca399af1c490727732e8f71208d3908e69588af9848914760b2add",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ },
+ "period starts inside the trip": {
+  "fuel": {
+   "points": 37,
+   "distance_km": 13.4,
+   "fuel_readings": 37,
+   "fuel_start_pct": 42,
+   "fuel_end_pct": 42,
+   "tank_liters": 100,
+   "fuel_ratio_kmpl": null,
+   "used_pct": 0,
+   "used_liters": 0,
+   "cost_rp": 0,
+   "refuel_pct": null,
+   "refuel_liters": null,
+   "refuel_events": 0,
+   "refuels": [],
+   "thefts": [],
+   "kmpl_actual": null,
+   "kmpl_configured": null,
+   "engine_hours": 0.3,
+   "idle_hours": 0,
+   "moving_hours": 0.3,
+   "cost_per_km": null,
+   "cost_per_hour": null,
+   "note": "Fuel level did not change measurably this trip (coarse 1% sensor) — km/L needs a longer trip."
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 37,
+    "distance_km": 13.4,
+    "max_speed": 40,
+    "avg_moving_speed": 40,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 1,
+    "total_idle_min": 20,
+    "longest_stop_min": 20,
+    "idle_by_reason": {
+     "rest": 20
+    },
+    "distance_source": "track",
+    "sample_gap_s": 60,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7,
+     "lon": 110.09090909090907,
+     "start_time": "2026-12-10T03:17:00Z",
+     "end_time": "2026-12-10T03:37:00Z",
+     "dwell_min": 20,
+     "reason": "rest"
+    }
+   ],
+   "fuel_ratio_kmpl": null,
+   "fuel_tank_liters": 100
+  },
+  "history_sha256": "eeafc1e1523094a7b33d11f778afdcbc13541425e774030f08f272264afb0a34",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:16:30Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:16:30Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:16:30Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ },
+ "real truck, December, part of a day": {
+  "fuel": {
+   "points": 1138,
+   "distance_km": 152.9,
+   "fuel_readings": 1132,
+   "fuel_start_pct": 40,
+   "fuel_end_pct": 100,
+   "tank_liters": 300,
+   "fuel_ratio_kmpl": null,
+   "used_pct": 10,
+   "used_liters": 30,
+   "cost_rp": 204000,
+   "refuel_pct": 70,
+   "refuel_liters": 210,
+   "refuel_events": 2,
+   "refuels": [
+    {
+     "time": "2026-12-13T15:04:37Z",
+     "lat": -7.1643516,
+     "lon": 112.5496483,
+     "address": "",
+     "province": "",
+     "pct": 32,
+     "liters": 96,
+     "price_rp": 6800,
+     "cost_rp": 652800
+    },
+    {
+     "time": "2026-12-14T05:01:35Z",
+     "lat": -7.1828016,
+     "lon": 112.6138116,
+     "address": "",
+     "province": "",
+     "pct": 38,
+     "liters": 114,
+     "price_rp": 6800,
+     "cost_rp": 775200
+    }
+   ],
+   "thefts": [],
+   "kmpl_actual": 5.1,
+   "kmpl_configured": null,
+   "engine_hours": 14.3,
+   "idle_hours": 9.5,
+   "moving_hours": 4.8,
+   "cost_basis": "sensor",
+   "cost_per_km": 1334,
+   "cost_per_hour": 14286
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 1138,
+    "distance_km": 152.9,
+    "max_speed": 58,
+    "avg_moving_speed": 27.140449438202246,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 10,
+    "total_idle_min": 1200.4,
+    "longest_stop_min": 593.5,
+    "idle_by_reason": {
+     "rest": 1027.4,
+     "unknown": 173
+    },
+    "distance_source": "track",
+    "sample_gap_s": 90,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7.139078462612601,
+     "lon": 112.08230680315314,
+     "start_time": "2026-12-13T05:30:37Z",
+     "end_time": "2026-12-13T12:20:40Z",
+     "dwell_min": 410.1,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.098152022222222,
+     "lon": 112.34991346666666,
+     "start_time": "2026-12-13T13:58:51Z",
+     "end_time": "2026-12-13T14:22:37Z",
+     "dwell_min": 23.8,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.200724558812976,
+     "lon": 112.67052183920903,
+     "start_time": "2026-12-13T15:49:02Z",
+     "end_time": "2026-12-14T01:42:34Z",
+     "dwell_min": 593.5,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.191938483333333,
+     "lon": 112.6771310611111,
+     "start_time": "2026-12-14T01:57:34Z",
+     "end_time": "2026-12-14T02:21:49Z",
+     "dwell_min": 24.3,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.19182185,
+     "lon": 112.67711849999999,
+     "start_time": "2026-12-14T02:23:19Z",
+     "end_time": "2026-12-14T02:41:27Z",
+     "dwell_min": 18.1,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.1921810599999985,
+     "lon": 112.67744569999999,
+     "start_time": "2026-12-14T02:48:57Z",
+     "end_time": "2026-12-14T03:20:31Z",
+     "dwell_min": 31.6,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.191944611111111,
+     "lon": 112.67747681111112,
+     "start_time": "2026-12-14T03:39:51Z",
+     "end_time": "2026-12-14T03:51:51Z",
+     "dwell_min": 12,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.201981490909092,
+     "lon": 112.67055966363637,
+     "start_time": "2026-12-14T04:05:21Z",
+     "end_time": "2026-12-14T04:21:04Z",
+     "dwell_min": 15.7,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.18269197142857,
+     "lon": 112.61387590000001,
+     "start_time": "2026-12-14T05:00:05Z",
+     "end_time": "2026-12-14T05:20:15Z",
+     "dwell_min": 20.2,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.109025000000002,
+     "lon": 112.4394333,
+     "start_time": "2026-12-14T06:00:02Z",
+     "end_time": "2026-12-14T06:51:06Z",
+     "dwell_min": 51.1,
+     "reason": "unknown"
+    }
+   ],
+   "fuel_ratio_kmpl": null,
+   "fuel_tank_liters": 300
+  },
+  "history_sha256": "6d4160045915bf1a2ee68bbfa19d8ddce4f30f0e959283c7a76a62a69d53218b",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-12T17:30:00Z\u0026max_points=5000\u0026to=2026-12-14T08:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-13T05:30:00Z\u0026max_points=5000\u0026to=2026-12-14T08:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-13T05:30:00Z\u0026max_points=2000\u0026to=2026-12-14T08:00:00Z"
+  ]
+ },
+ "real truck, December, whole days": {
+  "fuel": {
+   "points": 2847,
+   "distance_km": 593.1,
+   "fuel_readings": 2841,
+   "fuel_start_pct": 30,
+   "fuel_end_pct": 40,
+   "tank_liters": 300,
+   "fuel_ratio_kmpl": 3,
+   "used_pct": 84,
+   "used_liters": 252,
+   "cost_rp": 1713600,
+   "refuel_pct": 94,
+   "refuel_liters": 282,
+   "refuel_events": 3,
+   "refuels": [
+    {
+     "time": "2026-12-12T19:36:06Z",
+     "lat": -7.078045,
+     "lon": 110.9740516,
+     "address": "",
+     "province": "",
+     "pct": 24,
+     "liters": 72,
+     "price_rp": 6800,
+     "cost_rp": 489600
+    },
+    {
+     "time": "2026-12-13T15:04:37Z",
+     "lat": -7.1643516,
+     "lon": 112.5496483,
+     "address": "",
+     "province": "",
+     "pct": 32,
+     "liters": 96,
+     "price_rp": 6800,
+     "cost_rp": 652800
+    },
+    {
+     "time": "2026-12-14T05:01:35Z",
+     "lat": -7.1828016,
+     "lon": 112.6138116,
+     "address": "",
+     "province": "",
+     "pct": 38,
+     "liters": 114,
+     "price_rp": 6800,
+     "cost_rp": 775200
+    }
+   ],
+   "thefts": [],
+   "kmpl_actual": 2.4,
+   "kmpl_configured": 3,
+   "engine_hours": 45.4,
+   "idle_hours": 26.5,
+   "moving_hours": 18.9,
+   "cost_basis": "sensor",
+   "cost_per_km": 2889,
+   "cost_per_hour": 37778
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 2847,
+    "distance_km": 512.3,
+    "max_speed": 91,
+    "avg_moving_speed": 28.98978102189781,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 23,
+    "total_idle_min": 2533.9,
+    "longest_stop_min": 593.5,
+    "idle_by_reason": {
+     "rest": 2237.5,
+     "unknown": 296.4
+    },
+    "distance_source": "rollup",
+    "sample_gap_s": 90,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7.071163830434784,
+     "lon": 110.91939890652178,
+     "start_time": "2026-12-12T17:00:30Z",
+     "end_time": "2026-12-12T19:25:36Z",
+     "dwell_min": 145.1,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.0780241071428565,
+     "lon": 110.97414495000001,
+     "start_time": "2026-12-12T19:34:36Z",
+     "end_time": "2026-12-12T19:53:01Z",
+     "dwell_min": 18.4,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.160440788785048,
+     "lon": 111.50987136915855,
+     "start_time": "2026-12-12T21:59:54Z",
+     "end_time": "2026-12-13T00:45:03Z",
+     "dwell_min": 165.2,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.15948160000001,
+     "lon": 111.51131330000004,
+     "start_time": "2026-12-13T00:46:33Z",
+     "end_time": "2026-12-13T01:53:24Z",
+     "dwell_min": 66.9,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.139109947619033,
+     "lon": 112.08234026964303,
+     "start_time": "2026-12-13T03:56:24Z",
+     "end_time": "2026-12-13T12:20:40Z",
+     "dwell_min": 504.3,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.098152022222222,
+     "lon": 112.34991346666666,
+     "start_time": "2026-12-13T13:58:51Z",
+     "end_time": "2026-12-13T14:22:37Z",
+     "dwell_min": 23.8,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.200724558812976,
+     "lon": 112.67052183920903,
+     "start_time": "2026-12-13T15:49:02Z",
+     "end_time": "2026-12-14T01:42:34Z",
+     "dwell_min": 593.5,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.191938483333333,
+     "lon": 112.6771310611111,
+     "start_time": "2026-12-14T01:57:34Z",
+     "end_time": "2026-12-14T02:21:49Z",
+     "dwell_min": 24.3,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.19182185,
+     "lon": 112.67711849999999,
+     "start_time": "2026-12-14T02:23:19Z",
+     "end_time": "2026-12-14T02:41:27Z",
+     "dwell_min": 18.1,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.1921810599999985,
+     "lon": 112.67744569999999,
+     "start_time": "2026-12-14T02:48:57Z",
+     "end_time": "2026-12-14T03:20:31Z",
+     "dwell_min": 31.6,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.191944611111111,
+     "lon": 112.67747681111112,
+     "start_time": "2026-12-14T03:39:51Z",
+     "end_time": "2026-12-14T03:51:51Z",
+     "dwell_min": 12,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.201981490909092,
+     "lon": 112.67055966363637,
+     "start_time": "2026-12-14T04:05:21Z",
+     "end_time": "2026-12-14T04:21:04Z",
+     "dwell_min": 15.7,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.18269197142857,
+     "lon": 112.61387590000001,
+     "start_time": "2026-12-14T05:00:05Z",
+     "end_time": "2026-12-14T05:20:15Z",
+     "dwell_min": 20.2,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.109025000000002,
+     "lon": 112.4394333,
+     "start_time": "2026-12-14T06:00:02Z",
+     "end_time": "2026-12-14T06:51:06Z",
+     "dwell_min": 51.1,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.160673259036141,
+     "lon": 111.85105913493987,
+     "start_time": "2026-12-14T09:13:36Z",
+     "end_time": "2026-12-14T13:09:18Z",
+     "dwell_min": 235.7,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.130301599999998,
+     "lon": 111.74243490000002,
+     "start_time": "2026-12-14T13:34:48Z",
+     "end_time": "2026-12-14T14:06:18Z",
+     "dwell_min": 31.5,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.4072740384615425,
+     "lon": 111.46157782307691,
+     "start_time": "2026-12-14T16:12:08Z",
+     "end_time": "2026-12-14T16:51:11Z",
+     "dwell_min": 39.1,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.529069386274523,
+     "lon": 110.90175956274491,
+     "start_time": "2026-12-14T19:34:41Z",
+     "end_time": "2026-12-15T00:15:46Z",
+     "dwell_min": 281.1,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.5469383,
+     "lon": 110.87560989999999,
+     "start_time": "2026-12-15T00:30:46Z",
+     "end_time": "2026-12-15T00:42:46Z",
+     "dwell_min": 12,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.735234636363629,
+     "lon": 110.54017835000003,
+     "start_time": "2026-12-15T03:02:53Z",
+     "end_time": "2026-12-15T04:11:51Z",
+     "dwell_min": 69,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.5464742238095255,
+     "lon": 110.16566057142857,
+     "start_time": "2026-12-15T07:20:52Z",
+     "end_time": "2026-12-15T08:18:05Z",
+     "dwell_min": 57.2,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.546006739999999,
+     "lon": 110.16514817999999,
+     "start_time": "2026-12-15T08:19:35Z",
+     "end_time": "2026-12-15T08:41:56Z",
+     "dwell_min": 22.4,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.54650403924051,
+     "lon": 110.16571443924049,
+     "start_time": "2026-12-15T08:43:26Z",
+     "end_time": "2026-12-15T10:19:07Z",
+     "dwell_min": 95.7,
+     "reason": "rest"
+    }
+   ],
+   "fuel_ratio_kmpl": 3,
+   "fuel_tank_liters": 300
+  },
+  "history_sha256": "a2280823b7d9da586acbaa01ad38ad4f33e137fc8f6f5e18c799da1d5cfbf0b2",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-12T05:00:00Z\u0026max_points=5000\u0026to=2026-12-15T16:59:59Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-12T17:00:00Z\u0026max_points=5000\u0026to=2026-12-15T16:59:59Z",
+   "/v1/stats/daily?from=2026-12-13\u0026to=2026-12-15",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-12T17:00:00Z\u0026max_points=2000\u0026to=2026-12-15T16:59:59Z"
+  ]
+ },
+ "real truck, October": {
+  "fuel": {
+   "points": 431,
+   "distance_km": 54.7,
+   "fuel_readings": 417,
+   "fuel_start_pct": 27,
+   "fuel_end_pct": 55,
+   "tank_liters": 340,
+   "fuel_ratio_kmpl": 3,
+   "used_pct": 9,
+   "used_liters": 30.6,
+   "cost_rp": 208080,
+   "refuel_pct": 37,
+   "refuel_liters": 125.8,
+   "refuel_events": 1,
+   "refuels": [
+    {
+     "time": "2026-10-26T12:34:28Z",
+     "lat": -7.4265,
+     "lon": 112.6938,
+     "address": "Rest Area Km 754, Jawa Timur",
+     "province": "Jawa Timur",
+     "pct": 37,
+     "liters": 125.8,
+     "price_rp": 6800,
+     "cost_rp": 855440
+    }
+   ],
+   "thefts": [],
+   "kmpl_actual": 1.8,
+   "kmpl_configured": 3,
+   "engine_hours": 4.1,
+   "idle_hours": 2.2,
+   "moving_hours": 2,
+   "cost_basis": "sensor",
+   "cost_per_km": 3804,
+   "cost_per_hour": 50748
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 431,
+    "distance_km": 54.7,
+    "max_speed": 45,
+    "avg_moving_speed": 23.40909090909091,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 5,
+    "total_idle_min": 699.2,
+    "longest_stop_min": 351.6,
+    "idle_by_reason": {
+     "rest": 671.1,
+     "unknown": 28.1
+    },
+    "distance_source": "track",
+    "sample_gap_s": 90,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7.426642857142856,
+     "lon": 112.6935,
+     "start_time": "2026-10-26T12:34:28Z",
+     "end_time": "2026-10-26T12:45:40Z",
+     "dwell_min": 11.2,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.606782352941174,
+     "lon": 112.82443529411762,
+     "start_time": "2026-10-26T13:50:10Z",
+     "end_time": "2026-10-26T14:14:20Z",
+     "dwell_min": 24.2,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.631275,
+     "lon": 112.81946875000004,
+     "start_time": "2026-10-26T14:29:20Z",
+     "end_time": "2026-10-26T14:57:23Z",
+     "dwell_min": 28.1,
+     "reason": "unknown"
+    },
+    {
+     "lat": -7.632860902255623,
+     "lon": 112.81850526315776,
+     "start_time": "2026-10-26T14:58:53Z",
+     "end_time": "2026-10-26T20:50:26Z",
+     "dwell_min": 351.6,
+     "reason": "rest"
+    },
+    {
+     "lat": -7.630915822784825,
+     "lon": 112.8189025316456,
+     "start_time": "2026-10-26T20:51:56Z",
+     "end_time": "2026-10-27T01:36:04Z",
+     "dwell_min": 284.1,
+     "reason": "rest"
+    }
+   ],
+   "fuel_ratio_kmpl": 3,
+   "fuel_tank_liters": 340
+  },
+  "history_sha256": "44e8ef833a5fbc97d2937091be71fb160a6bfd9004ce14a301461f8124f342cb",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-10-26T00:00:00Z\u0026max_points=5000\u0026to=2026-10-27T02:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-10-26T12:00:00Z\u0026max_points=5000\u0026to=2026-10-27T02:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-10-26T12:00:00Z\u0026max_points=2000\u0026to=2026-10-27T02:00:00Z"
+  ]
+ },
+ "refuel in several rises": {
+  "fuel": {
+   "points": 115,
+   "distance_km": 26.1,
+   "fuel_readings": 115,
+   "fuel_start_pct": 40,
+   "fuel_end_pct": 70,
+   "tank_liters": 200,
+   "fuel_ratio_kmpl": null,
+   "used_pct": 1,
+   "used_liters": 2,
+   "cost_rp": 13600,
+   "refuel_pct": 31,
+   "refuel_liters": 62,
+   "refuel_events": 1,
+   "refuels": [
+    {
+     "time": "2026-12-10T03:21:00Z",
+     "lat": -7,
+     "lon": 110.12121212121212,
+     "address": "Jalan Test, Jawa Tengah",
+     "province": "Jawa Tengah",
+     "pct": 31,
+     "liters": 62,
+     "price_rp": 6800,
+     "cost_rp": 421600
+    }
+   ],
+   "thefts": [],
+   "kmpl_actual": 13.1,
+   "kmpl_configured": null,
+   "engine_hours": 1.9,
+   "idle_hours": 1.3,
+   "moving_hours": 0.7,
+   "cost_basis": "sensor",
+   "cost_per_km": 521,
+   "cost_per_hour": 7158
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 115,
+    "distance_km": 26.1,
+    "max_speed": 40,
+    "avg_moving_speed": 40,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 1,
+    "total_idle_min": 75,
+    "longest_stop_min": 75,
+    "idle_by_reason": {
+     "rest": 75
+    },
+    "distance_source": "track",
+    "sample_gap_s": 60,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7,
+     "lon": 110.12121212121204,
+     "start_time": "2026-12-10T03:20:00Z",
+     "end_time": "2026-12-10T04:35:00Z",
+     "dwell_min": 75,
+     "reason": "rest"
+    }
+   ],
+   "fuel_ratio_kmpl": null,
+   "fuel_tank_liters": 200
+  },
+  "history_sha256": "98501848311dd8ffaa8c7be004f8cf0f692ba3a13e4fcec08ed59163e9902261",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ },
+ "theft": {
+  "fuel": {
+   "points": 53,
+   "distance_km": 22.7,
+   "fuel_readings": 53,
+   "fuel_start_pct": 50,
+   "fuel_end_pct": 42,
+   "tank_liters": 100,
+   "fuel_ratio_kmpl": null,
+   "used_pct": 0,
+   "used_liters": 0,
+   "cost_rp": 0,
+   "refuel_pct": null,
+   "refuel_liters": null,
+   "refuel_events": 0,
+   "refuels": [],
+   "thefts": [
+    {
+     "time": "2026-12-10T03:22:00Z",
+     "lat": -7,
+     "lon": 110.0909090909091,
+     "address": "Jalan Test, Jawa Tengah",
+     "pct": 8,
+     "liters": 8,
+     "cost_rp": 54400,
+     "is_mock": false
+    }
+   ],
+   "kmpl_actual": null,
+   "kmpl_configured": null,
+   "engine_hours": 0.6,
+   "idle_hours": 0,
+   "moving_hours": 0.6,
+   "cost_per_km": null,
+   "cost_per_hour": null,
+   "note": "Fuel used came out at zero even though the level moved, so the refuels or suspected losses recorded for this period cancel the fall exactly. The litres and cost cannot be relied on."
+  },
+  "behavior": {
+   "hull_no": null,
+   "license_plate": "PLATE",
+   "overspeed_limit": 80,
+   "idle_threshold_min": 10,
+   "summary": {
+    "points": 53,
+    "distance_km": 22.7,
+    "max_speed": 40,
+    "avg_moving_speed": 40,
+    "overspeed_count": 0,
+    "harsh_accel": 0,
+    "harsh_brake": 0,
+    "idle_count": 1,
+    "total_idle_min": 22,
+    "longest_stop_min": 22,
+    "idle_by_reason": {
+     "rest": 22
+    },
+    "distance_source": "track",
+    "sample_gap_s": 60,
+    "events_sampled": true
+   },
+   "events": [],
+   "stops": [
+    {
+     "lat": -7,
+     "lon": 110.09090909090905,
+     "start_time": "2026-12-10T03:15:00Z",
+     "end_time": "2026-12-10T03:37:00Z",
+     "dwell_min": 22,
+     "reason": "rest"
+    }
+   ],
+   "fuel_ratio_kmpl": null,
+   "fuel_tank_liters": 100
+  },
+  "history_sha256": "0ecac1899dca399af1c490727732e8f71208d3908e69588af9848914760b2add",
+  "reads": [
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+  ]
+ }
+}

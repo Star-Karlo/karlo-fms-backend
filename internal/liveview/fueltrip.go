@@ -668,6 +668,18 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errTelemetry, err)
 	}
+	fuelFromPoints(out, *imei, all, from, to, rules.FuelTheftMinL, func(cands []riseCandidate) []RefuelEvent {
+		return s.promoteAtStations(ctx, tenantID, cands)
+	})
+	return out, nil
+}
+
+// fuelFromPoints fills out, which carries the tank size and the set km/L, from
+// GPS points in time order. It reads nothing itself. The points start
+// fuelLookback before from; without those hours a refuel or a loss at the start
+// of the window can be missed. promote picks the climbs that count as refuels.
+func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, to time.Time, theftMinL float64, promote func([]riseCandidate) []RefuelEvent) {
+	tank, ratio := out.TankLiters, out.FuelRatioKmpl
 	all = telemetry.FilterTeleports(all)
 	// Everything but the fuel series is about the window alone.
 	ps := all[sort.Search(len(all), func(i int) bool { return !all[i].Time.Before(from) }):]
@@ -725,7 +737,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		// Note the demo REPLACES real detections rather than adding to them, so
 		// while it was unconditionally on, any genuine siphoning on this truck
 		// in this window was silently discarded. Another reason it defaults off.
-		if demoTheftEnabled && *imei == mockTheftIMEI && from.Before(mockTheftTo) && to.After(mockTheftFrom) {
+		if demoTheftEnabled && imei == mockTheftIMEI && from.Before(mockTheftTo) && to.After(mockTheftFrom) {
 			out.Thefts = mockTheftEvents(from, to, ps, tank)
 		} else {
 			out.Thefts = dedupThefts(out.Thefts)
@@ -777,11 +789,11 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 				out.CostPerHour = ptrF(round0(costRp / (engineSec / 3600)))
 			}
 			out.Note = "Fuel from the engine's OBD fuel-rate — consumption, km/L and cost. Refuels and theft need a tank-level sensor."
-			return out, nil
+			return
 		}
 		out.Note = "No fuel-sensor readings in this window — showing distance only."
 		finish() // still yields Rp/km + Rp/hour from the configured km/L rate
-		return out, nil
+		return
 	}
 
 	// Theft: walk the raw series for large fast drops. Consumption is NOT summed
@@ -792,7 +804,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		if d := fps[i-1].lvl - fps[i].lvl; d > 0 {
 			// A big drop over a short interval is theft, not consumption — the
 			// SAME detector the mock runs through.
-			if te, ok := detectTheft(d, fps[i].p.Time.Sub(fps[i-1].p.Time).Minutes(), fps[i-1].p, fps[i].p, tank, rules.FuelTheftMinL, false); ok {
+			if te, ok := detectTheft(d, fps[i].p.Time.Sub(fps[i-1].p.Time).Minutes(), fps[i-1].p, fps[i].p, tank, theftMinL, false); ok {
 				out.Thefts = append(out.Thefts, te)
 			}
 		}
@@ -813,7 +825,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		out.Note = "The engine was off for almost all of this period, and the fuel gauge cannot be " +
 			"read with the engine off. Distance is shown; fuel used, refuels and suspected losses are not."
 		finish()
-		return out, nil
+		return
 	}
 	start, end := trusted[0].lvl, trusted[len(trusted)-1].lvl
 	out.FuelStartPct, out.FuelEndPct = &start, &end
@@ -822,7 +834,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	// refuelsFromRises for why this is no longer judged across stops.
 	// A known SPBU under the truck vouches for a fill too small for the
 	// sensor's own floor — it never invents one. See promoteAtStations.
-	out.Refuels = s.promoteAtStations(ctx, tenantID, risesInSeries(all, trusted, tank))
+	out.Refuels = promote(risesInSeries(all, trusted, tank))
 	// Two stops at the same pump (the truck pulled forward) are one fill.
 	out.Refuels = dedupRefuels(out.Refuels)
 	for i := range out.Refuels {
@@ -910,7 +922,6 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		out.Note = "Fuel level did not change measurably this trip (coarse 1% sensor) — km/L needs a longer trip."
 	}
 	finish()
-	return out, nil
 }
 
 // fuelLevelPct pulls "Fuel Level (CAN)" (a percentage) from a point's metadata.
