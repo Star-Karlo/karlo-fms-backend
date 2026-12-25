@@ -1952,6 +1952,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Answers also when the camera platform does not: ` + "`" + `online_known` + "`" + ` is then false for every camera, and channels are the ones stored at linking.",
                 "produces": [
                     "application/json"
                 ],
@@ -11159,6 +11160,7 @@ const docTemplate = `{
                 "is_demo",
                 "license_plate",
                 "online",
+                "online_known",
                 "vehicle_id",
                 "vehicle_type",
                 "vss_device_id"
@@ -11191,6 +11193,10 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "online": {
+                    "type": "boolean"
+                },
+                "online_known": {
+                    "description": "OnlineKnown is false when the camera platform did not answer: ` + "`" + `online` + "`" + ` is\nthen false, but the camera may be on.",
                     "type": "boolean"
                 },
                 "vehicle_id": {

@@ -175,3 +175,34 @@ func TestAlarmAlertKeepsSpeedAndAlarmIDIntegration(t *testing.T) {
 		t.Fatalf("alerts %+v", got)
 	}
 }
+
+func TestCameraStateIsUnknownWithoutThePlatformIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a := newFleet(t, pool, "camera state")
+	for name, c := range map[string]struct {
+		answer        http.HandlerFunc
+		online, known bool
+	}{
+		"online": {func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `[{"device_id":%q,"online":true}]`, a.device)
+		}, true, true},
+		"offline": {func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `[{"device_id":%q,"online":false}]`, a.device)
+		}, false, true},
+		"an error": {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }, false, false},
+		"slow":     {func(http.ResponseWriter, *http.Request) { time.Sleep(300 * time.Millisecond) }, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tel := httptest.NewServer(c.answer)
+			defer tel.Close()
+			w := request(t, &Handler{pool: pool, tel: telemetry.NewClient(tel.URL, "", 100*time.Millisecond)}, a.tenant, http.MethodGet, "/v1/dashcams")
+			var l struct{ Items []DTO }
+			if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || w.Code != http.StatusOK || len(l.Items) != 1 {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+			if got := l.Items[0]; got.Online != c.online || got.OnlineKnown != c.known {
+				t.Errorf("online %v known %v, want %v %v", got.Online, got.OnlineKnown, c.online, c.known)
+			}
+		})
+	}
+}

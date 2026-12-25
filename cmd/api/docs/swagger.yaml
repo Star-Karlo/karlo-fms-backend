@@ -1472,6 +1472,11 @@ definitions:
         x-nullable: true
       online:
         type: boolean
+      online_known:
+        description: |-
+          OnlineKnown is false when the camera platform did not answer: `online` is
+          then false, but the camera may be on.
+        type: boolean
       vehicle_id:
         type: integer
         x-nullable: true
@@ -1489,6 +1494,7 @@ definitions:
     - is_demo
     - license_plate
     - online
+    - online_known
     - vehicle_id
     - vehicle_type
     - vss_device_id
@@ -9084,6 +9090,8 @@ paths:
       - dashcams
   /v1/dashcams:
     get:
+      description: 'Answers also when the camera platform does not: `online_known`
+        is then false for every camera, and channels are the ones stored at linking.'
       produces:
       - application/json
       responses:
