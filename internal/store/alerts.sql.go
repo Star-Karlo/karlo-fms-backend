@@ -372,7 +372,8 @@ SET check_status = 'checked',
     checked_at      = CASE WHEN check_status = 'followed_up' THEN checked_at ELSE now() END,
     checked_by      = CASE WHEN check_status = 'followed_up' THEN checked_by ELSE $1::bigint END,
     checked_by_name = CASE WHEN check_status = 'followed_up' THEN checked_by_name ELSE $2::text END
-WHERE check_status IN ('unchecked', 'followed_up')
+WHERE check_status = 'unchecked'
+   OR check_status = 'followed_up' AND btrim(COALESCE(note, ''), E' \t\n\r') <> ''
 `
 
 type CheckAllAlertsParams struct {
@@ -381,7 +382,8 @@ type CheckAllAlertsParams struct {
 }
 
 // Mark every currently-unchecked alert as checked (tenant-scoped via RLS). A
-// follow-up keeps who did it and when.
+// follow-up keeps who did it and when; without a note it also keeps its status,
+// because checked without a note means only read.
 func (q *Queries) CheckAllAlerts(ctx context.Context, arg CheckAllAlertsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, checkAllAlerts, arg.CheckedBy, arg.CheckedByName)
 	if err != nil {

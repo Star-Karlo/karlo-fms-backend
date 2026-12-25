@@ -374,9 +374,17 @@ func TestMarkAllReadIntegration(t *testing.T) {
 			t.Fatalf("mark all: %d %s", w.Code, w.Body)
 		}
 	}
+	noNote, blankNote := f.alert(v, "DMS_PHONE", time.Now()), f.alert(v, "DMS_PHONE", time.Now())
 	op := f.operator()
+	f.do(op, http.MethodPatch, fmt.Sprintf("/v1/alerts/%d/check", noNote), `{"check_status":"followed_up"}`)
+	f.do(op, http.MethodPatch, fmt.Sprintf("/v1/alerts/%d/check", blankNote), `{"check_status":"followed_up","note":" \n"}`)
 	markAll(op)
 	got := list()
+	for _, id := range []int64{noNote, blankNote} {
+		if a := got[id]; a.CheckStatus != "followed_up" || !a.FollowedUp {
+			t.Fatalf("a follow-up without a note after mark all: %+v, want it still followed up", a)
+		}
+	}
 	if a := got[done]; *a.CheckedByName != "Rina Planner" || a.CheckedBy != nil {
 		t.Fatalf("already checked: %+v, want its person kept", a)
 	}

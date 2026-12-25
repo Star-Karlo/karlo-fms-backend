@@ -140,13 +140,15 @@ WHERE id = $1
 
 -- name: CheckAllAlerts :execrows
 -- Mark every currently-unchecked alert as checked (tenant-scoped via RLS). A
--- follow-up keeps who did it and when.
+-- follow-up keeps who did it and when; without a note it also keeps its status,
+-- because checked without a note means only read.
 UPDATE alerts
 SET check_status = 'checked',
     checked_at      = CASE WHEN check_status = 'followed_up' THEN checked_at ELSE now() END,
     checked_by      = CASE WHEN check_status = 'followed_up' THEN checked_by ELSE sqlc.narg('checked_by')::bigint END,
     checked_by_name = CASE WHEN check_status = 'followed_up' THEN checked_by_name ELSE sqlc.narg('checked_by_name')::text END
-WHERE check_status IN ('unchecked', 'followed_up');
+WHERE check_status = 'unchecked'
+   OR check_status = 'followed_up' AND btrim(COALESCE(note, ''), E' \t\n\r') <> '';
 
 -- name: AlertsInWindow :many
 -- All alerts in a time window (bounded), for Control Tower aggregation in Go.
