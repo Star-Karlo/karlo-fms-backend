@@ -509,6 +509,8 @@ func main() {
 	scoreCollector := driverscore.New(pool, liveSvc, driverscore.DefaultPolicy)
 	scorecardH.WithRecomputer(scoreCollector)
 	go scoreCollector.Run(ctx)
+	// Refuels and fuel thefts of the last days, for a list that reads no GPS.
+	go liveview.NewFuelEventSaver(liveSvc, cfg.TelemetryHotDays).Run(ctx)
 
 	r := chi.NewRouter()
 	// ClientIPFromXFFTrustedProxies(1), NOT RealIP.

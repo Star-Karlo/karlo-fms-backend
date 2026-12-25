@@ -3614,6 +3614,55 @@ definitions:
     - to
     - vehicles
     type: object
+  liveview.FuelEvents:
+    properties:
+      checked_at:
+        type: string
+        x-nullable: true
+      counted_since:
+        description: |-
+          CountedSince is where the list of this vehicle starts, CheckedAt when its
+          GPS was last read. Both null: not read yet, or it has no fuel sensor.
+        type: string
+        x-nullable: true
+      from:
+        type: string
+      refuel_cost_rp:
+        type: number
+        x-nullable: true
+      refuel_liters:
+        description: Null without a tank size.
+        type: number
+        x-nullable: true
+      refuels:
+        description: Newest first.
+        items:
+          $ref: '#/definitions/liveview.RefuelEvent'
+        type: array
+      theft_cost_rp:
+        type: number
+        x-nullable: true
+      theft_liters:
+        type: number
+        x-nullable: true
+      thefts:
+        items:
+          $ref: '#/definitions/liveview.TheftEvent'
+        type: array
+      to:
+        type: string
+    required:
+    - checked_at
+    - counted_since
+    - from
+    - refuel_cost_rp
+    - refuel_liters
+    - refuels
+    - theft_cost_rp
+    - theft_liters
+    - thefts
+    - to
+    type: object
   liveview.FuelTrip:
     properties:
       cost_basis:
@@ -3638,6 +3687,15 @@ definitions:
         type: number
       engine_hours:
         description: Operating time over the window, from ignition + speed per fix.
+        type: number
+        x-nullable: true
+      estimated_cost_rp:
+        type: number
+        x-nullable: true
+      estimated_liters:
+        description: |-
+          What the distance would take at the set km/L, for a vehicle that sent no
+          fuel reading in the period. An estimate: idling is not in it.
         type: number
         x-nullable: true
       fuel_end_pct:
@@ -3673,6 +3731,10 @@ definitions:
         type: string
       points:
         type: integer
+      refuel_cost_rp:
+        description: all refuels together
+        type: number
+        x-nullable: true
       refuel_events:
         type: integer
       refuel_liters:
@@ -3711,6 +3773,8 @@ definitions:
     - cost_rp
     - distance_km
     - engine_hours
+    - estimated_cost_rp
+    - estimated_liters
     - fuel_end_pct
     - fuel_ratio_kmpl
     - fuel_readings
@@ -3720,6 +3784,7 @@ definitions:
     - kmpl_configured
     - moving_hours
     - points
+    - refuel_cost_rp
     - refuel_events
     - refuel_liters
     - refuel_pct
@@ -3844,6 +3909,11 @@ definitions:
       lat:
         type: number
         x-nullable: true
+      level_after_pct:
+        type: number
+      level_before_pct:
+        description: The tank level just before and just after the refuel.
+        type: number
       liters:
         description: tank × pct
         type: number
@@ -3864,6 +3934,8 @@ definitions:
     - address
     - cost_rp
     - lat
+    - level_after_pct
+    - level_before_pct
     - liters
     - lon
     - pct
@@ -4184,16 +4256,19 @@ definitions:
         type: string
       fuel_basis:
         description: |-
-          FuelBasis says where FuelUsedLiters comes from: the tank level or the
-          fuel rate of the engine.
+          FuelBasis says where FuelUsedLiters comes from: the tank level, the fuel
+          rate of the engine, or an estimate from the distance and the km per litre
+          set on the vehicle. An estimate has no KmPerLiter.
         enum:
         - sensor
         - obd_rate
+        - estimate
         type: string
       fuel_used_liters:
         description: |-
-          FuelUsedLiters is left out without a fuel sensor, without a tank size (a
-          tank level sensor needs it), and when the tank balance is below zero.
+          FuelUsedLiters is left out without a tank size (a tank level sensor needs
+          it), when the tank balance is below zero, and for a vehicle without a fuel
+          sensor that has no km per litre set.
         type: number
       gps_off_km:
         description: GPSOffKm is the road across the GPS silences over 10 minutes.
@@ -4280,6 +4355,13 @@ definitions:
       lat:
         type: number
         x-nullable: true
+      level_after_pct:
+        type: number
+      level_before_pct:
+        description: |-
+          LevelBeforePct and LevelAfterPct are the tank level around a refuel. A
+          theft does not have them.
+        type: number
       liters:
         description: Liters is left out when the vehicle has no tank size.
         type: number
@@ -8402,13 +8484,14 @@ paths:
       description: 'Saves only the fields sent and answers with the full settings.
         Needs an FMS admin, or the TMS permission for each part sent: `sop.sensor.update`
         for `sensors`, `fuel_theft_min_l`, `door_min_min` and `temp_max_c`; `sop.driving.update`
-        for the driving limits, `events` and `score_period`. The other fields are
-        for FMS admins only. A save carries the version it was loaded with, in `If-Match`
-        or else in the body''s `updated_at`; when someone saved in between it answers
-        412 and nothing is saved. The first save with `If-Match` switches the SOP
-        on. A save with `events` also sends the recording lengths to the dashcams:
-        to all of them when a dashcam event''s `recording_s`, `active` or `scope`
-        changed, otherwise only to those `recording-status` lists in `not_received`.
+        for the driving limits, `events` and `score_period`. `order.allowance.configure`
+        for `custom_fuel_price`. The other fields are for FMS admins only. A save
+        carries the version it was loaded with, in `If-Match` or else in the body''s
+        `updated_at`; when someone saved in between it answers 412 and nothing is
+        saved. The first save with `If-Match` switches the SOP on, except one with
+        only `custom_fuel_price`. A save with `events` also sends the recording lengths
+        to the dashcams: to all of them when a dashcam event''s `recording_s`, `active`
+        or `scope` changed, otherwise only to those `recording-status` lists in `not_received`.
         The save succeeds when the dashcam service cannot be reached.'
       parameters:
       - description: ETag from the last read
@@ -12484,6 +12567,52 @@ paths:
       security:
       - BearerAuth: []
       summary: Harsh-driving events for a trip (accelerometer)
+      tags:
+      - live-view
+  /v1/vehicles/{vehicle_id}/fuel-events:
+    get:
+      description: Read from the database, no GPS is read. A background job saves
+        them about every 6 hours, so the newest can be missing until checked_at moves.
+        The list starts at counted_since, also when more days are asked. Costs use
+        the fuel price in force for the company today.
+      parameters:
+      - description: vehicle id
+        in: path
+        name: vehicle_id
+        required: true
+        type: integer
+      - description: 1 to 35, default 30
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/liveview.FuelEvents'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Refuels and suspected fuel thefts of the last days
       tags:
       - live-view
   /v1/vehicles/{vehicle_id}/fuel-trip:
