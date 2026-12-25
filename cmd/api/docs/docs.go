@@ -14144,6 +14144,64 @@ const docTemplate = `{
                 }
             }
         },
+        "liveview.SpeedLine": {
+            "type": "object",
+            "required": [
+                "addresses",
+                "coordinates",
+                "speeds",
+                "times"
+            ],
+            "properties": {
+                "addresses": {
+                    "description": "Addresses has an entry only where the address changes.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.SpeedLineAddress"
+                    }
+                },
+                "coordinates": {
+                    "description": "Coordinates are [lon, lat].",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "number"
+                        }
+                    }
+                },
+                "speeds": {
+                    "description": "Speeds are km/h, null when the point has no speed.",
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "times": {
+                    "description": "Times are Unix seconds.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "liveview.SpeedLineAddress": {
+            "type": "object",
+            "required": [
+                "address",
+                "from"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "from": {
+                    "description": "From is the index of the first point with this address. It holds until\nthe next entry.",
+                    "type": "integer"
+                }
+            }
+        },
         "liveview.SummaryRequest": {
             "type": "object",
             "required": [
@@ -14349,6 +14407,7 @@ const docTemplate = `{
                 "line",
                 "overspeed",
                 "piece_starts",
+                "speed_line",
                 "stops",
                 "to"
             ],
@@ -14430,6 +14489,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/liveview.TripFuelEvent"
                     }
+                },
+                "speed_line": {
+                    "description": "SpeedLine is the path through the GPS points themselves, with the time,\nspeed and address of each point. It does not follow the roads.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/liveview.SpeedLine"
+                        }
+                    ]
                 },
                 "stops": {
                     "description": "Stops are at least as long as the stop limit of the company's SOP.",

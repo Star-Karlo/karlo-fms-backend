@@ -74,6 +74,9 @@ type Trip struct {
 	// PieceStarts are the indexes in Line where a new piece starts: the line
 	// from the point before it was not seen.
 	PieceStarts []int `json:"piece_starts"`
+	// SpeedLine is the path through the GPS points themselves, with the time,
+	// speed and address of each point. It does not follow the roads.
+	SpeedLine SpeedLine `json:"speed_line"`
 	// Stops are at least as long as the stop limit of the company's SOP.
 	Stops []IdleStop `json:"stops"`
 	// Overspeed has one entry for each GPS point above the speed limit of the
@@ -205,6 +208,7 @@ func (h *Handler) tripFromPoints(ctx context.Context, tenantID int64, tank *floa
 		}
 	}
 
+	out.SpeedLine = speedLine(pts, rules.SpeedLimitKmh)
 	h.setRoad(ctx, out, tracePoints(pts))
 	if out.DistanceKm != nil && *out.DistanceKm > 0 && out.FuelUsedLiters != nil && *out.FuelUsedLiters > 0 {
 		out.KmPerLiter = ptrF(round1(*out.DistanceKm / *out.FuelUsedLiters))

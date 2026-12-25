@@ -3950,6 +3950,49 @@ definitions:
     - provider
     - straight_line_km
     type: object
+  liveview.SpeedLine:
+    properties:
+      addresses:
+        description: Addresses has an entry only where the address changes.
+        items:
+          $ref: '#/definitions/liveview.SpeedLineAddress'
+        type: array
+      coordinates:
+        description: Coordinates are [lon, lat].
+        items:
+          items:
+            type: number
+          type: array
+        type: array
+      speeds:
+        description: Speeds are km/h, null when the point has no speed.
+        items:
+          type: number
+        type: array
+      times:
+        description: Times are Unix seconds.
+        items:
+          type: integer
+        type: array
+    required:
+    - addresses
+    - coordinates
+    - speeds
+    - times
+    type: object
+  liveview.SpeedLineAddress:
+    properties:
+      address:
+        type: string
+      from:
+        description: |-
+          From is the index of the first point with this address. It holds until
+          the next entry.
+        type: integer
+    required:
+    - address
+    - from
+    type: object
   liveview.SummaryRequest:
     properties:
       fields:
@@ -4200,6 +4243,12 @@ definitions:
         items:
           $ref: '#/definitions/liveview.TripFuelEvent'
         type: array
+      speed_line:
+        allOf:
+        - $ref: '#/definitions/liveview.SpeedLine'
+        description: |-
+          SpeedLine is the path through the GPS points themselves, with the time,
+          speed and address of each point. It does not follow the roads.
       stops:
         description: Stops are at least as long as the stop limit of the company's
           SOP.
@@ -4220,6 +4269,7 @@ definitions:
     - line
     - overspeed
     - piece_starts
+    - speed_line
     - stops
     - to
     type: object
