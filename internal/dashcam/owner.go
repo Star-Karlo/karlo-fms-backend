@@ -103,7 +103,7 @@ func (h *Handler) camerasOfOthers(ctx context.Context, tenantID int64) (map[stri
 func (h *Handler) sendRecording(ctx context.Context, tenantID int64, deviceID string) {
 	shared, err := h.linkedElsewhere(ctx, tenantID, deviceID)
 	if err == nil && !shared {
-		err = sop.NewRecorder(h.pool, h.tel).SendTo(ctx, tenantID, deviceID, auth.TelemetryActor(ctx, h.names))
+		err = sop.NewRecorder(h.pool, h.tel).SendTo(ctx, tenantID, deviceID, auth.TelemetryActor(ctx, tenantID, h.names))
 	}
 	if err != nil {
 		log.Printf("dashcam %s: recording length not sent (tenant %d): %v", deviceID, tenantID, err)

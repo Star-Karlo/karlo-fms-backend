@@ -71,15 +71,20 @@ func telemetryError(w http.ResponseWriter, err error) {
 }
 
 // The telemetry service puts the calling key's name in front, e.g. "staging:".
-var actorPattern = regexp.MustCompile(`(?:^|:)fms:(.+) \([^()]*\)$`)
+var actorPattern = regexp.MustCompile(`(?s)(?:^|:)fms:(?:(.+) )?\(company (\d+), [^()]*\)$`)
 
-// actorName reads the name back out of auth.TelemetryActor's result, nil for any
-// other form.
-func actorName(actor string) *string {
-	if m := actorPattern.FindStringSubmatch(actor); m != nil {
-		return &m[1]
+// actorOf reads the company and the name back out of auth.TelemetryActor's
+// result. Any other form has company 0, which no caller has.
+func actorOf(actor string) (tenantID int64, name *string) {
+	m := actorPattern.FindStringSubmatch(actor)
+	if m == nil {
+		return 0, nil
 	}
-	return nil
+	tenantID, _ = strconv.ParseInt(m[2], 10, 64)
+	if m[1] != "" {
+		name = &m[1]
+	}
+	return tenantID, name
 }
 
 // speak godoc
@@ -111,7 +116,7 @@ func (h *Handler) speak(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sent, offline, err := h.tel.DashcamSpeak(r.Context(), deviceID, auth.TelemetryActor(r.Context(), h.names), text)
+	sent, offline, err := h.tel.DashcamSpeak(r.Context(), deviceID, auth.TelemetryActor(r.Context(), auth.EffectiveTenant(r), h.names), text)
 	if err != nil {
 		telemetryError(w, err)
 		return
@@ -141,7 +146,7 @@ func (h *Handler) intercom(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	url, err := h.tel.DashcamIntercomURL(r.Context(), deviceID, auth.TelemetryActor(r.Context(), h.names))
+	url, err := h.tel.DashcamIntercomURL(r.Context(), deviceID, auth.TelemetryActor(r.Context(), auth.EffectiveTenant(r), h.names))
 	if err != nil {
 		telemetryError(w, err)
 		return
@@ -160,7 +165,7 @@ const (
 // commands godoc
 //
 //	@Summary		Voice messages and calls sent to a dashcam
-//	@Description	Newest first, taken from the camera's last 200 commands of any kind. `outcome` is ok when the camera accepted it. `actor_name` is null for a command that was not sent from FMS or TMS.
+//	@Description	Newest first, taken from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known.
 //	@Tags			dashcams
 //	@Security		BearerAuth
 //	@Produce		json
@@ -185,12 +190,17 @@ func (h *Handler) commands(w http.ResponseWriter, r *http.Request) {
 		telemetryError(w, err)
 		return
 	}
+	tenant := auth.EffectiveTenant(r)
 	items := []CommandDTO{}
 	for _, c := range rows {
 		if len(items) == limit {
 			break
 		}
-		d := CommandDTO{ID: c.ID, Kind: c.Kind, At: c.At, Outcome: c.Outcome, Error: c.Error, ActorName: actorName(c.Actor)}
+		company, name := actorOf(c.Actor)
+		if company != tenant {
+			continue
+		}
+		d := CommandDTO{ID: c.ID, Kind: c.Kind, At: c.At, Outcome: c.Outcome, Error: c.Error, ActorName: name}
 		switch c.Kind {
 		case "text":
 			d.Text, d.Speak = &c.Request.Content, &c.Request.Speak

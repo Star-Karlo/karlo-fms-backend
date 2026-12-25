@@ -824,6 +824,19 @@ type DownloadStatus struct {
 //	@Router			/v1/dashcams/downloads/{jobId} [get]
 func (h *Handler) downloadStatus(w http.ResponseWriter, r *http.Request) {
 	jobID := chi.URLParam(r, "jobId")
+	if c, found := auth.FromContext(r.Context()); !found || c.Role != auth.RolePlatformAdmin {
+		var own bool
+		if err := db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
+			return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM video_clips WHERE job_id = $1)`, jobID).Scan(&own)
+		}); err != nil {
+			internalError(w, err)
+			return
+		}
+		if !own {
+			httpx.Error(w, http.StatusNotFound, "download not found")
+			return
+		}
+	}
 	st, err := h.tel.DashcamDownloadStatus(r.Context(), jobID)
 	if err != nil {
 		h.gatewayError(w, err)

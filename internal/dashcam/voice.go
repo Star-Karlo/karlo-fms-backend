@@ -170,7 +170,7 @@ func (h *Handler) sendVoice(w http.ResponseWriter, r *http.Request) {
 	}
 	// From here on the caller hanging up must not leave the slot taken.
 	ctx = context.WithoutCancel(ctx)
-	packageNo, jobID, err := h.issueVoice(ctx, id, slot, deviceID, auth.TelemetryActor(ctx, h.names), pcm)
+	packageNo, jobID, err := h.issueVoice(ctx, id, slot, deviceID, auth.TelemetryActor(ctx, p.TenantID, h.names), pcm)
 	if err != nil {
 		h.dropVoice(ctx, p.TenantID, id, packageNo)
 		telemetryError(w, err)

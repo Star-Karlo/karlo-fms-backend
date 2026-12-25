@@ -129,7 +129,7 @@ func TestRecordingLengthReachesTheCamerasIntegration(t *testing.T) {
 	in, out := q.jobs[0], q.jobs[1]
 	if !reflect.DeepEqual(in.Devices, []string{a, b}) || !reflect.DeepEqual(out.Devices, []string{c}) ||
 		in.Values["dms.phone.pre_record_s"] != 10 || out.Values["dms.phone.pre_record_s"] != 5 || len(in.Values) != 6 ||
-		in.Kind != "setting_values" || in.Minutes != 10080 || in.Actor != "fms:Rina Admin (rina)" {
+		in.Kind != "setting_values" || in.Minutes != 10080 || in.Actor != fmt.Sprintf("fms:Rina Admin (company %d, rina)", f.tenant) {
 		t.Fatalf("jobs %+v", q.jobs)
 	}
 	if _, now, _ := f.get(); now != w.Header().Get("ETag") {

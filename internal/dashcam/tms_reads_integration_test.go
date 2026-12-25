@@ -206,3 +206,19 @@ func TestCameraStateIsUnknownWithoutThePlatformIntegration(t *testing.T) {
 		})
 	}
 }
+
+func TestDownloadStatusIsOfTheOwnCompanyIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a, b := newFleet(t, pool, "download A"), newFleet(t, pool, "download B")
+	id := a.clip(t, pool, nil, 1, "2026-12-01 08:00:00", "pending", nil, 1)
+	job := fmt.Sprintf("job-%d", id)
+	dbtest.Exec(t, pool, a.tenant, `UPDATE video_clips SET job_id = $1 WHERE id = $2`, job, id)
+	tel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"status":"pending"}`)) }))
+	defer tel.Close()
+	h := &Handler{pool: pool, tel: telemetry.NewClient(tel.URL, "", 5*time.Second)}
+	for tenant, want := range map[int64]int{a.tenant: http.StatusOK, b.tenant: http.StatusNotFound} {
+		if w := request(t, h, tenant, http.MethodGet, "/v1/dashcams/downloads/"+job); w.Code != want {
+			t.Errorf("got %d %s, want %d", w.Code, w.Body, want)
+		}
+	}
+}

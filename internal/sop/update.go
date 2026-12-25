@@ -553,7 +553,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if err == nil && stale == nil && in.Events != nil {
 		// The SOP is saved whatever happens to the cameras: recording-status
 		// says which of them need another save.
-		if err := h.recorder.Resend(r.Context(), tenantID, auth.TelemetryActor(r.Context(), h.names)); err != nil {
+		if err := h.recorder.Resend(r.Context(), tenantID, auth.TelemetryActor(r.Context(), tenantID, h.names)); err != nil {
 			log.Printf("sop: recording length to the cameras (tenant %d): %v", tenantID, err)
 		}
 	}

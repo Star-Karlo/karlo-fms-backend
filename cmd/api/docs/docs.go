@@ -2187,7 +2187,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Newest first, taken from the camera's last 200 commands of any kind. ` + "`" + `outcome` + "`" + ` is ok when the camera accepted it. ` + "`" + `actor_name` + "`" + ` is null for a command that was not sent from FMS or TMS.",
+                "description": "Newest first, taken from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. ` + "`" + `outcome` + "`" + ` is ok when the camera accepted it. ` + "`" + `actor_name` + "`" + ` is null when the name was not known.",
                 "produces": [
                     "application/json"
                 ],

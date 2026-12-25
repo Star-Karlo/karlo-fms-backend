@@ -123,8 +123,10 @@ func TestSpeakAndCallIntegration(t *testing.T) {
 				rows = append(rows, fmt.Sprintf(`{"id":%d,"kind":"setting_values","actor":"fms:sop (1)","request":{"values":{"dms.phone.pre_record_s":8}},"outcome":"ok","error":null,"at":"2026-12-20T08:00:00Z"}`, 100-i))
 			}
 			rows = append(rows,
-				`{"id":9,"kind":"text","actor":"staging:fms:Rina Planner (u1)","request":{"content":"Pak, istirahat","speak":true},"outcome":"failed","error":"camera busy","at":"2026-12-20T07:00:00Z"}`,
-				`{"id":8,"kind":"intercom","actor":"fms:user:42","outcome":"ok","error":null,"at":"2026-12-20T06:00:00Z"}`)
+				fmt.Sprintf(`{"id":12,"kind":"text","actor":"staging:fms:Tono (company %d, u9)","request":{"content":"Pesan B","speak":true},"outcome":"ok","error":null,"at":"2026-12-20T07:30:00Z"}`, b.tenant),
+				`{"id":11,"kind":"text","actor":"staging:fms:Siapa (u8)","request":{"content":"Pesan lama","speak":true},"outcome":"ok","error":null,"at":"2026-12-20T07:20:00Z"}`,
+				fmt.Sprintf(`{"id":9,"kind":"text","actor":"staging:fms:Rina Planner (company %d, u1)","request":{"content":"Pak, istirahat","speak":true},"outcome":"failed","error":"camera busy","at":"2026-12-20T07:00:00Z"}`, a.tenant),
+				fmt.Sprintf(`{"id":8,"kind":"intercom","actor":"fms:(company %d, 42)","outcome":"ok","error":null,"at":"2026-12-20T06:00:00Z"}`, a.tenant))
 			_, _ = w.Write([]byte("[" + strings.Join(rows, ",") + "]"))
 		default:
 			http.NotFound(w, r)
@@ -134,19 +136,20 @@ func TestSpeakAndCallIntegration(t *testing.T) {
 	h := (&Handler{pool: pool, tel: telemetry.NewClient(tel.URL, "", 5*time.Second)}).WithNames(people{"rina": "Rina Planner"})
 	do := voiceAPI(t, h)
 	rina, reader := planner(a.tenant, "dispatch.incident.followUp"), planner(a.tenant, "dispatch.incident.read")
+	actor := fmt.Sprintf("fms:Rina Planner (company %d, rina)", a.tenant)
 	path := func(id int64, what string) string { return fmt.Sprintf("/v1/dashcams/%d/%s", id, what) }
 
 	if w := do(rina, http.MethodPost, path(cam, "speak"), `{"text":" Pak, istirahat "}`); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"sent":true,"offline":false,"command_id":null}` {
 		t.Errorf("speak: %d %s", w.Code, w.Body)
 	}
-	if got["content"] != "Pak, istirahat" || got["speak"] != true || got["actor"] != "fms:Rina Planner (rina)" {
+	if got["content"] != "Pak, istirahat" || got["speak"] != true || got["actor"] != actor {
 		t.Errorf("sent to telemetry: %v", got)
 	}
 	online = false
 	if w := do(rina, http.MethodPost, path(cam, "speak"), `{"text":"x"}`); strings.TrimSpace(w.Body.String()) != `{"sent":false,"offline":true,"command_id":null}` {
 		t.Errorf("speak to an offline camera: %d %s", w.Code, w.Body)
 	}
-	if w := do(rina, http.MethodGet, path(cam, "intercom"), ""); strings.TrimSpace(w.Body.String()) != `{"url":"https://camera.invalid/call"}` || calledBy != "fms:Rina Planner (rina)" {
+	if w := do(rina, http.MethodGet, path(cam, "intercom"), ""); strings.TrimSpace(w.Body.String()) != `{"url":"https://camera.invalid/call"}` || calledBy != actor {
 		t.Errorf("intercom: %d %s, by %q", w.Code, w.Body, calledBy)
 	}
 
@@ -156,6 +159,11 @@ func TestSpeakAndCallIntegration(t *testing.T) {
 		`{"id":8,"kind":"intercom","text":null,"speak":null,"at":"2026-12-20T06:00:00Z","outcome":"ok","error":null,"actor_name":null}],"total":2}`
 	if strings.TrimSpace(w.Body.String()) != want {
 		t.Errorf("commands: %d %s\nwant %s", w.Code, w.Body, want)
+	}
+	dbtest.Exec(t, pool, b.tenant, `UPDATE dashcams SET vss_device_id = $1`, a.device)
+	w = do(planner(b.tenant, "dispatch.incident.read"), http.MethodGet, path(foreignCam, "commands"), "")
+	if !strings.HasSuffix(strings.TrimSpace(w.Body.String()), `"total":1}`) || !strings.Contains(w.Body.String(), "Pesan B") {
+		t.Errorf("the other company of the camera: %d %s", w.Code, w.Body)
 	}
 	var l httpxList
 	if w := do(reader, http.MethodGet, path(cam, "commands")+"?limit=1", ""); json.Unmarshal(w.Body.Bytes(), &l) != nil || l.Total != 1 || l.Items[0].ID != 9 {
