@@ -698,6 +698,9 @@ type IdleStop struct {
 	Reason string `json:"reason"`
 	// Place is the geofence's name for a loading stop.
 	Place string `json:"place,omitempty" validate:"optional"`
+	// Address is the street and district most GPS points of the stop carry.
+	// Left out when none carries one.
+	Address string `json:"address,omitempty" validate:"optional"`
 	// CutStart and CutEnd say that the truck already stood there at the first
 	// GPS point of the period, or still at the last one. StartTime, EndTime and
 	// DwellMin stay inside the period.
@@ -863,6 +866,19 @@ func joinStop(out []stopCluster, c stopCluster) []stopCluster {
 	if c.EndIdx > c.StartIdx {
 		for k := len(out) - 1; k >= 0 && c.Start.Sub(out[k].End) <= stopJoinGap; k-- {
 			prev := out[k]
+func stopAddress(pts []TripPoint) string {
+	best, seen := "", map[string]int{}
+	for _, p := range pts {
+		if p.Address == "" {
+			continue
+		}
+		if seen[p.Address]++; seen[p.Address] > seen[best] {
+			best = p.Address
+		}
+	}
+	return best
+}
+
 			if prev.EndIdx == prev.StartIdx || haversine(prev.Lat, prev.Lon, c.Lat, c.Lon)*1000 > stopRadiusM {
 				continue
 			}
@@ -1019,7 +1035,7 @@ func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceA
 		dwell := math.Round(c.DwellMin*10) / 10
 		lat, lon := c.Lat, c.Lon
 		reason, place := classifyStop(c, pts, geofenceAt(lat, lon))
-		res.Stops = append(res.Stops, IdleStop{Lat: &lat, Lon: &lon, Start: c.Start, End: c.End, DwellMin: dwell, Reason: reason, Place: place})
+		res.Stops = append(res.Stops, IdleStop{Lat: &lat, Lon: &lon, Start: c.Start, End: c.End, DwellMin: dwell, Reason: reason, Place: place, Address: stopAddress(pts[c.StartIdx : c.EndIdx+1])})
 		res.Summary.IdleByReason[reason] = math.Round((res.Summary.IdleByReason[reason]+dwell)*10) / 10
 		res.Summary.IdleCount++
 		res.Summary.TotalIdleMin += dwell

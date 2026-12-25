@@ -304,6 +304,7 @@
      "dwell_min": 39,
      "reason": "loading",
      "place": "Gudang Test",
+     "address": "Jalan Test, Jawa Tengah",
      "cut_start": true
     }
    ],
@@ -378,7 +379,8 @@
      "start_time": "2026-12-10T03:30:00Z",
      "end_time": "2026-12-10T04:00:00Z",
      "dwell_min": 30,
-     "reason": "unknown"
+     "reason": "unknown",
+     "address": "Jalan Test, Jawa Tengah"
     }
    ],
    "fuel_ratio_kmpl": null,
@@ -452,7 +454,8 @@
      "start_time": "2026-12-10T03:30:00Z",
      "end_time": "2026-12-10T04:00:00Z",
      "dwell_min": 30,
-     "reason": "unknown"
+     "reason": "unknown",
+     "address": "Jalan Test, Jawa Tengah"
     }
    ],
    "fuel_ratio_kmpl": 3,
@@ -588,7 +591,8 @@
      "start_time": "2026-12-10T03:15:00Z",
      "end_time": "2026-12-10T03:37:00Z",
      "dwell_min": 22,
-     "reason": "rest"
+     "reason": "rest",
+     "address": "Jalan Test, Jawa Tengah"
     }
    ],
    "fuel_ratio_kmpl": 3,
@@ -662,6 +666,7 @@
      "end_time": "2026-12-10T03:37:00Z",
      "dwell_min": 20,
      "reason": "rest",
+     "address": "Jalan Test, Jawa Tengah",
      "cut_start": true
     }
    ],
@@ -1215,7 +1220,8 @@
      "start_time": "2026-10-26T12:34:28Z",
      "end_time": "2026-10-26T12:45:40Z",
      "dwell_min": 11.2,
-     "reason": "rest"
+     "reason": "rest",
+     "address": "Jalan Tol Surabaya–Gempol, Jawa Timur"
     },
     {
      "lat": -7.606782352941174,
@@ -1223,7 +1229,8 @@
      "start_time": "2026-10-26T13:50:10Z",
      "end_time": "2026-10-26T14:14:20Z",
      "dwell_min": 24.2,
-     "reason": "rest"
+     "reason": "rest",
+     "address": "Rembang Industri Raya, Jawa Timur"
     },
     {
      "lat": -7.631275,
@@ -1231,7 +1238,8 @@
      "start_time": "2026-10-26T14:29:20Z",
      "end_time": "2026-10-26T14:57:23Z",
      "dwell_min": 28.1,
-     "reason": "unknown"
+     "reason": "unknown",
+     "address": "Rembang Industri Raya, Jawa Timur"
     },
     {
      "lat": -7.632860902255623,
@@ -1239,7 +1247,8 @@
      "start_time": "2026-10-26T14:58:53Z",
      "end_time": "2026-10-26T20:50:26Z",
      "dwell_min": 351.6,
-     "reason": "rest"
+     "reason": "rest",
+     "address": "Jawa Timur"
     },
     {
      "lat": -7.630915822784825,
@@ -1247,7 +1256,8 @@
      "start_time": "2026-10-26T20:51:56Z",
      "end_time": "2026-10-27T01:36:04Z",
      "dwell_min": 284.1,
-     "reason": "rest"
+     "reason": "rest",
+     "address": "Rembang Industri Raya, Jawa Timur"
     }
    ],
    "fuel_ratio_kmpl": 3,
@@ -1334,7 +1344,8 @@
      "start_time": "2026-12-10T03:20:00Z",
      "end_time": "2026-12-10T04:35:00Z",
      "dwell_min": 75,
-     "reason": "rest"
+     "reason": "rest",
+     "address": "Jalan Test, Jawa Tengah"
     }
    ],
    "fuel_ratio_kmpl": null,
@@ -1418,7 +1429,8 @@
      "start_time": "2026-12-10T03:15:00Z",
      "end_time": "2026-12-10T03:37:00Z",
      "dwell_min": 22,
-     "reason": "rest"
+     "reason": "rest",
+     "address": "Jalan Test, Jawa Tengah"
     }
    ],
    "fuel_ratio_kmpl": null,
