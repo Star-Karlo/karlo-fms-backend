@@ -98,7 +98,8 @@ func TestTripOfPointsRefusesIntegration(t *testing.T) {
 		{"tracker of another company", tid, otherIMEI, from, to, body, 404},
 		{"the other way around", other, imei, from, to, body, 404},
 		{"unknown tracker", tid, "NOBODY", from, to, body, 404},
-		{"longer than 7 days", tid, imei, from, from.Add(7*24*time.Hour + time.Second), body, 400},
+		{"30 days", tid, imei, from, from.Add(30 * 24 * time.Hour), body, 200},
+		{"longer than 30 days", tid, imei, from, from.Add(30*24*time.Hour + time.Second), body, 400},
 		{"points outside the period", tid, imei, from.Add(24 * time.Hour), to.Add(24 * time.Hour), body, 400},
 		{"points out of order", tid, imei, from, to, zippedPoints(t, late), 400},
 		{"not gzip", tid, imei, from, to, []byte(`[]`), 400},
@@ -150,5 +151,27 @@ func BenchmarkTripOfAWeekOfPoints(b *testing.B) {
 		if err != nil || len(got) != n {
 			b.Fatal(err, len(got))
 		}
+	}
+}
+
+func TestTripOfNineDaysCountsAStopAndARefuelOnceIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	tid, id, imei := tripTenant(t, pool, "trip of nine days")
+	dbtest.Exec(t, pool, tid, `UPDATE vehicles SET fuel_tank_liters = 200 WHERE id = $1`, id)
+	s := newTripServer(t, pool, 7, nil)
+	week := 7 * 24 * 60
+	points := tripOf(
+		tripPart{week - 360, time.Minute, true, 20, 0, 40, 0},
+		tripPart{360, time.Minute, false, 0, 0, 40, 0},
+		tripPart{360, time.Minute, false, 0, 0, 80, 0},
+		tripPart{2*24*60 - 360, time.Minute, true, 20, 0, 80, 0},
+	)
+	code, body := s.post(tid, imei, tripStart, tripStart.Add(9*24*time.Hour), zippedPoints(t, points))
+	var got Trip
+	if err := json.Unmarshal([]byte(body), &got); err != nil || code != http.StatusOK {
+		t.Fatalf("%d %.300s", code, body)
+	}
+	if len(got.Stops) != 1 || got.Stops[0].DwellMin < 715 || len(got.Refuels) != 1 {
+		t.Errorf("stops %+v refuels %+v, want one of each", got.Stops, got.Refuels)
 	}
 }

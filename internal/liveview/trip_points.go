@@ -16,11 +16,13 @@ import (
 	"github.com/karlo/fms-backend/internal/telemetry"
 )
 
-// 7 days and 12 hours with a point every 10 seconds is 64,800 points, about
-// 30 MB of JSON and 1 MB compressed.
+// 30 days and 12 hours with a point every 90 seconds is 29,281 points, about
+// 9 MB of JSON and 0.5 MB compressed. With one every 10 seconds the JSON limit
+// is reached between 15 and 25 days.
 const (
-	maxTripBody   = 8 << 20
-	maxTripPoints = 64 << 20
+	maxPointsWindow = 30 * 24 * time.Hour
+	maxTripBody     = 8 << 20
+	maxTripPoints   = 64 << 20
 )
 
 var errPointsTooLarge = errors.New("the points are too large")
@@ -28,7 +30,7 @@ var errPointsTooLarge = errors.New("the points are too large")
 // integrationTripOfPoints godoc
 //
 //	@Summary		The figures and map points of a trip, from GPS points the caller sends
-//	@Description	The same answer as GET on this path, worked out from the points in the body. Reads no GPS and stores nothing, so the period may be older than the hot history. The body is a gzip JSON array of points as telemetry's /v1/history returns them, in time order, from at most 12 hours before the period (the fuel rules use those) to its end. At most 8 MB compressed and 64 MB of JSON. The IMEI must be a tracker of the caller's account, fitted or not, and not a demo copy. Without a vehicle or a tank size there are no litres. Accepts a per-tenant API token or a user login.
+//	@Description	The same answer as GET on this path, worked out from the points in the body. Reads no GPS and stores nothing, so the period may be older than the hot history and up to 30 days long. The body is a gzip JSON array of points as telemetry's /v1/history returns them, in time order, from at most 12 hours before the period (the fuel rules use those) to its end. At most 8 MB compressed and 64 MB of JSON. The IMEI must be a tracker of the caller's account, fitted or not, and not a demo copy. Without a vehicle or a tank size there are no litres. Accepts a per-tenant API token or a user login.
 //	@Tags			integration
 //	@Security		BearerAuth
 //	@Accept			json
@@ -56,8 +58,8 @@ func (h *Handler) integrationTripOfPoints(w http.ResponseWriter, r *http.Request
 	case !to.After(from):
 		httpx.InvalidQuery(w, &httpx.ParamError{Param: "to", Msg: "to must be after from"})
 		return
-	case to.Sub(from) > maxBulkWindow:
-		httpx.InvalidQuery(w, &httpx.ParamError{Param: "from", Msg: "the period must be 7 days or less"})
+	case to.Sub(from) > maxPointsWindow:
+		httpx.InvalidQuery(w, &httpx.ParamError{Param: "from", Msg: "the period must be 30 days or less"})
 		return
 	case r.Header.Get("Content-Encoding") != "gzip":
 		httpx.ErrorCode(w, http.StatusUnsupportedMediaType, "GZIP_REQUIRED", "", "the body must be gzip")
