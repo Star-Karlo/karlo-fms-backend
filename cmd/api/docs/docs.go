@@ -4869,6 +4869,131 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The same answer as GET on this path, worked out from the points in the body. Reads no GPS and stores nothing, so the period may be older than the hot history. The body is a gzip JSON array of points as telemetry's /v1/history returns them, in time order, from at most 12 hours before the period (the fuel rules use those) to its end. At most 8 MB compressed and 64 MB of JSON. The IMEI must be a tracker of the caller's account, fitted or not, and not a demo copy. Without a vehicle or a tank size there are no litres. Accepts a per-tenant API token or a user login.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "integration"
+                ],
+                "summary": "The figures and map points of a trip, from GPS points the caller sends",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "tracker IMEI",
+                        "name": "imei",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "gzip"
+                        ],
+                        "type": "string",
+                        "description": "gzip",
+                        "name": "Content-Encoding",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "GPS points in time order, as the tracking service returns them: time, lat, lon, speed, ignition, jalan, kecamatan, kota, provinsi, metadata",
+                        "name": "points",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/liveview.Trip"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
             }
         },
         "/v1/live-view": {

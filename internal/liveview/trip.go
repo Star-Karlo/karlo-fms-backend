@@ -124,6 +124,10 @@ func (h *Handler) integrationTrip(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	out, err := h.trip(ctx, auth.TenantID(ctx), chi.URLParam(r, "imei"), from, to, hot)
+	answerTrip(ctx, w, out, err)
+}
+
+func answerTrip(ctx context.Context, w http.ResponseWriter, out *Trip, err error) {
 	switch {
 	case err == nil:
 		httpx.JSON(w, http.StatusOK, out)
@@ -140,23 +144,11 @@ func (h *Handler) integrationTrip(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) trip(ctx context.Context, tenantID int64, imei string, from, to, hot time.Time) (*Trip, error) {
-	var tank *float64
-	var rules sop.Settings
-	if err := db.Tx(ctx, h.svc.pool, tenantID, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx,
-			`SELECT v.fuel_tank_liters FROM vehicles v JOIN trackers t ON t.id = v.tracker_id WHERE t.imei = $1`, imei).Scan(&tank)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errVehicleNotFound
-		}
-		if err != nil {
-			return err
-		}
-		rules, err = sop.Load(ctx, tx, tenantID)
-		return err
-	}); err != nil {
+	tank, rules, err := h.tripVehicle(ctx, tenantID,
+		`SELECT v.fuel_tank_liters FROM vehicles v JOIN trackers t ON t.id = v.tracker_id WHERE t.imei = $1`, imei)
+	if err != nil {
 		return nil, err
 	}
-
 	start := from.Add(-fuelLookback)
 	if start.Before(hot) {
 		start = hot
@@ -165,7 +157,25 @@ func (h *Handler) trip(ctx context.Context, tenantID int64, imei string, from, t
 	if err != nil {
 		return nil, err
 	}
+	return h.tripFromPoints(ctx, tenantID, tank, rules, all, from, to)
+}
 
+func (h *Handler) tripVehicle(ctx context.Context, tenantID int64, query, imei string) (tank *float64, rules sop.Settings, err error) {
+	err = db.Tx(ctx, h.svc.pool, tenantID, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, query, imei).Scan(&tank)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errVehicleNotFound
+		}
+		if err != nil {
+			return err
+		}
+		rules, err = sop.Load(ctx, tx, tenantID)
+		return err
+	})
+	return tank, rules, err
+}
+
+func (h *Handler) tripFromPoints(ctx context.Context, tenantID int64, tank *float64, rules sop.Settings, all []telemetry.Position, from, to time.Time) (*Trip, error) {
 	out := &Trip{From: from, To: to, Flags: []string{}}
 	period := all[sort.Search(len(all), func(i int) bool { return !all[i].Time.Before(from) }):]
 	pts := trackerPoints(period)
@@ -205,21 +215,29 @@ func (h *Handler) trip(ctx context.Context, tenantID int64, imei string, from, t
 // readTrip reads every GPS point once, holding one of the slots the bulk
 // behaviour report also uses.
 func (h *Handler) readTrip(ctx context.Context, imei string, from, to time.Time) ([]telemetry.Position, error) {
+	release, err := h.tripSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	all, err := h.svc.tel.HistoryHot(ctx, imei, from, to, tripFields)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errTelemetry, err)
+	}
+	return all, nil
+}
+
+func (h *Handler) tripSlot(ctx context.Context) (release func(), err error) {
 	sem := h.bulkSem
 	if sem == nil {
 		sem = make(chan struct{}, 1)
 	}
 	select {
 	case sem <- struct{}{}:
-		defer func() { <-sem }()
+		return func() { <-sem }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	all, err := h.svc.tel.HistoryHot(ctx, imei, from, to, tripFields)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errTelemetry, err)
-	}
-	return all, nil
 }
 
 func (t *Trip) setFuel(f *FuelTrip) {

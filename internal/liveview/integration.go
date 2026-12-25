@@ -19,6 +19,7 @@ import (
 func (h *Handler) IntegrationRoutes(r chi.Router) {
 	r.Get("/v1/integration/vehicles/{imei}/analytics", h.integrationAnalytics)
 	r.Get("/v1/integration/vehicles/{imei}/trip", h.integrationTrip)
+	r.Post("/v1/integration/vehicles/{imei}/trip", h.integrationTripOfPoints)
 	// Addressed by nomor polisi or hull number rather than by IMEI or by this
 	// system's id — the numbers an outside system actually has. Mounted here,
 	// not in the JWT group, because the callers are integrations holding an API key;
