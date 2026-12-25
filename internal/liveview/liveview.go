@@ -779,6 +779,10 @@ type BehaviorResult struct {
 	Summary        BehaviorSummary `json:"summary"`
 	Events         []BehaviorEvent `json:"events"`
 	Stops          []IdleStop      `json:"stops"`
+	// GPSGaps are the times without a GPS point for over 10 minutes, except
+	// where the truck stood at one place. Left out for a period over 7 days,
+	// whose points are sampled.
+	GPSGaps []GPSGap `json:"gps_gaps,omitzero" validate:"optional"`
 	// Vehicle fuel config, echoed so the client can turn distance into an
 	// estimated litres consumed for this trip. Null when the vehicle has no
 	// figures set — the estimate is then simply not shown.
@@ -904,7 +908,7 @@ func stopAddress(pts []TripPoint) string {
 //	@Param		to			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param		limit			query	number	false	"overspeed limit km/h (default 60)"
 //	@Param		idle_threshold	query	number	false	"minutes a stop must exceed to count as idle (default 120)"
-//	@Param		stop_edges		query	bool	false	"also find when a stop cut by the period really began and ended, up to 12 hours outside it; costs at most 2 short GPS reads and never reads the archive"
+//	@Param		stop_edges		query	bool	false	"also look up to 12 hours outside the period: when a stop cut by it really began and ended, and whether a GPS gap at its start or end was only parking; costs at most 2 short GPS reads and never reads the archive"
 //	@Success	200	{object}	liveview.BehaviorResult
 //	@Router		/v1/vehicles/{vehicle_id}/behavior [get]
 func (h *Handler) behavior(w http.ResponseWriter, r *http.Request) {
@@ -933,7 +937,7 @@ func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) 
 		return
 	}
 	if q.Get("stop_edges") == "true" {
-		h.svc.findStopEdges(r.Context(), auth.EffectiveTenant(r), id, res.Stops, from, to, time.Now(), h.hotDays)
+		h.svc.findStopEdges(r.Context(), auth.EffectiveTenant(r), id, res, from, to, time.Now(), h.hotDays)
 	}
 	httpx.JSON(w, http.StatusOK, res)
 }
@@ -984,6 +988,9 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceAt func(lat, lon float64) string) BehaviorResult {
 	// Harsh thresholds (km/h per second). Only trusted when samples are close in
 	// time — GPS history is downsampled, so far-apart points are skipped.
+	if periodPoints(from, to) == 0 {
+		res.GPSGaps = gpsGaps(pts, from, to, time.Now())
+	}
 	const harshAccel, harshBrake, maxGapSec = 10.0, -12.0, 30.0
 	res := BehaviorResult{OverspeedLimit: limit, IdleThreshold: idleThreshold, Events: []BehaviorEvent{}, Stops: []IdleStop{}}
 	var movingSum float64

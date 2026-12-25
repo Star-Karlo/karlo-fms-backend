@@ -32,12 +32,10 @@ func markCutStops(stops []IdleStop, pts []TripPoint, from, to time.Time) {
 	e.CutEnd = e.End.Equal(pts[last].Time) && to.Sub(e.End) <= edgeSilence
 }
 
-// findStopEdges fills the real start and end of the cut stops. A stop whose
-// neighbour point outside the period is elsewhere was not cut after all.
-func (s *Service) findStopEdges(ctx context.Context, tenantID, vehicleID int64, stops []IdleStop, from, to, now time.Time, hotDays int) {
-	if len(stops) == 0 {
-		return
-	}
+// findStopEdges looks outside the period: it fills the real start and end of the
+// cut stops, and drops a GPS gap at the edge where the truck only stood. A stop
+// whose neighbour point outside the period is elsewhere was not cut after all.
+func (s *Service) findStopEdges(ctx context.Context, tenantID, vehicleID int64, res *BehaviorResult, from, to, now time.Time, hotDays int) {
 	hot := hotStart(now, hotDays)
 	read := func(lo, hi time.Time) []TripPoint {
 		if lo.Before(hot) || !hi.After(lo) {
@@ -49,17 +47,31 @@ func (s *Service) findStopEdges(ctx context.Context, tenantID, vehicleID int64, 
 		}
 		return pts
 	}
-	if c := &stops[0]; c.CutStart {
+	cutStart := len(res.Stops) > 0 && res.Stops[0].CutStart
+	cutEnd := len(res.Stops) > 0 && res.Stops[len(res.Stops)-1].CutEnd
+	gapStart := len(res.GPSGaps) > 0 && res.GPSGaps[0].Before == nil && res.GPSGaps[0].After != nil
+	gapEnd := len(res.GPSGaps) > 0 && res.GPSGaps[len(res.GPSGaps)-1].After == nil && res.GPSGaps[len(res.GPSGaps)-1].Before != nil
+	if cutStart || gapStart {
 		before := read(from.Add(-stopEdgeLook), from.Add(-time.Second))
 		slices.Reverse(before)
-		c.CutStart, c.RealStart = stopEdge(before, c)
+		if cutStart {
+			res.Stops[0].CutStart, res.Stops[0].RealStart = stopEdge(before, &res.Stops[0])
+		} else if g := &res.GPSGaps[0]; g.onlyParked(before, g.After) {
+			res.GPSGaps = res.GPSGaps[1:]
+		}
 	}
-	if c := &stops[len(stops)-1]; c.CutEnd {
+	if cutEnd || gapEnd {
 		until := to.Add(stopEdgeLook)
 		if until.After(now) {
 			until = now
 		}
-		c.CutEnd, c.RealEnd = stopEdge(read(to.Add(time.Second), until), c)
+		after := read(to.Add(time.Second), until)
+		if cutEnd {
+			c := &res.Stops[len(res.Stops)-1]
+			c.CutEnd, c.RealEnd = stopEdge(after, c)
+		} else if last := len(res.GPSGaps) - 1; res.GPSGaps[last].onlyParked(after, res.GPSGaps[last].Before) {
+			res.GPSGaps = res.GPSGaps[:last]
+		}
 	}
 }
 
