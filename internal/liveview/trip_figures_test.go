@@ -188,6 +188,8 @@ func TestTripFiguresFromOneRead(t *testing.T) {
 			}
 			return ""
 		})
+		markCutStops(got.Stops, trackerPoints(period), c.from, c.to)
+
 		sameJSON(t, c.name+", stops", got.Stops, want.Stops)
 		sameJSON(t, c.name+", events", got.Events, want.Events)
 	}

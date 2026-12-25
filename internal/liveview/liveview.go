@@ -698,6 +698,15 @@ type IdleStop struct {
 	Reason string `json:"reason"`
 	// Place is the geofence's name for a loading stop.
 	Place string `json:"place,omitempty" validate:"optional"`
+	// CutStart and CutEnd say that the truck already stood there at the first
+	// GPS point of the period, or still at the last one. StartTime, EndTime and
+	// DwellMin stay inside the period.
+	CutStart bool `json:"cut_start,omitempty" validate:"optional"`
+	CutEnd   bool `json:"cut_end,omitempty" validate:"optional"`
+	// RealStart and RealEnd are when a cut stop really began and ended. Only
+	// with stop_edges, and left out when that is not known.
+	RealStart *time.Time `json:"real_start_time,omitempty" validate:"optional"`
+	RealEnd   *time.Time `json:"real_end_time,omitempty" validate:"optional"`
 }
 
 // classifyStop decides why a stop happened, from what the data can say:
@@ -879,6 +888,7 @@ func joinStop(out []stopCluster, c stopCluster) []stopCluster {
 //	@Param		to			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param		limit			query	number	false	"overspeed limit km/h (default 60)"
 //	@Param		idle_threshold	query	number	false	"minutes a stop must exceed to count as idle (default 120)"
+//	@Param		stop_edges		query	bool	false	"also find when a stop cut by the period really began and ended, up to 12 hours outside it; costs at most 2 short GPS reads and never reads the archive"
 //	@Success	200	{object}	liveview.BehaviorResult
 //	@Router		/v1/vehicles/{vehicle_id}/behavior [get]
 func (h *Handler) behavior(w http.ResponseWriter, r *http.Request) {
@@ -905,6 +915,9 @@ func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) 
 	if err != nil {
 		httpx.Error(w, http.StatusBadGateway, "history unavailable: "+err.Error())
 		return
+	}
+	if q.Get("stop_edges") == "true" {
+		h.svc.findStopEdges(r.Context(), auth.EffectiveTenant(r), id, res.Stops, from, to, time.Now(), h.hotDays)
 	}
 	httpx.JSON(w, http.StatusOK, res)
 }
@@ -943,6 +956,7 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 		return s.geofenceAt(ctx, tenantID, lat, lon)
 	})
 	cfg := s.behaviorConfig(ctx, tenantID, vehicleID)
+	markCutStops(res.Stops, pts, from, to)
 	res.HullNo, res.LicensePlate = cfg.HullNo, cfg.LicensePlate
 	res.FuelRatioKmpl, res.FuelTankLiters = cfg.FuelRatioKmpl, cfg.FuelTankLiters
 	s.trueUpFromRollup(ctx, tenantID, vehicleID, from, to, pts, &res)

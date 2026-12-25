@@ -303,7 +303,8 @@
      "end_time": "2026-12-10T03:40:00Z",
      "dwell_min": 39,
      "reason": "loading",
-     "place": "Gudang Test"
+     "place": "Gudang Test",
+     "cut_start": true
     }
    ],
    "fuel_ratio_kmpl": null,
@@ -660,7 +661,8 @@
      "start_time": "2026-12-10T03:17:00Z",
      "end_time": "2026-12-10T03:37:00Z",
      "dwell_min": 20,
-     "reason": "rest"
+     "reason": "rest",
+     "cut_start": true
     }
    ],
    "fuel_ratio_kmpl": null,
@@ -761,7 +763,8 @@
      "start_time": "2026-12-13T05:30:37Z",
      "end_time": "2026-12-13T12:20:40Z",
      "dwell_min": 410.1,
-     "reason": "rest"
+     "reason": "rest",
+     "cut_start": true
     },
     {
      "lat": -7.098152022222222,
@@ -947,7 +950,8 @@
      "start_time": "2026-12-12T17:00:30Z",
      "end_time": "2026-12-12T19:25:36Z",
      "dwell_min": 145.1,
-     "reason": "rest"
+     "reason": "rest",
+     "cut_start": true
     },
     {
      "lat": -7.0780241071428565,

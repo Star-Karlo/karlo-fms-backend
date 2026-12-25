@@ -3438,9 +3438,8 @@ definitions:
         description: |-
           How much of the track these figures were actually derived from.
 
-          The panel offers windows up to "custom", and the track is capped at
-          5,000 points however long the window is. Over a day that is 17-second
-          resolution and everything below is exact; over 52 days it is one point
+          Up to 7 days every GPS point is read and everything below is exact. A
+          longer window is capped at 5,000 points; over 52 days that is one point
           every 15 minutes, and walking THAT recovers about a quarter of the real
           distance while counting almost no harsh events — silently, with the
           same confident tiles. These fields are what let the answer say so.
@@ -4117,6 +4116,14 @@ definitions:
     type: object
   liveview.IdleStop:
     properties:
+      cut_end:
+        type: boolean
+      cut_start:
+        description: |-
+          CutStart and CutEnd say that the truck already stood there at the first
+          GPS point of the period, or still at the last one. StartTime, EndTime and
+          DwellMin stay inside the period.
+        type: boolean
       dwell_min:
         description: DwellMin is how long the vehicle stood there, in minutes.
         type: number
@@ -4131,6 +4138,13 @@ definitions:
         x-nullable: true
       place:
         description: Place is the geofence's name for a loading stop.
+        type: string
+      real_end_time:
+        type: string
+      real_start_time:
+        description: |-
+          RealStart and RealEnd are when a cut stop really began and ended. Only
+          with stop_edges, and left out when that is not known.
         type: string
       reason:
         description: |-
@@ -12907,6 +12921,12 @@ paths:
         in: query
         name: idle_threshold
         type: number
+      - description: also find when a stop cut by the period really began and ended,
+          up to 12 hours outside it; costs at most 2 short GPS reads and never reads
+          the archive
+        in: query
+        name: stop_edges
+        type: boolean
       produces:
       - application/json
       responses:

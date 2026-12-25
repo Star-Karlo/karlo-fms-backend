@@ -8281,6 +8281,12 @@ const docTemplate = `{
                         "description": "minutes a stop must exceed to count as idle (default 120)",
                         "name": "idle_threshold",
                         "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "also find when a stop cut by the period really began and ended, up to 12 hours outside it; costs at most 2 short GPS reads and never reads the archive",
+                        "name": "stop_edges",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -13793,7 +13799,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "distance_source": {
-                    "description": "How much of the track these figures were actually derived from.\n\nThe panel offers windows up to \"custom\", and the track is capped at\n5,000 points however long the window is. Over a day that is 17-second\nresolution and everything below is exact; over 52 days it is one point\nevery 15 minutes, and walking THAT recovers about a quarter of the real\ndistance while counting almost no harsh events — silently, with the\nsame confident tiles. These fields are what let the answer say so.\n\nDistanceSource is \"rollup\" when distance and max speed came from the\ntelemetry service's per-sample daily aggregate instead of the sampled\ntrack, which is the only way those two can be right over a long window.",
+                    "description": "How much of the track these figures were actually derived from.\n\nUp to 7 days every GPS point is read and everything below is exact. A\nlonger window is capped at 5,000 points; over 52 days that is one point\nevery 15 minutes, and walking THAT recovers about a quarter of the real\ndistance while counting almost no harsh events — silently, with the\nsame confident tiles. These fields are what let the answer say so.\n\nDistanceSource is \"rollup\" when distance and max speed came from the\ntelemetry service's per-sample daily aggregate instead of the sampled\ntrack, which is the only way those two can be right over a long window.",
                     "type": "string"
                 },
                 "events_sampled": {
@@ -14551,6 +14557,13 @@ const docTemplate = `{
                 "start_time"
             ],
             "properties": {
+                "cut_end": {
+                    "type": "boolean"
+                },
+                "cut_start": {
+                    "description": "CutStart and CutEnd say that the truck already stood there at the first\nGPS point of the period, or still at the last one. StartTime, EndTime and\nDwellMin stay inside the period.",
+                    "type": "boolean"
+                },
                 "dwell_min": {
                     "description": "DwellMin is how long the vehicle stood there, in minutes.",
                     "type": "number"
@@ -14569,6 +14582,13 @@ const docTemplate = `{
                 },
                 "place": {
                     "description": "Place is the geofence's name for a loading stop.",
+                    "type": "string"
+                },
+                "real_end_time": {
+                    "type": "string"
+                },
+                "real_start_time": {
+                    "description": "RealStart and RealEnd are when a cut stop really began and ended. Only\nwith stop_edges, and left out when that is not known.",
                     "type": "string"
                 },
                 "reason": {

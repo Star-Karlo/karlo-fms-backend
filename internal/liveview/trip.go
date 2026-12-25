@@ -207,6 +207,7 @@ func (h *Handler) tripFromPoints(ctx context.Context, tenantID int64, tank, rati
 	beh := behaviorFromPoints(pts, rules.SpeedLimitKmh, float64(rules.StopMaxMin), func(lat, lon float64) string {
 		return h.svc.geofenceAt(ctx, tenantID, lat, lon)
 	})
+	markCutStops(beh.Stops, pts, from, to)
 	out.Stops, out.Overspeed = beh.Stops, []BehaviorEvent{}
 	for _, e := range beh.Events {
 		if e.Type == "overspeed" && rules.SpeedLimitKmh > 0 {
