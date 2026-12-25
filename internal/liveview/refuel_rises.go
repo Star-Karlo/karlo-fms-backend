@@ -190,6 +190,7 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64, the
 		rise := peak - floor
 		if rise >= riseMinPct && risenAndHeld(trusted, peakIdx, floor, rise, thefts) {
 			ev, dwell := riseEvent(ps, stops, trusted[clear], rise, tank)
+			ev.LevelBeforePct, ev.LevelAfterPct, ev.seen = floor, peak, trusted[clear].p.Time
 			out = append(out, riseCandidate{
 				event: ev, rise: rise, dwellMin: dwell,
 				accepted: rise >= refuelMinPct,

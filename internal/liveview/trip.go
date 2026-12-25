@@ -41,6 +41,10 @@ type TripFuelEvent struct {
 	Pct float64 `json:"pct"`
 	// Liters is left out when the vehicle has no tank size.
 	Liters *float64 `json:"liters,omitempty" validate:"optional"`
+	// LevelBeforePct and LevelAfterPct are the tank level around a refuel. A
+	// theft does not have them.
+	LevelBeforePct *float64 `json:"level_before_pct,omitempty" validate:"optional"`
+	LevelAfterPct  *float64 `json:"level_after_pct,omitempty" validate:"optional"`
 }
 
 // Trip is what one GPS read says about a period. A figure that could not be
@@ -264,7 +268,9 @@ func (t *Trip) setFuel(f *FuelTrip) {
 	}
 	t.Refuels, t.Thefts = []TripFuelEvent{}, []TripFuelEvent{}
 	for _, e := range f.Refuels {
-		t.Refuels = append(t.Refuels, event(e.Time, e.Lat, e.Lon, e.Address, e.Pct, e.Liters))
+		re := event(e.Time, e.Lat, e.Lon, e.Address, e.Pct, e.Liters)
+		re.LevelBeforePct, re.LevelAfterPct = ptrF(e.LevelBeforePct), ptrF(e.LevelAfterPct)
+		t.Refuels = append(t.Refuels, re)
 	}
 	for _, e := range f.Thefts {
 		t.Thefts = append(t.Thefts, event(e.Time, e.Lat, e.Lon, e.Address, e.Pct, e.Liters))

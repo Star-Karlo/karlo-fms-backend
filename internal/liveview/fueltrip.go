@@ -219,7 +219,7 @@ func dedupThefts(ts []TheftEvent) []TheftEvent {
 }
 
 // dedupRefuels collapses refuel readings that are the SAME fill — within
-// ~250 m and samePlaceWindow of an earlier one — summing the rise, so
+// ~250 m and samePlaceWindow of an earlier one, summing the rise, so
 // one top-up shows as one event rather than several. Separate fills (a
 // different place or a different time) stay apart.
 //
@@ -246,6 +246,7 @@ func dedupRefuels(rs []RefuelEvent) []RefuelEvent {
 				k.Pct = round1(k.Pct + r.Pct)
 				k.Liters = round1(k.Liters + r.Liters)
 				k.CostRp = round0(k.CostRp + r.CostRp)
+				k.LevelAfterPct, k.seen = r.LevelAfterPct, r.seen
 				merged = true
 				break
 			}
@@ -513,6 +514,11 @@ type RefuelEvent struct {
 	Liters   float64   `json:"liters"`   // tank × pct
 	PriceRp  float64   `json:"price_rp"` // Rp/L applied (the company's)
 	CostRp   float64   `json:"cost_rp"`  // liters × price
+	// The tank level just before and just after the refuel.
+	LevelBeforePct float64 `json:"level_before_pct"`
+	LevelAfterPct  float64 `json:"level_after_pct"`
+
+	seen time.Time // when the last rise of it was read
 }
 
 // TheftEvent is a suspected fuel theft (a large, fast level DROP that burning
@@ -548,6 +554,7 @@ type FuelTrip struct {
 
 	RefuelPct    *float64      `json:"refuel_pct" extensions:"x-nullable"`
 	RefuelLiters *float64      `json:"refuel_liters" extensions:"x-nullable"`
+	RefuelCostRp *float64      `json:"refuel_cost_rp" extensions:"x-nullable"` // all refuels together
 	RefuelEvents int           `json:"refuel_events"`
 	Refuels      []RefuelEvent `json:"refuels"` // where + how much + cost, per refuel
 
@@ -883,6 +890,7 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 		out.CostRp = ptrF(round0(usedL * price))
 		if refuelPct > 0 {
 			out.RefuelLiters = ptrF(round1(*tank * refuelPct / 100))
+			out.RefuelCostRp = ptrF(round0(*tank * refuelPct / 100 * price))
 		}
 		if usedL > 0 && out.DistanceKm > 0 {
 			out.KmplActual = ptrF(round1(out.DistanceKm / usedL))

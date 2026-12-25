@@ -206,6 +206,9 @@ func TestEveryFuelCostUsesTheGivenPrice(t *testing.T) {
 					got[name] = *v
 				}
 			}
+			if out.RefuelCostRp != nil {
+				got["all refuels"] = *out.RefuelCostRp
+			}
 			for _, r := range out.Refuels {
 				got["refuel"] += r.CostRp
 				got["refuel price"] = r.PriceRp
@@ -225,7 +228,7 @@ func TestEveryFuelCostUsesTheGivenPrice(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"used", "refuel", "refuel price", "theft", "per km, sensor", "per hour, sensor", "per km, rate", "per hour, rate", "per km, obd_rate", "per hour, obd_rate"} {
+	for _, name := range []string{"used", "refuel", "all refuels", "refuel price", "theft", "per km, sensor", "per hour, sensor", "per km, rate", "per hour, rate", "per km, obd_rate", "per hour, obd_rate"} {
 		if seen[name] == 0 {
 			t.Errorf("no case has the cost %q", name)
 		}
@@ -263,6 +266,9 @@ func TestRefuelWithTheEngineOff(t *testing.T) {
 		var refuelL, theftL float64
 		for _, r := range out.Refuels {
 			refuelL += r.Liters
+			if r.LevelBeforePct != 60 || r.LevelAfterPct != 85 {
+				t.Errorf("%s: refuel from %v to %v percent, want 60 to 85", c.name, r.LevelBeforePct, r.LevelAfterPct)
+			}
 		}
 		for _, l := range out.Thefts {
 			theftL += l.Liters

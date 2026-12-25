@@ -13,6 +13,7 @@
    "cost_rp": 108800,
    "refuel_pct": null,
    "refuel_liters": null,
+   "refuel_cost_rp": null,
    "refuel_events": 0,
    "refuels": [],
    "thefts": [],
@@ -234,9 +235,9 @@
   },
   "history_sha256": "7ecb1c90318bd8e90aaf215f67946fa97ba8c3badaaead9ef65a8299555062fb",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  },
  "engine off": {
@@ -253,6 +254,7 @@
    "cost_rp": null,
    "refuel_pct": null,
    "refuel_liters": null,
+   "refuel_cost_rp": null,
    "refuel_events": 0,
    "refuels": [],
    "thefts": [],
@@ -305,9 +307,9 @@
   },
   "history_sha256": "339f84334272e38124c1373571b91b11bf9983e42c627ee47bc3d03b7707abb3",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  },
  "fuel rate only": {
@@ -324,6 +326,7 @@
    "cost_rp": 52813,
    "refuel_pct": null,
    "refuel_liters": null,
+   "refuel_cost_rp": null,
    "refuel_events": 0,
    "refuels": [],
    "thefts": [],
@@ -376,9 +379,9 @@
   },
   "history_sha256": "8568b371bfc9712c4c13c5034ee05aa45348f7b90dd145b25f8bc3884edd5fc5",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  },
  "no fuel sensor": {
@@ -395,6 +398,7 @@
    "cost_rp": null,
    "refuel_pct": null,
    "refuel_liters": null,
+   "refuel_cost_rp": null,
    "refuel_events": 0,
    "refuels": [],
    "thefts": [],
@@ -447,9 +451,9 @@
   },
   "history_sha256": "8568b371bfc9712c4c13c5034ee05aa45348f7b90dd145b25f8bc3884edd5fc5",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  },
  "no points": {
@@ -466,6 +470,7 @@
    "cost_rp": null,
    "refuel_pct": null,
    "refuel_liters": null,
+   "refuel_cost_rp": null,
    "refuel_events": 0,
    "refuels": [],
    "thefts": [],
@@ -506,9 +511,9 @@
   },
   "history_sha256": "4bf7c8639bc34bbbae5aef4aba3c724f9a425cbdc0416ab6384f7745ae1acb96",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  },
  "no tank size": {
@@ -525,6 +530,7 @@
    "cost_rp": null,
    "refuel_pct": null,
    "refuel_liters": null,
+   "refuel_cost_rp": null,
    "refuel_events": 0,
    "refuels": [],
    "thefts": [],
@@ -577,9 +583,9 @@
   },
   "history_sha256": "0ecac1899dca399af1c490727732e8f71208d3908e69588af9848914760b2add",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  },
  "period starts inside the trip": {
@@ -596,6 +602,7 @@
    "cost_rp": 0,
    "refuel_pct": null,
    "refuel_liters": null,
+   "refuel_cost_rp": null,
    "refuel_events": 0,
    "refuels": [],
    "thefts": [],
@@ -647,9 +654,9 @@
   },
   "history_sha256": "eeafc1e1523094a7b33d11f778afdcbc13541425e774030f08f272264afb0a34",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:16:30Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:16:30Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:16:30Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:16:30Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:16:30Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:16:30Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  },
  "real truck, December, part of a day": {
@@ -666,6 +673,7 @@
    "cost_rp": 204000,
    "refuel_pct": 70,
    "refuel_liters": 210,
+   "refuel_cost_rp": 1428000,
    "refuel_events": 2,
    "refuels": [
     {
@@ -677,7 +685,9 @@
      "pct": 32,
      "liters": 96,
      "price_rp": 6800,
-     "cost_rp": 652800
+     "cost_rp": 652800,
+     "level_before_pct": 36,
+     "level_after_pct": 68
     },
     {
      "time": "2026-12-14T05:01:35Z",
@@ -688,7 +698,9 @@
      "pct": 38,
      "liters": 114,
      "price_rp": 6800,
-     "cost_rp": 775200
+     "cost_rp": 775200,
+     "level_before_pct": 62,
+     "level_after_pct": 100
     }
    ],
    "thefts": [],
@@ -813,9 +825,9 @@
   },
   "history_sha256": "6d4160045915bf1a2ee68bbfa19d8ddce4f30f0e959283c7a76a62a69d53218b",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-12T17:30:00Z\u0026max_points=5000\u0026to=2026-12-14T08:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-13T05:30:00Z\u0026max_points=5000\u0026to=2026-12-14T08:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-13T05:30:00Z\u0026max_points=2000\u0026to=2026-12-14T08:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-12T17:30:00Z&max_points=5000&to=2026-12-14T08:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-13T05:30:00Z&max_points=5000&to=2026-12-14T08:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-13T05:30:00Z&max_points=2000&to=2026-12-14T08:00:00Z"
   ]
  },
  "real truck, December, whole days": {
@@ -832,6 +844,7 @@
    "cost_rp": 1713600,
    "refuel_pct": 94,
    "refuel_liters": 282,
+   "refuel_cost_rp": 1917600,
    "refuel_events": 3,
    "refuels": [
     {
@@ -843,7 +856,9 @@
      "pct": 24,
      "liters": 72,
      "price_rp": 6800,
-     "cost_rp": 489600
+     "cost_rp": 489600,
+     "level_before_pct": 28,
+     "level_after_pct": 52
     },
     {
      "time": "2026-12-13T15:04:37Z",
@@ -854,7 +869,9 @@
      "pct": 32,
      "liters": 96,
      "price_rp": 6800,
-     "cost_rp": 652800
+     "cost_rp": 652800,
+     "level_before_pct": 36,
+     "level_after_pct": 68
     },
     {
      "time": "2026-12-14T05:01:35Z",
@@ -865,7 +882,9 @@
      "pct": 38,
      "liters": 114,
      "price_rp": 6800,
-     "cost_rp": 775200
+     "cost_rp": 775200,
+     "level_before_pct": 62,
+     "level_after_pct": 100
     }
    ],
    "thefts": [],
@@ -1094,10 +1113,10 @@
   },
   "history_sha256": "a2280823b7d9da586acbaa01ad38ad4f33e137fc8f6f5e18c799da1d5cfbf0b2",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-12T05:00:00Z\u0026max_points=5000\u0026to=2026-12-15T16:59:59Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-12T17:00:00Z\u0026max_points=5000\u0026to=2026-12-15T16:59:59Z",
-   "/v1/stats/daily?from=2026-12-13\u0026to=2026-12-15",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-12T17:00:00Z\u0026max_points=2000\u0026to=2026-12-15T16:59:59Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-12T05:00:00Z&max_points=5000&to=2026-12-15T16:59:59Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-12T17:00:00Z&max_points=5000&to=2026-12-15T16:59:59Z",
+   "/v1/stats/daily?from=2026-12-13&to=2026-12-15",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-12T17:00:00Z&max_points=2000&to=2026-12-15T16:59:59Z"
   ]
  },
  "real truck, October": {
@@ -1114,6 +1133,7 @@
    "cost_rp": 208080,
    "refuel_pct": 37,
    "refuel_liters": 125.8,
+   "refuel_cost_rp": 855440,
    "refuel_events": 1,
    "refuels": [
     {
@@ -1125,7 +1145,9 @@
      "pct": 37,
      "liters": 125.8,
      "price_rp": 6800,
-     "cost_rp": 855440
+     "cost_rp": 855440,
+     "level_before_pct": 24,
+     "level_after_pct": 61
     }
    ],
    "thefts": [],
@@ -1210,9 +1232,9 @@
   },
   "history_sha256": "44e8ef833a5fbc97d2937091be71fb160a6bfd9004ce14a301461f8124f342cb",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-10-26T00:00:00Z\u0026max_points=5000\u0026to=2026-10-27T02:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-10-26T12:00:00Z\u0026max_points=5000\u0026to=2026-10-27T02:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-10-26T12:00:00Z\u0026max_points=2000\u0026to=2026-10-27T02:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-10-26T00:00:00Z&max_points=5000&to=2026-10-27T02:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-10-26T12:00:00Z&max_points=5000&to=2026-10-27T02:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-10-26T12:00:00Z&max_points=2000&to=2026-10-27T02:00:00Z"
   ]
  },
  "refuel in several rises": {
@@ -1229,6 +1251,7 @@
    "cost_rp": 13600,
    "refuel_pct": 31,
    "refuel_liters": 62,
+   "refuel_cost_rp": 421600,
    "refuel_events": 1,
    "refuels": [
     {
@@ -1240,7 +1263,9 @@
      "pct": 31,
      "liters": 62,
      "price_rp": 6800,
-     "cost_rp": 421600
+     "cost_rp": 421600,
+     "level_before_pct": 40,
+     "level_after_pct": 70
     }
    ],
    "thefts": [],
@@ -1292,9 +1317,9 @@
   },
   "history_sha256": "98501848311dd8ffaa8c7be004f8cf0f692ba3a13e4fcec08ed59163e9902261",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  },
  "theft": {
@@ -1311,6 +1336,7 @@
    "cost_rp": 0,
    "refuel_pct": null,
    "refuel_liters": null,
+   "refuel_cost_rp": null,
    "refuel_events": 0,
    "refuels": [],
    "thefts": [
@@ -1373,9 +1399,9 @@
   },
   "history_sha256": "0ecac1899dca399af1c490727732e8f71208d3908e69588af9848914760b2add",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=5000\u0026to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
   ]
  }
 }
