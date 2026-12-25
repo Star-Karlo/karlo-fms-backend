@@ -17,12 +17,15 @@ import (
 )
 
 // 30 days and 12 hours with a point every 90 seconds is 29,281 points, about
-// 9 MB of JSON and 0.5 MB compressed. With one every 10 seconds the JSON limit
-// is reached between 15 and 25 days.
+// 9 MB of JSON and 0.5 MB compressed. With one every 10 seconds it is 263,521
+// points, under telemetry.MaxRawPoints, but the JSON limit is reached between
+// 15 and 25 days.
 const (
 	maxPointsWindow = 30 * 24 * time.Hour
 	maxTripBody     = 8 << 20
 	maxTripPoints   = 64 << 20
+	// A real point has under 1 KB. The fuel rules unpack it, which takes many times its size.
+	maxPointMetadata = 16 << 10
 )
 
 var errPointsTooLarge = errors.New("the points are too large")
@@ -30,7 +33,7 @@ var errPointsTooLarge = errors.New("the points are too large")
 // integrationTripOfPoints godoc
 //
 //	@Summary		The figures and map points of a trip, from GPS points the caller sends
-//	@Description	The same answer as GET on this path, worked out from the points in the body. Reads no GPS and stores nothing, so the period may be older than the hot history and up to 30 days long. The body is a gzip JSON array of points as telemetry's /v1/history returns them, in time order, from at most 12 hours before the period (the fuel rules use those) to its end. At most 8 MB compressed and 64 MB of JSON. The IMEI must be a tracker of the caller's account, fitted or not, and not a demo copy. Without a vehicle or a tank size there are no litres. Accepts a per-tenant API token or a user login.
+//	@Description	The same answer as GET on this path, worked out from the points in the body. Reads no GPS and stores nothing, so the period may be older than the hot history and up to 30 days long. The body is a gzip JSON array of points as telemetry's /v1/history returns them, in time order, from at most 12 hours before the period (the fuel rules use those) to its end. At most 8 MB compressed, 64 MB of JSON, 400,000 points and 16 KB of metadata in one point; more is a 413. The IMEI must be a tracker of the caller's account, fitted or not, and not a demo copy. Without a vehicle or a tank size there are no litres. Accepts a per-tenant API token or a user login.
 //	@Tags			integration
 //	@Security		BearerAuth
 //	@Accept			json
@@ -108,18 +111,31 @@ func decodePoints(body []byte, earliest, latest time.Time) ([]telemetry.Position
 	if err != nil {
 		return nil, err
 	}
-	in := &io.LimitedReader{R: zr, N: maxTripPoints + 1}
-	var points []telemetry.Position
-	// One Decode is linear. Token and More scan a long run of spaces again for every read.
-	err = json.NewDecoder(in).Decode(&points)
-	if in.N <= 0 {
+	raw, err := io.ReadAll(io.LimitReader(zr, maxTripPoints+1))
+	if len(raw) > maxTripPoints {
 		return nil, errPointsTooLarge
 	}
 	if err != nil {
 		return nil, err
 	}
+	// Whole reads are linear. Token and More scan a long run of spaces again for every read.
+	// An empty struct takes no memory, so this counts the points before any is kept.
+	var count []struct{}
+	if err := json.Unmarshal(raw, &count); err != nil {
+		return nil, err
+	}
+	if len(count) > telemetry.MaxRawPoints {
+		return nil, errPointsTooLarge
+	}
+	points := make([]telemetry.Position, 0, len(count))
+	if err := json.Unmarshal(raw, &points); err != nil {
+		return nil, err
+	}
 	at := earliest.Truncate(time.Second)
 	for _, p := range points {
+		if len(p.Metadata) > maxPointMetadata {
+			return nil, errPointsTooLarge
+		}
 		if p.Time.Before(at) || p.Time.After(latest) {
 			return nil, errors.New("points out of order or outside the period")
 		}

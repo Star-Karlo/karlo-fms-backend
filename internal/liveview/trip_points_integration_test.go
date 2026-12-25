@@ -4,7 +4,6 @@ package liveview
 
 import (
 	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -17,23 +16,6 @@ import (
 	"github.com/karlo/fms-backend/internal/platform/dbtest"
 	"github.com/karlo/fms-backend/internal/telemetry"
 )
-
-func zipped(t *testing.T, write func(io.Writer) error) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	if err := write(zw); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-func zippedPoints(t *testing.T, points []telemetry.Position) []byte {
-	return zipped(t, func(w io.Writer) error { return json.NewEncoder(w).Encode(points) })
-}
 
 func (s *tripServer) post(tid int64, imei string, from, to time.Time, body []byte) (int, string) {
 	s.reads = nil
@@ -105,6 +87,7 @@ func TestTripOfPointsRefusesIntegration(t *testing.T) {
 		{"not gzip", tid, imei, from, to, []byte(`[]`), 400},
 		{"over 8 MB compressed", tid, imei, from, to, make([]byte, maxTripBody+1), 413},
 		{"over 64 MB of JSON", tid, imei, from, to, spaces, 413},
+		{"millions of empty points", tid, imei, from, to, emptyPoints(t, 2_000_000), 413},
 	} {
 		if code, got := s.post(c.tid, c.imei, c.from, c.to, c.body); code != c.code || len(s.reads) != 0 {
 			t.Errorf("%s: %d %.200s, want %d", c.name, code, got, c.code)
@@ -128,30 +111,6 @@ func (blank) Read(p []byte) (int, error) {
 		p[i] = ' '
 	}
 	return len(p), nil
-}
-
-func BenchmarkTripOfAWeekOfPoints(b *testing.B) {
-	const n = 64800
-	at := tripStart
-	points := make([]telemetry.Position, n)
-	for i := range points {
-		lat, lon, speed, on := -7.0+float64(i)*1e-5, 110.0+float64(i)*1e-5, 40.0, true
-		points[i] = telemetry.Position{IMEI: "860000000000000", Time: at.Add(time.Duration(i) * 10 * time.Second), Lat: &lat, Lon: &lon, Speed: &speed,
-			Ignition: &on, Jalan: "Jalan Tol Surabaya", Kecamatan: "Gempol", Kota: "Surabaya", Provinsi: "Jawa Timur",
-			Metadata: json.RawMessage(`{"Fuel Level (CAN)":28,"Fuel Consumed (counted)":50861,"Movement":1,"GSM Signal":4,"External Voltage":27431,"Battery Voltage":4012,"HDOP":0.8,"Satellites":14,"Total Odometer":123456789}`)}
-	}
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	_ = json.NewEncoder(zw).Encode(points)
-	_ = zw.Close()
-	b.ReportMetric(float64(buf.Len())/1e6, "MB-gzip")
-	b.ReportAllocs()
-	for b.Loop() {
-		got, err := decodePoints(buf.Bytes(), at, at.Add(8*24*time.Hour))
-		if err != nil || len(got) != n {
-			b.Fatal(err, len(got))
-		}
-	}
 }
 
 func TestTripOfNineDaysCountsAStopAndARefuelOnceIntegration(t *testing.T) {
