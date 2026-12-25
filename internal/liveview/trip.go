@@ -172,7 +172,7 @@ func (h *Handler) trip(ctx context.Context, tenantID int64, imei string, from, t
 
 	// No IMEI: the demo thefts of fuel-trip stay out.
 	fuel := &FuelTrip{TankLiters: tank}
-	fuelFromPoints(fuel, "", all, from, to, rules.FuelTheftMinL, func(cands []riseCandidate) []RefuelEvent {
+	fuelFromPoints(fuel, "", all, from, to, rules, func(cands []riseCandidate) []RefuelEvent {
 		return h.svc.promoteAtStations(ctx, tenantID, cands)
 	})
 	out.setFuel(fuel)

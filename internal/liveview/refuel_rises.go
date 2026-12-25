@@ -278,9 +278,7 @@ func riseEvent(ps []telemetry.Position, stops []stopRun, first fuelPt, rise floa
 		}
 	}
 	if tank != nil && *tank > 0 {
-		liters := *tank * rise / 100
-		price := fuelPrice(re.Province)
-		re.Liters, re.PriceRp, re.CostRp = round1(liters), price, round0(liters*price)
+		re.Liters = round1(*tank * rise / 100)
 	}
 	return re, dwell
 }

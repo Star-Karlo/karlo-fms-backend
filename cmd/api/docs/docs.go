@@ -8152,7 +8152,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Distance travelled (GPS) + fuel-level sensor drops → litres used, refuels, and REAL km/L for the window. A fall in the gauge that climbs back once the truck drives is a sensor fault: it is neither a theft nor, on the way up, a refuel. A suspected theft is therefore listed only after the truck has driven again. Falls back to a note when the vehicle has no fuel sensor or the level did not move.",
+                "description": "Distance travelled (GPS) + fuel-level sensor drops → litres used, refuels, and REAL km/L for the window. A fall in the gauge that climbs back once the truck drives is a sensor fault: it is neither a theft nor, on the way up, a refuel. A suspected theft is therefore listed only after the truck has driven again. Falls back to a note when the vehicle has no fuel sensor or the level did not move. Every cost uses the fuel price in force for the company today (its own SOP price, or the national one), also for an older period.",
                 "produces": [
                     "application/json"
                 ],
@@ -13951,7 +13951,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "price_rp": {
-                    "description": "Rp/L applied (regional)",
+                    "description": "Rp/L applied (the company's)",
                     "type": "number"
                 },
                 "province": {

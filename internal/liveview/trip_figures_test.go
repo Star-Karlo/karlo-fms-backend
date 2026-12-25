@@ -3,11 +3,13 @@ package liveview
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/karlo/fms-backend/internal/sop"
 	"github.com/karlo/fms-backend/internal/telemetry"
 )
 
@@ -173,7 +175,7 @@ func TestTripFiguresFromOneRead(t *testing.T) {
 			}
 		}
 		fuel := &FuelTrip{TankLiters: c.tank, FuelRatioKmpl: c.ratio, KmplConfigured: c.ratio, Refuels: []RefuelEvent{}, Thefts: []TheftEvent{}}
-		fuelFromPoints(fuel, "IMEI", read, c.from, c.to, 5, sensorOnly)
+		fuelFromPoints(fuel, "IMEI", read, c.from, c.to, sop.Settings{FuelTheftMinL: 5, FuelPricePerLitre: 6800}, sensorOnly)
 		sameJSON(t, c.name+", fuel", fuel, saved[c.name].Fuel)
 
 		var want BehaviorResult
@@ -188,6 +190,45 @@ func TestTripFiguresFromOneRead(t *testing.T) {
 		})
 		sameJSON(t, c.name+", stops", got.Stops, want.Stops)
 		sameJSON(t, c.name+", events", got.Events, want.Events)
+	}
+}
+
+// Twice the price is twice every cost, whatever the cost is based on.
+func TestEveryFuelCostUsesTheGivenPrice(t *testing.T) {
+	seen := map[string]int{}
+	for _, c := range tripCases(t) {
+		costs := func(price float64) map[string]float64 {
+			out := &FuelTrip{TankLiters: c.tank, FuelRatioKmpl: c.ratio}
+			fuelFromPoints(out, "IMEI", c.points, c.from, c.to, sop.Settings{FuelTheftMinL: 5, FuelPricePerLitre: price}, sensorOnly)
+			got := map[string]float64{}
+			for name, v := range map[string]*float64{"used": out.CostRp, "per km, " + out.CostBasis: out.CostPerKm, "per hour, " + out.CostBasis: out.CostPerHour} {
+				if v != nil && *v > 0 {
+					got[name] = *v
+				}
+			}
+			for _, r := range out.Refuels {
+				got["refuel"] += r.CostRp
+				got["refuel price"] = r.PriceRp
+			}
+			for _, th := range out.Thefts {
+				got["theft"] += th.CostRp
+			}
+			return got
+		}
+		one, two := costs(6800), costs(13600)
+		for name, v := range one {
+			if v > 0 {
+				seen[name]++
+			}
+			if math.Abs(two[name]-2*v) > 3 { // each is rounded to a whole rupiah
+				t.Errorf("%s, %s: %v at 6800 and %v at 13600", c.name, name, v, two[name])
+			}
+		}
+	}
+	for _, name := range []string{"used", "refuel", "refuel price", "theft", "per km, sensor", "per hour, sensor", "per km, rate", "per hour, rate", "per km, obd_rate", "per hour, obd_rate"} {
+		if seen[name] == 0 {
+			t.Errorf("no case has the cost %q", name)
+		}
 	}
 }
 
@@ -215,7 +256,7 @@ func TestRefuelWithTheEngineOff(t *testing.T) {
 	} {
 		tank := 200.0
 		out := &FuelTrip{TankLiters: &tank}
-		fuelFromPoints(out, "IMEI", tripOf(c.parts...), tripStart, tripStart.Add(6*time.Hour), 5, sensorOnly)
+		fuelFromPoints(out, "IMEI", tripOf(c.parts...), tripStart, tripStart.Add(6*time.Hour), sop.Settings{FuelTheftMinL: 5}, sensorOnly)
 		var refuelL, theftL float64
 		for _, r := range out.Refuels {
 			refuelL += r.Liters

@@ -3854,7 +3854,7 @@ definitions:
         description: level rise
         type: number
       price_rp:
-        description: Rp/L applied (regional)
+        description: Rp/L applied (the company's)
         type: number
       province:
         type: string
@@ -12350,7 +12350,9 @@ paths:
         once the truck drives is a sensor fault: it is neither a theft nor, on the
         way up, a refuel. A suspected theft is therefore listed only after the truck
         has driven again. Falls back to a note when the vehicle has no fuel sensor
-        or the level did not move.'
+        or the level did not move. Every cost uses the fuel price in force for the
+        company today (its own SOP price, or the national one), also for an older
+        period.'
       parameters:
       - description: vehicle id
         in: path

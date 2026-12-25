@@ -124,6 +124,29 @@ func TestFuelTripIntegration(t *testing.T) {
 		}
 	})
 
+	// 38 L go in and 8 L are lost, at the price of the company.
+	dbtest.Exec(t, pool, other, `INSERT INTO company_sop_settings (tenant_id, fuel_price_per_litre) VALUES ($1, 9000)`, other)
+	t.Cleanup(func() { dbtest.Exec(t, pool, tid, `DELETE FROM fuel_prices WHERE fuel_type = 'liveview-test'`) })
+	dbtest.Exec(t, pool, tid, `INSERT INTO fuel_prices (fuel_type, price, effective_from) VALUES
+		('liveview-test', 7000, CURRENT_DATE - 1), ('liveview-test', 8000, CURRENT_DATE + 1)`)
+	for _, c := range []struct {
+		name, fuelType string
+		own            any
+		price          float64
+	}{
+		{"national price", "biosolar", nil, 6800},
+		{"another national price", "liveview-test", nil, 7000},
+		{"own price", "biosolar", 10000, 10000},
+	} {
+		dbtest.Exec(t, pool, tid, `UPDATE company_sop_settings SET fuel_type = $2, fuel_price_per_litre = $3 WHERE tenant_id = $1`, tid, c.fuelType, c.own)
+		both(tracked, 1, window, func(route string, w *httptest.ResponseRecorder) {
+			f := ok(route, w)
+			if r := f.Refuels[0]; r.PriceRp != c.price || r.CostRp != 38*c.price || f.Thefts[0].CostRp != 8*c.price {
+				t.Errorf("%s, %s: refuel %v at %v, theft %v, want price %v", route, c.name, r.CostRp, r.PriceRp, f.Thefts[0].CostRp, c.price)
+			}
+		})
+	}
+
 	before := calls.Load()
 	both(bare, 2, window, func(route string, w *httptest.ResponseRecorder) {
 		if f := ok(route, w); f.Note != "This vehicle has no GPS tracker, so there is no fuel data." || len(f.Thefts)+len(f.Refuels) != 0 {
