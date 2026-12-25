@@ -62,7 +62,7 @@ const (
 	// filling twice at the same pump in an afternoon, which is not a thing
 	// that happens — and if it did, the litres would still be right, since
 	// the merge sums them.
-	refuelSamePlaceWindow = 3 * time.Hour
+	samePlaceWindow = 3 * time.Hour
 	// Suspected theft: a single-transmission fuel DROP while the truck is STOPPED.
 	// Judged in LITRES when a tank size is set (the company's fuel_theft_min_l —
 	// what an operator actually watches for), falling back to a percentage
@@ -186,7 +186,7 @@ func detectTheft(dropPct, gapMin float64, prev, pt telemetry.Position, tank *flo
 	}
 	te := TheftEvent{
 		Time: pt.Time, Lat: pt.Lat, Lon: pt.Lon,
-		Address: joinAddr(pt.Jalan, pt.Kota, pt.Provinsi), Pct: round1(dropPct), IsMock: mock,
+		Address: joinAddr(pt.Jalan, pt.Kota, pt.Provinsi), Pct: round1(dropPct), IsMock: mock, seen: pt.Time,
 	}
 	if hasTank {
 		te.Liters = round1(liters)
@@ -194,19 +194,24 @@ func detectTheft(dropPct, gapMin float64, prev, pt telemetry.Position, tank *flo
 	return te, true
 }
 
-// dedupThefts collapses theft events that are within ~250 m of an earlier one —
-// a single siphoning shows up across several nearby readings, but it's one spot.
+// dedupThefts collapses falls that are the SAME theft, within ~250 m and
+// samePlaceWindow of an earlier one, and adds them up: one siphoning shows up
+// across several nearby readings, but it is one theft of the whole amount.
 func dedupThefts(ts []TheftEvent) []TheftEvent {
 	out := []TheftEvent{}
 	for _, t := range ts {
-		dup := false
-		for _, k := range out {
-			if t.Lat != nil && t.Lon != nil && k.Lat != nil && k.Lon != nil && haversine(*t.Lat, *t.Lon, *k.Lat, *k.Lon) < 0.25 {
-				dup = true
+		merged := false
+		for i := range out {
+			k := &out[i]
+			near := t.Lat != nil && t.Lon != nil && k.Lat != nil && k.Lon != nil && haversine(*t.Lat, *t.Lon, *k.Lat, *k.Lon) < 0.25
+			if near && t.Time.Sub(k.seen) < samePlaceWindow {
+				k.Pct, k.Liters, k.CostRp = round1(k.Pct+t.Pct), round1(k.Liters+t.Liters), round0(k.CostRp+t.CostRp)
+				k.seen = t.seen
+				merged = true
 				break
 			}
 		}
-		if !dup {
+		if !merged {
 			out = append(out, t)
 		}
 	}
@@ -214,7 +219,7 @@ func dedupThefts(ts []TheftEvent) []TheftEvent {
 }
 
 // dedupRefuels collapses refuel readings that are the SAME fill — within
-// ~250 m and refuelSamePlaceWindow of an earlier one — summing the rise, so
+// ~250 m and samePlaceWindow of an earlier one — summing the rise, so
 // one top-up shows as one event rather than several. Separate fills (a
 // different place or a different time) stay apart.
 //
@@ -236,7 +241,7 @@ func dedupRefuels(rs []RefuelEvent) []RefuelEvent {
 			k := &out[i]
 			near := r.Lat != nil && r.Lon != nil && k.Lat != nil && k.Lon != nil &&
 				haversine(*r.Lat, *r.Lon, *k.Lat, *k.Lon) < 0.25
-			soon := r.Time.Sub(k.Time) < refuelSamePlaceWindow && k.Time.Sub(r.Time) < refuelSamePlaceWindow
+			soon := r.Time.Sub(k.Time) < samePlaceWindow && k.Time.Sub(r.Time) < samePlaceWindow
 			if near && soon {
 				k.Pct = round1(k.Pct + r.Pct)
 				k.Liters = round1(k.Liters + r.Liters)
@@ -521,6 +526,8 @@ type TheftEvent struct {
 	Liters  float64   `json:"liters"`  // tank × pct
 	CostRp  float64   `json:"cost_rp"` // liters × price (value lost)
 	IsMock  bool      `json:"is_mock"` // demo/sample event, not real telemetry
+
+	seen time.Time // when the last fall of it was read
 }
 
 // FuelTrip is the actual-fuel picture for one vehicle over a time range.
@@ -794,9 +801,6 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 			// A big drop over a short interval is theft, not consumption — the
 			// SAME detector the mock runs through.
 			if te, ok := detectTheft(d, fps[i].p.Time.Sub(fps[i-1].p.Time).Minutes(), fps[i-1].p, fps[i].p, tank, rules.FuelTheftMinL, false); ok {
-				if hasTank {
-					te.CostRp = round0(*tank * d / 100 * price)
-				}
 				out.Thefts = append(out.Thefts, te)
 			}
 		}
@@ -809,7 +813,13 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 	// balance either: a window that opens or closes on a dropout would report
 	// a tank that gained or lost forty points it never had.
 	trusted := levelsFrom(levelSeries(all, tank), from)
-	out.Thefts = confirmThefts(out.Thefts, trusted)
+	out.Thefts = wholeThefts(confirmThefts(out.Thefts, trusted), fps, trusted, stopRuns(ps))
+	if hasTank {
+		for i := range out.Thefts {
+			litres := *tank * out.Thefts[i].Pct / 100
+			out.Thefts[i].Liters, out.Thefts[i].CostRp = round1(litres), round0(litres*price)
+		}
+	}
 	if len(trusted) < 2 {
 		// The engine was off, or only just started, for the whole window. Falling
 		// back to the raw readings would bring back exactly the level the tank
@@ -826,7 +836,7 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 	// refuelsFromRises for why this is no longer judged across stops.
 	// A known SPBU under the truck vouches for a fill too small for the
 	// sensor's own floor — it never invents one. See promoteAtStations.
-	cands := risesInSeries(all, trusted, tank)
+	cands := risesInSeries(all, trusted, tank, theftsOfAFill(out.Thefts, fps)...)
 	if hasTank {
 		for i := range cands {
 			cands[i].event.PriceRp, cands[i].event.CostRp = price, round0(*tank*cands[i].rise/100*price)

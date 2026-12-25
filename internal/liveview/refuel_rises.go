@@ -144,8 +144,9 @@ func refuelsFromRises(ps []telemetry.Position, trusted []fuelPt, tank *float64) 
 }
 
 // risesInSeries is the walk itself, returning every climb that stuck —
-// including the small ones, which only a filling station can vouch for.
-func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []riseCandidate {
+// including the small ones, which only a filling station can vouch for. What
+// the thefts took does not count against a climb.
+func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64, thefts ...TheftEvent) []riseCandidate {
 	if len(trusted) < 2 {
 		return nil
 	}
@@ -187,7 +188,7 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []r
 		}
 
 		rise := peak - floor
-		if rise >= riseMinPct && risenAndHeld(trusted, peakIdx, floor, rise) {
+		if rise >= riseMinPct && risenAndHeld(trusted, peakIdx, floor, rise, thefts) {
 			ev, dwell := riseEvent(ps, stops, trusted[clear], rise, tank)
 			out = append(out, riseCandidate{
 				event: ev, rise: rise, dwellMin: dwell,
@@ -218,10 +219,16 @@ func risesInSeries(ps []telemetry.Position, trusted []fuelPt, tank *float64) []r
 // A climb at the very end of the window has nothing to check against and is
 // ACCEPTED. The alternative is dropping a fill because the trip ended shortly
 // after it, which is the failure this whole function exists to stop.
-func risenAndHeld(trusted []fuelPt, peakIdx int, floor, rise float64) bool {
+func risenAndHeld(trusted []fuelPt, peakIdx int, floor, rise float64, thefts []TheftEvent) bool {
 	deadline := trusted[peakIdx].p.Time.Add(time.Duration(riseHoldMin * float64(time.Minute)))
 	for k := peakIdx + 1; k < len(trusted); k++ {
-		if trusted[k].lvl < floor+rise/2 {
+		lvl := trusted[k].lvl
+		for _, t := range thefts {
+			if t.Time.After(trusted[peakIdx].p.Time) && !t.Time.After(trusted[k].p.Time) {
+				lvl += t.Pct
+			}
+		}
+		if lvl < floor+rise/2 {
 			return false
 		}
 		if trusted[k].p.Time.After(deadline) {

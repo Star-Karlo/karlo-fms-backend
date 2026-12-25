@@ -240,6 +240,10 @@ func TestRefuelWithTheEngineOff(t *testing.T) {
 	// 30 L leave the parked tank in 5 minutes, then the truck drives on.
 	loss := []tripPart{{1, m, false, 0, 0, 82, 0}, {1, m, false, 0, 0, 79, 0}, {1, m, false, 0, 0, 76, 0}, {1, m, false, 0, 0, 73, 0},
 		{6, m, false, 0, 0, 70, 0}, {25, m, true, 40, 0, 70, 0}}
+	slosh := []tripPart{{15, m, true, 40, 0, 60, 0}}
+	for range 20 {
+		slosh = append(slosh, tripPart{2, m, false, 0, 0, 64, 0}, tripPart{2, m, false, 0, 0, 60, 0})
+	}
 	for _, c := range []struct {
 		name                   string
 		parts                  []tripPart
@@ -248,11 +252,10 @@ func TestRefuelWithTheEngineOff(t *testing.T) {
 		{"the engine did not run again", fill, 0, 0, 0},
 		{"the engine ran for less than 2 minutes", drive(1), 0, 0, 0},
 		{"drove on for 12 minutes", drive(12), 50, 0, 0},
-		// Only the first of four falls is listed, but all four, 24 L, are taken off the fuel used.
-		{"drove on for 30 minutes, then the loss", append(drive(30), loss...), 50, 6, 6},
-		// The 50 L are not returned: the first reading more than 10 minutes
-		// after the climb has given back over half of it.
-		{"drove on for 12 minutes, then the loss", append(drive(12), loss...), 0, 6, 0},
+		{"drove on for 30 minutes, then the loss", append(drive(30), loss...), 50, 30, 0},
+		{"drove on for 12 minutes, then the loss", append(drive(12), loss...), 50, 30, 0},
+		{"drove on for 4 minutes, then the loss", append(drive(4), loss...), 50, 30, 0},
+		{"sloshed up and down while parked", append(slices.Clone(slosh), tripPart{25, m, true, 40, 0, 60, 0}), 0, 0, 0},
 	} {
 		tank := 200.0
 		out := &FuelTrip{TankLiters: &tank}
