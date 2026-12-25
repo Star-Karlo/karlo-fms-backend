@@ -7,6 +7,7 @@
 package drivingscore
 
 import (
+	"math"
 	"time"
 
 	"github.com/karlo/fms-backend/internal/platform/httpx"
@@ -80,6 +81,55 @@ func deduction(settings []sop.EventSetting, counts map[string]int) float64 {
 	}
 	return sum
 }
+
+func groups(events []Event) []Group {
+	out := []Group{{Key: "driving"}, {Key: "dashcam"}}
+	for _, e := range events {
+		for i := range out {
+			if out[i].Key == e.Group {
+				out[i].Count += e.Count
+				out[i].Points += e.Points
+			}
+		}
+	}
+	return out
+}
+
+func trend(daily []Day) *Trend {
+	if len(daily) == 0 {
+		return nil
+	}
+	t := &Trend{Lowest: TrendDay{Score: daily[0].Score}, Highest: TrendDay{Score: daily[0].Score}}
+	half := len(daily) / 2
+	var first, second float64
+	for i, d := range daily {
+		if i < half {
+			first += d.Score
+		} else {
+			second += d.Score
+		}
+		if d.Score < t.Lowest.Score {
+			t.Lowest = TrendDay{Score: d.Score}
+		}
+		if d.Score > t.Highest.Score {
+			t.Highest = TrendDay{Score: d.Score}
+		}
+		for _, same := range []*TrendDay{&t.Lowest, &t.Highest} {
+			if same.Score == d.Score {
+				same.Date, same.Days = d.Date, same.Days+1
+			}
+		}
+		t.Driving += d.Driving
+		t.Dashcam += d.Dashcam
+	}
+	t.Average = oneDecimal((first + second) / float64(len(daily)))
+	if half > 0 {
+		t.Change = oneDecimal(second/float64(len(daily)-half) - first/float64(half))
+	}
+	return t
+}
+
+func oneDecimal(v float64) float64 { return math.Round(v*10) / 10 }
 
 func band(score float64) string {
 	switch {

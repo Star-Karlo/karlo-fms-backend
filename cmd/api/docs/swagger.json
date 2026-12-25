@@ -11776,6 +11776,29 @@
                 }
             }
         },
+        "drivingscore.Group": {
+            "type": "object",
+            "required": [
+                "count",
+                "key",
+                "points"
+            ],
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "key": {
+                    "type": "string",
+                    "enum": [
+                        "driving",
+                        "dashcam"
+                    ]
+                },
+                "points": {
+                    "type": "number"
+                }
+            }
+        },
         "drivingscore.Incident": {
             "type": "object",
             "required": [
@@ -12002,6 +12025,7 @@
                 "driver",
                 "events",
                 "from",
+                "groups",
                 "license_plate",
                 "period",
                 "score",
@@ -12048,6 +12072,13 @@
                 "from": {
                     "type": "string"
                 },
+                "groups": {
+                    "description": "Groups are the totals of the events, always driving and then dashcam.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/drivingscore.Group"
+                    }
+                },
                 "incidents": {
                     "description": "Incidents are the driver's alerts in the period, newest first. Only in the POST answer.",
                     "type": "array",
@@ -12073,6 +12104,14 @@
                 "to": {
                     "type": "string"
                 },
+                "trend": {
+                    "description": "Trend sums up Daily; left out unless days is sent, and without a driver.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/drivingscore.Trend"
+                        }
+                    ]
+                },
                 "vehicle_id": {
                     "type": "integer"
                 },
@@ -12082,6 +12121,60 @@
                     "items": {
                         "type": "integer"
                     }
+                }
+            }
+        },
+        "drivingscore.Trend": {
+            "type": "object",
+            "required": [
+                "average",
+                "change",
+                "dashcam",
+                "driving",
+                "highest",
+                "lowest"
+            ],
+            "properties": {
+                "average": {
+                    "description": "Average is rounded to one decimal.",
+                    "type": "number"
+                },
+                "change": {
+                    "description": "Change is the average of the second half of the days minus the average of\nthe first half, rounded to one decimal. Of 7 days the first 3 are the first half.",
+                    "type": "number"
+                },
+                "dashcam": {
+                    "type": "integer"
+                },
+                "driving": {
+                    "type": "integer"
+                },
+                "highest": {
+                    "$ref": "#/definitions/drivingscore.TrendDay"
+                },
+                "lowest": {
+                    "$ref": "#/definitions/drivingscore.TrendDay"
+                }
+            }
+        },
+        "drivingscore.TrendDay": {
+            "type": "object",
+            "required": [
+                "date",
+                "days",
+                "score"
+            ],
+            "properties": {
+                "date": {
+                    "description": "Date is the last day with this score.",
+                    "type": "string"
+                },
+                "days": {
+                    "description": "Days is how many days have this score.",
+                    "type": "integer"
+                },
+                "score": {
+                    "type": "number"
                 }
             }
         },

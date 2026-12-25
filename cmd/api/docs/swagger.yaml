@@ -1917,6 +1917,22 @@ definitions:
     - scored
     - weight
     type: object
+  drivingscore.Group:
+    properties:
+      count:
+        type: integer
+      key:
+        enum:
+        - driving
+        - dashcam
+        type: string
+      points:
+        type: number
+    required:
+    - count
+    - key
+    - points
+    type: object
   drivingscore.Incident:
     properties:
       actual_value:
@@ -2126,6 +2142,12 @@ definitions:
         type: array
       from:
         type: string
+      groups:
+        description: Groups are the totals of the events, always driving and then
+          dashcam.
+        items:
+          $ref: '#/definitions/drivingscore.Group'
+        type: array
       incidents:
         description: Incidents are the driver's alerts in the period, newest first.
           Only in the POST answer.
@@ -2145,6 +2167,11 @@ definitions:
         x-nullable: true
       to:
         type: string
+      trend:
+        allOf:
+        - $ref: '#/definitions/drivingscore.Trend'
+        description: Trend sums up Daily; left out unless days is sent, and without
+          a driver.
       vehicle_id:
         type: integer
       vehicle_ids:
@@ -2160,11 +2187,53 @@ definitions:
     - driver
     - events
     - from
+    - groups
     - license_plate
     - period
     - score
     - to
     - vehicle_id
+    type: object
+  drivingscore.Trend:
+    properties:
+      average:
+        description: Average is rounded to one decimal.
+        type: number
+      change:
+        description: |-
+          Change is the average of the second half of the days minus the average of
+          the first half, rounded to one decimal. Of 7 days the first 3 are the first half.
+        type: number
+      dashcam:
+        type: integer
+      driving:
+        type: integer
+      highest:
+        $ref: '#/definitions/drivingscore.TrendDay'
+      lowest:
+        $ref: '#/definitions/drivingscore.TrendDay'
+    required:
+    - average
+    - change
+    - dashcam
+    - driving
+    - highest
+    - lowest
+    type: object
+  drivingscore.TrendDay:
+    properties:
+      date:
+        description: Date is the last day with this score.
+        type: string
+      days:
+        description: Days is how many days have this score.
+        type: integer
+      score:
+        type: number
+    required:
+    - date
+    - days
+    - score
     type: object
   features.Def:
     properties:

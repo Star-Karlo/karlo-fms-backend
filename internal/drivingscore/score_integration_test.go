@@ -317,3 +317,48 @@ func TestScoreStaysWithTheDriverAfterTheOrderEnds(t *testing.T) {
 	}
 	t.Logf("1,200 events and 5,000 orders took %s", time.Since(began))
 }
+
+func TestTrendAndGroupsIntegration(t *testing.T) {
+	f, other := newFleet(t), newFleet(t)
+	ahmad, theirs := f.driver("Ahmad"), other.driver("Ahmad")
+	truck, theirTruck := f.truck("B 1 TRD", &ahmad), other.truck("B 1 TRD", &theirs)
+	other.alerts(theirTruck, theirs, "SOP_OVERSPEED", "2026-12-18 08:00:00", "2026-12-20 09:00:00")
+	ask := func(f fleet, truck int64, driver string, days int) Score {
+		t.Helper()
+		got, code := f.post(f.tenant, fmt.Sprintf(`{"vehicle_id":%d,"driver_master_data_id":"%s","days":%d,"orders":[]}`, truck, driver, days))
+		if code != http.StatusOK {
+			t.Fatalf("%d", code)
+		}
+		return got
+	}
+	md := fmt.Sprintf("md-%d-Ahmad", f.tenant)
+
+	got := ask(f, truck, md, 7)
+	if *got.Trend != (Trend{100, TrendDay{100, "2026-12-20", 7}, TrendDay{100, "2026-12-20", 7}, 0, 0, 0}) || got.Groups[0] != (Group{Key: "driving"}) || got.Groups[1] != (Group{Key: "dashcam"}) {
+		t.Errorf("no incident: %+v %+v", got.Trend, got.Groups)
+	}
+
+	f.alerts(truck, ahmad, "SOP_OVERSPEED", "2026-12-01 08:00:00", "2026-12-20 08:00:00", "2026-12-20 09:00:00")
+	f.alerts(truck, ahmad, "DMS_PHONE", "2026-12-20 10:00:00")
+	got = ask(f, truck, md, 7)
+	speed, phone := got.event("overspeed"), got.event("phone")
+	today := 100 - 2*speed.Weight - phone.Weight
+	if *got.Trend != (Trend{oneDecimal((600 + today) / 7), TrendDay{today, "2026-12-20", 1}, TrendDay{100, "2026-12-19", 6}, oneDecimal((300+today)/4 - 100), 2, 1}) {
+		t.Errorf("7 days: %+v", got.Trend)
+	}
+	if got.Groups[0] != (Group{"driving", 2, 2 * speed.Weight}) || got.Groups[1] != (Group{"dashcam", 1, phone.Weight}) || got.Groups[0].Points+got.Groups[1].Points != *got.Deduction {
+		t.Errorf("groups %+v, deduction %v", got.Groups, *got.Deduction)
+	}
+	if got = ask(f, truck, md, 30); got.Trend.Driving != 3 || got.Trend.Highest != (TrendDay{100, "2026-12-19", 28}) || got.Groups[0].Count != 2 {
+		t.Errorf("30 days: %+v, groups %+v", got.Trend, got.Groups)
+	}
+	if got = ask(other, theirTruck, fmt.Sprintf("md-%d-Ahmad", other.tenant), 7); got.Trend.Driving != 2 || got.Trend.Dashcam != 0 || got.Groups[0].Count != 1 {
+		t.Errorf("the other company: %+v, groups %+v", got.Trend, got.Groups)
+	}
+	if s := f.score(fmt.Sprintf("?vehicle_id=%d", truck)); s.Trend != nil || len(s.Groups) != 2 {
+		t.Errorf("without days: %+v", s)
+	}
+	if s := f.score(fmt.Sprintf("?vehicle_id=%d&days=7", f.truck("B 2 TRD", nil))); s.Trend != nil || len(s.Groups) != 2 {
+		t.Errorf("without a driver: %+v", s)
+	}
+}

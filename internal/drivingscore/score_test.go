@@ -77,3 +77,37 @@ func TestBand(t *testing.T) {
 		}
 	}
 }
+
+func TestTrend(t *testing.T) {
+	days := func(scores ...float64) []Day {
+		var out []Day
+		for i, s := range scores {
+			out = append(out, Day{Date: at(t, "2026-12-01 00:00:00").AddDate(0, 0, i).Format("2006-01-02"), Score: s, Driving: 2, Dashcam: 1})
+		}
+		return out
+	}
+	month := make([]float64, 30)
+	for i := range month {
+		month[i] = 100
+		if i < 15 {
+			month[i] = 90
+		}
+	}
+	for name, c := range map[string]struct {
+		scores []float64
+		want   Trend
+	}{
+		"no incident":            {[]float64{100, 100, 100, 100, 100, 100, 100}, Trend{100, TrendDay{100, "2026-12-07", 7}, TrendDay{100, "2026-12-07", 7}, 0, 14, 7}},
+		"one bad day":            {[]float64{100, 100, 100, 100, 100, 100, 93}, Trend{99, TrendDay{93, "2026-12-07", 1}, TrendDay{100, "2026-12-06", 6}, -1.8, 14, 7}},
+		"a tie for the best day": {[]float64{90, 98, 80, 98, 70, 85.5, 90}, Trend{87.4, TrendDay{70, "2026-12-05", 1}, TrendDay{98, "2026-12-04", 2}, -3.5, 14, 7}},
+		"30 days":                {month, Trend{95, TrendDay{90, "2026-12-15", 15}, TrendDay{100, "2026-12-30", 15}, 10, 60, 30}},
+		"a single day":           {[]float64{92}, Trend{92, TrendDay{92, "2026-12-01", 1}, TrendDay{92, "2026-12-01", 1}, 0, 2, 1}},
+	} {
+		if got := trend(days(c.scores...)); *got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, *got, c.want)
+		}
+	}
+	if trend(nil) != nil {
+		t.Error("a trend without days")
+	}
+}

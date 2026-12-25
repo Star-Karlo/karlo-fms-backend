@@ -32,8 +32,12 @@ type Score struct {
 	Band      *string   `json:"band" enums:"good,warning,bad" extensions:"x-nullable"`
 	// Events always holds the ten event types, in a fixed order.
 	Events []Event `json:"events"`
+	// Groups are the totals of the events, always driving and then dashcam.
+	Groups []Group `json:"groups"`
 	// Daily is left out unless days is sent, and empty without a driver.
 	Daily []Day `json:"daily,omitzero" validate:"optional"`
+	// Trend sums up Daily; left out unless days is sent, and without a driver.
+	Trend *Trend `json:"trend,omitempty" validate:"optional"`
 	// Incidents are the driver's alerts in the period, newest first. Only in the POST answer.
 	Incidents []Incident `json:"incidents,omitzero" validate:"optional"`
 	// VehicleIDs are the trucks with an alert saved with this driver in the time
@@ -66,6 +70,35 @@ type Event struct {
 	Weight  float64 `json:"weight"`
 	Count   int     `json:"count"`
 	Points  float64 `json:"points"`
+}
+
+// Group is what the event types of one group cost the driver in the period.
+type Group struct {
+	Key    string  `json:"key" enums:"driving,dashcam"`
+	Count  int     `json:"count"`
+	Points float64 `json:"points"`
+}
+
+// Trend sums up the daily scores.
+type Trend struct {
+	// Average is rounded to one decimal.
+	Average float64  `json:"average"`
+	Lowest  TrendDay `json:"lowest"`
+	Highest TrendDay `json:"highest"`
+	// Change is the average of the second half of the days minus the average of
+	// the first half, rounded to one decimal. Of 7 days the first 3 are the first half.
+	Change  float64 `json:"change"`
+	Driving int     `json:"driving"`
+	Dashcam int     `json:"dashcam"`
+}
+
+// TrendDay is the lowest or the highest daily score.
+type TrendDay struct {
+	Score float64 `json:"score"`
+	// Date is the last day with this score.
+	Date string `json:"date"`
+	// Days is how many days have this score.
+	Days int `json:"days"`
 }
 
 // Day is one day of the trend. Every day starts at 100.
@@ -274,6 +307,7 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, req Request, li
 				Scored: s.Scored, Weight: s.Weight, Count: counts[s.Key], Points: points(s, counts[s.Key]),
 			})
 		}
+		out.Groups = groups(out.Events)
 		if days > 0 {
 			out.Daily = []Day{}
 		}
@@ -291,6 +325,7 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, req Request, li
 		for i := range days {
 			out.Daily = append(out.Daily, dayOf(firstDay.AddDate(0, 0, i), events, settings))
 		}
+		out.Trend = trend(out.Daily)
 		return nil
 	})
 	if errors.Is(err, errNoDriver) {
