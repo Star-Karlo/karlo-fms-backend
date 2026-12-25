@@ -46,11 +46,22 @@ type CommandDTO struct {
 	Speak *bool   `json:"speak" extensions:"x-nullable"`
 	At    string  `json:"at"`
 	// Outcome: ok means that the camera platform accepted the command. Nothing
-	// reports that the sound was played or heard. waiting and expired are for a
-	// voice only: it expires when the camera stays offline.
-	Outcome   string  `json:"outcome" enums:"ok,offline,failed,waiting,expired"`
+	// reports that the sound was played or heard. waiting, expired and unknown
+	// are for a voice only: it expires when the camera stays offline, and it is
+	// unknown while the telemetry service, which knows if it still waits, does
+	// not answer.
+	Outcome   string  `json:"outcome" enums:"ok,offline,failed,waiting,expired,unknown"`
 	Error     *string `json:"error" extensions:"x-nullable"`
 	ActorName *string `json:"actor_name" extensions:"x-nullable"`
+}
+
+// CommandList is the history of one camera.
+type CommandList struct {
+	Items []CommandDTO `json:"items"`
+	Total int64        `json:"total"`
+	// CommandsKnown is false when the telemetry service did not answer: the
+	// texts and calls are then missing from items.
+	CommandsKnown bool `json:"commands_known"`
 }
 
 // camera returns the platform id of the caller's own dashcam. It is resolve with
@@ -173,16 +184,15 @@ const (
 // commands godoc
 //
 //	@Summary		Voice messages and calls sent to a dashcam
-//	@Description	Newest first. Recorded messages (`voice`) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known.
+//	@Description	Newest first. Recorded messages (`voice`) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known. When the telemetry service does not answer, `commands_known` is false and only the recorded messages are listed.
 //	@Tags			dashcams
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			id		path		int	true	"dashcam id"
 //	@Param			limit	query		int	false	"how many (default 20, max 100)"
-//	@Success		200		{object}	httpx.List[dashcam.CommandDTO]
+//	@Success		200		{object}	dashcam.CommandList
 //	@Failure		404		{object}	map[string]string
 //	@Failure		500		{object}	map[string]string
-//	@Failure		502		{object}	map[string]string
 //	@Router			/v1/dashcams/{id}/commands [get]
 func (h *Handler) commands(w http.ResponseWriter, r *http.Request) {
 	deviceID, ok := h.camera(w, r)
@@ -194,9 +204,9 @@ func (h *Handler) commands(w http.ResponseWriter, r *http.Request) {
 		limit = min(v, maxCommands)
 	}
 	rows, err := h.tel.DashcamCommands(r.Context(), deviceID, commandRows)
-	if err != nil {
-		telemetryError(w, err)
-		return
+	known := err == nil
+	if !known {
+		log.Printf("dashcam: history without texts and calls: %v", err)
 	}
 	tenant := auth.EffectiveTenant(r)
 	items := []CommandDTO{}
@@ -223,10 +233,15 @@ func (h *Handler) commands(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	items = append(items, voices...)
+	for _, v := range voices {
+		if !known && v.Outcome == "waiting" {
+			v.Outcome = "unknown"
+		}
+		items = append(items, v)
+	}
 	slices.SortStableFunc(items, func(a, b CommandDTO) int { return parseTime(b.At).Compare(parseTime(a.At)) })
 	items = items[:min(limit, len(items))]
-	httpx.JSON(w, http.StatusOK, httpx.List[CommandDTO]{Items: items, Total: int64(len(items))})
+	httpx.JSON(w, http.StatusOK, CommandList{Items: items, Total: int64(len(items)), CommandsKnown: known})
 }
 
 // voices are the newest recorded messages of the caller's company.

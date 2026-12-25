@@ -2180,7 +2180,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Newest first. Recorded messages (`voice`) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known.",
+                "description": "Newest first. Recorded messages (`voice`) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known. When the telemetry service does not answer, `commands_known` is false and only the recorded messages are listed.",
                 "produces": [
                     "application/json"
                 ],
@@ -2207,7 +2207,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO"
+                            "$ref": "#/definitions/dashcam.CommandList"
                         }
                     },
                     "404": {
@@ -2221,15 +2221,6 @@
                     },
                     "500": {
                         "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "502": {
-                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -11206,14 +11197,15 @@
                     ]
                 },
                 "outcome": {
-                    "description": "Outcome: ok means that the camera platform accepted the command. Nothing\nreports that the sound was played or heard. waiting and expired are for a\nvoice only: it expires when the camera stays offline.",
+                    "description": "Outcome: ok means that the camera platform accepted the command. Nothing\nreports that the sound was played or heard. waiting, expired and unknown\nare for a voice only: it expires when the camera stays offline, and it is\nunknown while the telemetry service, which knows if it still waits, does\nnot answer.",
                     "type": "string",
                     "enum": [
                         "ok",
                         "offline",
                         "failed",
                         "waiting",
-                        "expired"
+                        "expired",
+                        "unknown"
                     ]
                 },
                 "speak": {
@@ -11223,6 +11215,29 @@
                 "text": {
                     "type": "string",
                     "x-nullable": true
+                }
+            }
+        },
+        "dashcam.CommandList": {
+            "type": "object",
+            "required": [
+                "commands_known",
+                "items",
+                "total"
+            ],
+            "properties": {
+                "commands_known": {
+                    "description": "CommandsKnown is false when the telemetry service did not answer: the\ntexts and calls are then missing from items.",
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashcam.CommandDTO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -12752,24 +12767,6 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dashcam.ClipDTO"
-                    }
-                },
-                "total": {
-                    "type": "integer"
-                }
-            }
-        },
-        "github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO": {
-            "type": "object",
-            "required": [
-                "items",
-                "total"
-            ],
-            "properties": {
-                "items": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dashcam.CommandDTO"
                     }
                 },
                 "total": {

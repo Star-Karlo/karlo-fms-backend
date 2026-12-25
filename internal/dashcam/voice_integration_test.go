@@ -156,13 +156,13 @@ func TestSpeakAndCallIntegration(t *testing.T) {
 	w := do(reader, http.MethodGet, path(cam, "commands"), "")
 	want := `{"items":[` +
 		`{"id":9,"kind":"text","text":"Pak, istirahat","speak":true,"at":"2026-12-20T07:00:00Z","outcome":"failed","error":"camera busy","actor_name":"Rina Planner"},` +
-		`{"id":8,"kind":"intercom","text":null,"speak":null,"at":"2026-12-20T06:00:00Z","outcome":"ok","error":null,"actor_name":null}],"total":2}`
+		`{"id":8,"kind":"intercom","text":null,"speak":null,"at":"2026-12-20T06:00:00Z","outcome":"ok","error":null,"actor_name":null}],"total":2,"commands_known":true}`
 	if strings.TrimSpace(w.Body.String()) != want {
 		t.Errorf("commands: %d %s\nwant %s", w.Code, w.Body, want)
 	}
 	dbtest.Exec(t, pool, b.tenant, `UPDATE dashcams SET vss_device_id = $1`, a.device)
 	w = do(planner(b.tenant, "dispatch.incident.read"), http.MethodGet, path(foreignCam, "commands"), "")
-	if !strings.HasSuffix(strings.TrimSpace(w.Body.String()), `"total":1}`) || !strings.Contains(w.Body.String(), "Pesan B") {
+	if !strings.HasSuffix(strings.TrimSpace(w.Body.String()), `"total":1,"commands_known":true}`) || !strings.Contains(w.Body.String(), "Pesan B") {
 		t.Errorf("the other company of the camera: %d %s", w.Code, w.Body)
 	}
 	var l httpxList
@@ -183,8 +183,52 @@ func TestSpeakAndCallIntegration(t *testing.T) {
 	}
 	down = true
 	wantError(t, do(rina, http.MethodPost, path(cam, "speak"), `{"text":"x"}`), http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "")
-	for _, what := range []string{"intercom", "commands"} {
-		wantError(t, do(rina, http.MethodGet, path(cam, what), ""), http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "")
+	wantError(t, do(rina, http.MethodGet, path(cam, "intercom"), ""), http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "")
+	if w := do(rina, http.MethodGet, path(cam, "commands"), ""); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"items":[],"total":0,"commands_known":false}` {
+		t.Errorf("history while telemetry is down: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestHistoryWithoutTelemetryKeepsTheRecordingsIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a, b := newFleet(t, pool, "outage A"), newFleet(t, pool, "outage B")
+	for i, status := range []string{"done", "failed", "expired", "playing", "delivering"} {
+		dbtest.Exec(t, pool, a.tenant, `INSERT INTO dashcam_voice_messages (tenant_id, dashcam_id, vss_device_id, slot, status, created_by_name, created_at)
+SELECT $1, id, $2, $3, $4, 'Rina', $5::timestamptz FROM dashcams`, a.tenant, a.device, 34+i%2, status, fmt.Sprintf("2026-12-20T0%d:30:00Z", 5+i))
+	}
+	dbtest.Exec(t, pool, b.tenant, `UPDATE dashcams SET vss_device_id = $1`, a.device)
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	for name, answer := range map[string]http.HandlerFunc{
+		"down":     nil,
+		"an error": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) },
+		"slow":     func(http.ResponseWriter, *http.Request) { time.Sleep(300 * time.Millisecond) },
+		"no JSON":  func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			url := closed.URL
+			if answer != nil {
+				tel := httptest.NewServer(answer)
+				defer tel.Close()
+				url = tel.URL
+			}
+			do := voiceAPI(t, &Handler{pool: pool, tel: telemetry.NewClient(url, "", 100*time.Millisecond)})
+			for tenant, want := range map[int64]string{a.tenant: "unknown unknown expired failed ok", b.tenant: ""} {
+				cam := dbtest.QueryID(t, pool, tenant, `SELECT id FROM dashcams`)
+				w := do(planner(tenant, "dispatch.incident.read"), http.MethodGet, fmt.Sprintf("/v1/dashcams/%d/commands", cam), "")
+				var l CommandList
+				if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || w.Code != http.StatusOK || l.CommandsKnown {
+					t.Fatalf("%d %s", w.Code, w.Body)
+				}
+				got := []string{}
+				for _, c := range l.Items {
+					got = append(got, c.Outcome)
+				}
+				if strings.Join(got, " ") != want {
+					t.Errorf("outcomes %v, want %q", got, want)
+				}
+			}
+		})
 	}
 }
 
