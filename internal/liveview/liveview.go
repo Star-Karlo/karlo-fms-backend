@@ -866,10 +866,6 @@ func stopClusters(pts []TripPoint) []stopCluster {
 	return out
 }
 
-func joinStop(out []stopCluster, c stopCluster) []stopCluster {
-	if c.EndIdx > c.StartIdx {
-		for k := len(out) - 1; k >= 0 && c.Start.Sub(out[k].End) <= stopJoinGap; k-- {
-			prev := out[k]
 func stopAddress(pts []TripPoint) string {
 	best, seen := "", map[string]int{}
 	for _, p := range pts {
@@ -883,6 +879,10 @@ func stopAddress(pts []TripPoint) string {
 	return best
 }
 
+func joinStop(out []stopCluster, c stopCluster) []stopCluster {
+	if c.EndIdx > c.StartIdx {
+		for k := len(out) - 1; k >= 0 && c.Start.Sub(out[k].End) <= stopJoinGap; k-- {
+			prev := out[k]
 			if prev.EndIdx == prev.StartIdx || haversine(prev.Lat, prev.Lon, c.Lat, c.Lon)*1000 > stopRadiusM {
 				continue
 			}
@@ -910,6 +910,8 @@ func stopAddress(pts []TripPoint) string {
 //	@Param		idle_threshold	query	number	false	"minutes a stop must exceed to count as idle (default 120)"
 //	@Param		stop_edges		query	bool	false	"also look up to 12 hours outside the period: when a stop cut by it really began and ended, and whether a GPS gap at its start or end was only parking; costs at most 2 short GPS reads and never reads the archive"
 //	@Success	200	{object}	liveview.BehaviorResult
+//	@Failure	502	{object}	map[string]string	"the tracking service did not answer"
+//	@Failure	504	{object}	map[string]string	"the GPS read took longer than 55 seconds, as an old period can"
 //	@Router		/v1/vehicles/{vehicle_id}/behavior [get]
 func (h *Handler) behavior(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "vehicle_id"), 10, 64)
@@ -933,13 +935,22 @@ func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) 
 
 	res, err := h.svc.Behavior(r.Context(), auth.EffectiveTenant(r), id, from, to, limit, idleThreshold)
 	if err != nil {
-		httpx.Error(w, http.StatusBadGateway, "history unavailable: "+err.Error())
+		httpx.Error(w, historyStatus(err), "history unavailable: "+err.Error())
 		return
 	}
 	if q.Get("stop_edges") == "true" {
 		h.svc.findStopEdges(r.Context(), auth.EffectiveTenant(r), id, res, from, to, time.Now(), h.hotDays)
 	}
 	httpx.JSON(w, http.StatusOK, res)
+}
+
+// historyStatus tells a read that ran out of time, usually one of the archive,
+// from a tracking service that is down.
+func historyStatus(err error) int {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return http.StatusGatewayTimeout
+	}
+	return http.StatusBadGateway
 }
 
 // behaviorThresholds reads the overspeed limit (km/h, default 60) and the idle
@@ -977,6 +988,9 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 	})
 	cfg := s.behaviorConfig(ctx, tenantID, vehicleID)
 	markCutStops(res.Stops, pts, from, to)
+	if periodPoints(from, to) == 0 {
+		res.GPSGaps = gpsGaps(pts, from, to, time.Now())
+	}
 	res.HullNo, res.LicensePlate = cfg.HullNo, cfg.LicensePlate
 	res.FuelRatioKmpl, res.FuelTankLiters = cfg.FuelRatioKmpl, cfg.FuelTankLiters
 	s.trueUpFromRollup(ctx, tenantID, vehicleID, from, to, pts, &res)
@@ -988,9 +1002,6 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceAt func(lat, lon float64) string) BehaviorResult {
 	// Harsh thresholds (km/h per second). Only trusted when samples are close in
 	// time — GPS history is downsampled, so far-apart points are skipped.
-	if periodPoints(from, to) == 0 {
-		res.GPSGaps = gpsGaps(pts, from, to, time.Now())
-	}
 	const harshAccel, harshBrake, maxGapSec = 10.0, -12.0, 30.0
 	res := BehaviorResult{OverspeedLimit: limit, IdleThreshold: idleThreshold, Events: []BehaviorEvent{}, Stops: []IdleStop{}}
 	var movingSum float64
@@ -1495,7 +1506,7 @@ func (h *Handler) historyFor(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	points, err := h.svc.HistoryFrom(r.Context(), auth.EffectiveTenant(r), id, from, to, maxPoints, src)
 	if err != nil {
-		httpx.Error(w, http.StatusBadGateway, "history unavailable: "+err.Error())
+		httpx.Error(w, historyStatus(err), "history unavailable: "+err.Error())
 		return
 	}
 	// Annotate each point with an overspeed flag and its stop dwell.

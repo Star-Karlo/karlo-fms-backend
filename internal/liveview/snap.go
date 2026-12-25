@@ -101,6 +101,7 @@ type SnappedHistory struct {
 //	@Success		200			{object}	liveview.SnappedHistory
 //	@Failure		400			{object}	map[string]string
 //	@Failure		503			{object}	map[string]string
+//	@Failure		504			{object}	map[string]string
 //	@Router			/v1/vehicles/{vehicle_id}/history/snapped [get]
 func (h *Handler) snapHistory(w http.ResponseWriter, r *http.Request) {
 	if h.matcher == nil {
@@ -130,7 +131,7 @@ func (h *Handler) snapHistory(w http.ResponseWriter, r *http.Request) {
 	// matcher splits the trace into consecutive chunks instead.
 	points, err := h.svc.History(r.Context(), auth.EffectiveTenant(r), vehicleID, from, to, 0)
 	if err != nil {
-		httpx.Error(w, http.StatusBadGateway, err.Error())
+		httpx.Error(w, historyStatus(err), err.Error())
 		return
 	}
 

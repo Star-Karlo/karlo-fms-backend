@@ -3392,6 +3392,14 @@ definitions:
       fuel_tank_liters:
         type: number
         x-nullable: true
+      gps_gaps:
+        description: |-
+          GPSGaps are the times without a GPS point for over 10 minutes, except
+          where the truck stood at one place. Left out for a period over 7 days,
+          whose points are sampled.
+        items:
+          $ref: '#/definitions/liveview.GPSGap'
+        type: array
       hull_no:
         description: HullNo is the truck's hull number (nomor lambung) as set on the
           vehicle. Null when none is set.
@@ -3543,6 +3551,14 @@ definitions:
       fuel_tank_liters:
         type: number
         x-nullable: true
+      gps_gaps:
+        description: |-
+          GPSGaps are the times without a GPS point for over 10 minutes, except
+          where the truck stood at one place. Left out for a period over 7 days,
+          whose points are sampled.
+        items:
+          $ref: '#/definitions/liveview.GPSGap'
+        type: array
       hull_no:
         description: HullNo is the truck's hull number (nomor lambung) as set on the
           vehicle. Null when none is set.
@@ -4114,8 +4130,49 @@ definitions:
     - used_liters
     - used_pct
     type: object
+  liveview.GPSGap:
+    properties:
+      after:
+        $ref: '#/definitions/liveview.GapPlace'
+      before:
+        allOf:
+        - $ref: '#/definitions/liveview.GapPlace'
+        description: |-
+          Before and After are the last place seen before the gap and the first one
+          after it. Left out at the start and the end of the period.
+      end_time:
+        type: string
+      maybe_parked:
+        description: |-
+          MaybeParked is true for a gap at the start or end of the period when the
+          engine was off, or not known, at the GPS point next to it and no point
+          outside the period says where the truck was.
+        type: boolean
+      start_time:
+        type: string
+    required:
+    - end_time
+    - start_time
+    type: object
+  liveview.GapPlace:
+    properties:
+      address:
+        type: string
+      lat:
+        type: number
+      lon:
+        type: number
+    required:
+    - lat
+    - lon
+    type: object
   liveview.IdleStop:
     properties:
+      address:
+        description: |-
+          Address is the street and district most GPS points of the stop carry.
+          Left out when none carries one.
+        type: string
       cut_end:
         type: boolean
       cut_start:
@@ -12921,9 +12978,9 @@ paths:
         in: query
         name: idle_threshold
         type: number
-      - description: also find when a stop cut by the period really began and ended,
-          up to 12 hours outside it; costs at most 2 short GPS reads and never reads
-          the archive
+      - description: 'also look up to 12 hours outside the period: when a stop cut
+          by it really began and ended, and whether a GPS gap at its start or end
+          was only parking; costs at most 2 short GPS reads and never reads the archive'
         in: query
         name: stop_edges
         type: boolean
@@ -12934,6 +12991,19 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/liveview.BehaviorResult'
+        "502":
+          description: the tracking service did not answer
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: the GPS read took longer than 55 seconds, as an old period
+            can
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Per-vehicle driving behavior (overspeed + harsh accel/brake) from GPS
@@ -13078,6 +13148,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "504":
+          description: Gateway Timeout
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Actual fuel used over a trip (from the fuel-level sensor)
@@ -13176,6 +13252,12 @@ paths:
             type: object
         "503":
           description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: Gateway Timeout
           schema:
             additionalProperties:
               type: string

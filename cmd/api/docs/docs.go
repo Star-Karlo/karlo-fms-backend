@@ -8284,7 +8284,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "also find when a stop cut by the period really began and ended, up to 12 hours outside it; costs at most 2 short GPS reads and never reads the archive",
+                        "description": "also look up to 12 hours outside the period: when a stop cut by it really began and ended, and whether a GPS gap at its start or end was only parking; costs at most 2 short GPS reads and never reads the archive",
                         "name": "stop_edges",
                         "in": "query"
                     }
@@ -8294,6 +8294,24 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/liveview.BehaviorResult"
+                        }
+                    },
+                    "502": {
+                        "description": "the tracking service did not answer",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "the GPS read took longer than 55 seconds, as an old period can",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -8494,6 +8512,15 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -8619,6 +8646,15 @@ const docTemplate = `{
                     },
                     "503": {
                         "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -13745,6 +13781,13 @@ const docTemplate = `{
                     "type": "number",
                     "x-nullable": true
                 },
+                "gps_gaps": {
+                    "description": "GPSGaps are the times without a GPS point for over 10 minutes, except\nwhere the truck stood at one place. Left out for a period over 7 days,\nwhose points are sampled.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.GPSGap"
+                    }
+                },
                 "hull_no": {
                     "description": "HullNo is the truck's hull number (nomor lambung) as set on the vehicle. Null when none is set.",
                     "type": "string",
@@ -13894,6 +13937,13 @@ const docTemplate = `{
                 "fuel_tank_liters": {
                     "type": "number",
                     "x-nullable": true
+                },
+                "gps_gaps": {
+                    "description": "GPSGaps are the times without a GPS point for over 10 minutes, except\nwhere the truck stood at one place. Left out for a period over 7 days,\nwhose points are sampled.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.GPSGap"
+                    }
                 },
                 "hull_no": {
                     "description": "HullNo is the truck's hull number (nomor lambung) as set on the vehicle. Null when none is set.",
@@ -14546,6 +14596,54 @@ const docTemplate = `{
                 }
             }
         },
+        "liveview.GPSGap": {
+            "type": "object",
+            "required": [
+                "end_time",
+                "start_time"
+            ],
+            "properties": {
+                "after": {
+                    "$ref": "#/definitions/liveview.GapPlace"
+                },
+                "before": {
+                    "description": "Before and After are the last place seen before the gap and the first one\nafter it. Left out at the start and the end of the period.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/liveview.GapPlace"
+                        }
+                    ]
+                },
+                "end_time": {
+                    "type": "string"
+                },
+                "maybe_parked": {
+                    "description": "MaybeParked is true for a gap at the start or end of the period when the\nengine was off, or not known, at the GPS point next to it and no point\noutside the period says where the truck was.",
+                    "type": "boolean"
+                },
+                "start_time": {
+                    "type": "string"
+                }
+            }
+        },
+        "liveview.GapPlace": {
+            "type": "object",
+            "required": [
+                "lat",
+                "lon"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "lat": {
+                    "type": "number"
+                },
+                "lon": {
+                    "type": "number"
+                }
+            }
+        },
         "liveview.IdleStop": {
             "type": "object",
             "required": [
@@ -14557,6 +14655,10 @@ const docTemplate = `{
                 "start_time"
             ],
             "properties": {
+                "address": {
+                    "description": "Address is the street and district most GPS points of the stop carry.\nLeft out when none carries one.",
+                    "type": "string"
+                },
                 "cut_end": {
                     "type": "boolean"
                 },

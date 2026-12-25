@@ -604,6 +604,7 @@ type FuelTrip struct {
 //	@Failure		404	{object}	map[string]string
 //	@Failure		500	{object}	map[string]string
 //	@Failure		502	{object}	map[string]string
+//	@Failure		504	{object}	map[string]string
 //	@Router			/v1/vehicles/{vehicle_id}/fuel-trip [get]
 func (h *Handler) fuelTrip(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "vehicle_id"), 10, 64)
@@ -630,7 +631,7 @@ func (h *Handler) fuelTripFor(w http.ResponseWriter, r *http.Request, id int64) 
 	case errors.Is(err, errVehicleNotFound):
 		httpx.ErrorCode(w, http.StatusNotFound, "VEHICLE_NOT_FOUND", "", err.Error())
 	case errors.Is(err, errTelemetry):
-		httpx.ErrorCode(w, http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "", "fuel trip unavailable: "+err.Error())
+		httpx.ErrorCode(w, historyStatus(err), "TELEMETRY_UNAVAILABLE", "", "fuel trip unavailable: "+err.Error())
 	default:
 		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", "fuel trip failed: "+err.Error())
 	}
