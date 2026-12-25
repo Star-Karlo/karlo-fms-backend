@@ -585,7 +585,8 @@ type FuelTrip struct {
 	Note string `json:"note,omitempty" validate:"optional"`
 
 	idleSec, movingSec float64
-	balanceFailed      bool // the tank balance came out below zero
+	dailyKm            *float64 // from the daily totals, for a sampled period
+	balanceFailed      bool     // the tank balance came out below zero
 }
 
 // fuelTrip godoc
@@ -670,9 +671,14 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		return out, nil
 	}
 
-	all, err := s.tel.History(ctx, *imei, from.Add(-fuelLookback), to, fuelTripFields, 5000)
+	all, err := s.tel.History(ctx, *imei, from.Add(-fuelLookback), to, fuelTripFields, periodPoints(from, to))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errTelemetry, err)
+	}
+	if periodPoints(from, to) > 0 {
+		if km, _, ok := s.dailyTotals(ctx, *imei, from, to); ok {
+			out.dailyKm = &km
+		}
 	}
 	fuelFromPoints(out, *imei, all, from, to, rules, func(cands []riseCandidate) []RefuelEvent {
 		return s.promoteAtStations(ctx, tenantID, cands)
@@ -687,17 +693,23 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, to time.Time, rules sop.Settings, promote func([]riseCandidate) []RefuelEvent) {
 	tank, ratio, price := out.TankLiters, out.FuelRatioKmpl, rules.FuelPricePerLitre
 	hasTank := tank != nil && *tank > 0
+	inWindow := func(ps []telemetry.Position) []telemetry.Position {
+		return ps[sort.Search(len(ps), func(i int) bool { return !ps[i].Time.Before(from) }):]
+	}
+	out.DistanceKm = trackKm(trackerPoints(inWindow(all)))
+	if out.dailyKm != nil {
+		out.DistanceKm = *out.dailyKm
+	}
 	all = telemetry.FilterTeleports(all)
 	// Everything but the fuel series is about the window alone.
-	ps := all[sort.Search(len(all), func(i int) bool { return !all[i].Time.Before(from) }):]
+	ps := inWindow(all)
 
 	out.Points = len(ps)
 
-	// Distance from the GPS track, and operating time from ignition + speed.
+	// Operating time from ignition + speed.
 	// Time is summed over the gaps BETWEEN consecutive fixes; a gap longer than
 	// maxTripGapSec is treated as offline (parked, not reporting) and skipped so
 	// an overnight stop doesn't inflate engine hours.
-	var lastLat, lastLon *float64
 	var engineSec, idleSec, movingSec float64
 	// Fuel burned from the ECU's instantaneous fuel-rate (L/h), integrated over
 	// engine-on time. This is the OBD path: vehicles that report "Fuel Rate" but
@@ -706,12 +718,6 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 	var rateLiters float64
 	for i := range ps {
 		p := ps[i]
-		if p.Lat != nil && p.Lon != nil {
-			if lastLat != nil {
-				out.DistanceKm += haversine(*lastLat, *lastLon, *p.Lat, *p.Lon)
-			}
-			lastLat, lastLon = p.Lat, p.Lon
-		}
 		if i > 0 && p.Ignition != nil && *p.Ignition {
 			dt := p.Time.Sub(ps[i-1].Time).Seconds()
 			if dt > 0 && dt <= maxTripGapSec {
@@ -727,7 +733,6 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 			}
 		}
 	}
-	out.DistanceKm = round1(out.DistanceKm)
 	out.idleSec, out.movingSec = idleSec, movingSec
 	if engineSec > 0 {
 		out.EngineHours = ptrF(round1(engineSec / 3600))

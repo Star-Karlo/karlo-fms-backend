@@ -1,0 +1,73 @@
+package liveview
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/karlo/fms-backend/internal/sop"
+	"github.com/karlo/fms-backend/internal/telemetry"
+)
+
+func TestBothReportsGiveOneKmForAPeriod(t *testing.T) {
+	from := time.Date(2026, 12, 22, 0, 0, 0, 0, wib)
+	to := from.AddDate(0, 0, 3)
+	pos := func(at time.Time, lat, lon float64, speed *float64) telemetry.Position {
+		return telemetry.Position{Time: at, Lat: &lat, Lon: &lon, Speed: speed}
+	}
+	fast := 60.0
+	morning := from.Add(8 * time.Hour)
+	cases := []struct {
+		name string
+		all  []telemetry.Position
+		want float64
+	}{
+		{"no GPS", nil, 0},
+		{"one point", []telemetry.Position{pos(morning, -6.3, 107.3, &fast)}, 0},
+		{"more than 3 km between two points", []telemetry.Position{
+			pos(morning, -6.3, 107.30, &fast), pos(morning.Add(5*time.Minute), -6.3, 107.35, &fast)}, 5.5},
+		{"a silence of a day", []telemetry.Position{
+			pos(morning, -6.3, 107.30, &fast), pos(morning.Add(26*time.Hour), -6.3, 107.35, &fast)}, 5.5},
+		{"a point without a speed", []telemetry.Position{
+			pos(morning, -6.3, 107.30, &fast), pos(morning.Add(time.Minute), -6.3, 107.31, nil), pos(morning.Add(2*time.Minute), -6.3, 107.32, &fast)}, 2.2},
+		{"points before the period do not count", []telemetry.Position{
+			pos(from.Add(-time.Minute), -6.3, 107.0, &fast), pos(from, -6.3, 107.30, &fast), pos(from.Add(5*time.Minute), -6.3, 107.31, &fast)}, 1.1},
+	}
+	for _, c := range cases {
+		fuel := &FuelTrip{}
+		fuelFromPoints(fuel, "", c.all, from, to, sop.Settings{}, func([]riseCandidate) []RefuelEvent { return nil })
+		var window []telemetry.Position
+		for _, p := range c.all {
+			if !p.Time.Before(from) {
+				window = append(window, p)
+			}
+		}
+		beh := behaviorFromPoints(trackerPoints(window), 60, 30, func(float64, float64) string { return "" })
+		if fuel.DistanceKm != c.want || beh.Summary.DistanceKm != c.want {
+			t.Errorf("%s: fuel %v, behavior %v, want %v", c.name, fuel.DistanceKm, beh.Summary.DistanceKm, c.want)
+		}
+	}
+}
+
+func TestDailyTotalsOnlyForWholeDays(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "history") {
+			t.Error("the daily totals must not read GPS")
+		}
+		_, _ = w.Write([]byte(`[{"imei":"1","day":"2026-11-01","distance_km":100},{"imei":"1","day":"2026-11-02","distance_km":20.04},{"imei":"2","day":"2026-11-02","distance_km":7}]`))
+	}))
+	defer srv.Close()
+	s := NewService(nil, telemetry.NewClient(srv.URL, "", time.Second))
+	from := time.Date(2026, 11, 1, 0, 0, 0, 0, wib)
+	if km, _, ok := s.dailyTotals(t.Context(), "1", from, from.AddDate(0, 0, 30)); !ok || km != 120 {
+		t.Errorf("30 whole days: %v %v, want 120", km, ok)
+	}
+	if _, _, ok := s.dailyTotals(t.Context(), "1", from.Add(time.Hour), from.AddDate(0, 0, 30)); ok {
+		t.Error("a period that starts at 01:00 has no daily total")
+	}
+	if periodPoints(from, from.AddDate(0, 0, 7)) != 0 || periodPoints(from, from.AddDate(0, 0, 8)) != 5000 {
+		t.Error("up to 7 days every point is read, longer is sampled")
+	}
+}

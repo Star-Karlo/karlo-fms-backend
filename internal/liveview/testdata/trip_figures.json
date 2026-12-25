@@ -35,7 +35,7 @@
    "idle_threshold_min": 10,
    "summary": {
     "points": 40,
-    "distance_km": 94.5,
+    "distance_km": 96.2,
     "max_speed": 90,
     "avg_moving_speed": 70,
     "overspeed_count": 20,
@@ -237,9 +237,9 @@
   },
   "history_sha256": "7ecb1c90318bd8e90aaf215f67946fa97ba8c3badaaead9ef65a8299555062fb",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  },
  "engine off": {
@@ -311,9 +311,9 @@
   },
   "history_sha256": "339f84334272e38124c1373571b91b11bf9983e42c627ee47bc3d03b7707abb3",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  },
  "fuel rate only": {
@@ -385,9 +385,9 @@
   },
   "history_sha256": "8568b371bfc9712c4c13c5034ee05aa45348f7b90dd145b25f8bc3884edd5fc5",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  },
  "no fuel sensor": {
@@ -459,9 +459,9 @@
   },
   "history_sha256": "8568b371bfc9712c4c13c5034ee05aa45348f7b90dd145b25f8bc3884edd5fc5",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  },
  "no points": {
@@ -521,9 +521,9 @@
   },
   "history_sha256": "4bf7c8639bc34bbbae5aef4aba3c724f9a425cbdc0416ab6384f7745ae1acb96",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  },
  "no tank size": {
@@ -595,9 +595,9 @@
   },
   "history_sha256": "0ecac1899dca399af1c490727732e8f71208d3908e69588af9848914760b2add",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  },
  "period starts inside the trip": {
@@ -668,9 +668,9 @@
   },
   "history_sha256": "eeafc1e1523094a7b33d11f778afdcbc13541425e774030f08f272264afb0a34",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:16:30Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:16:30Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:16:30Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:16:30Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:16:30Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:16:30Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  },
  "real truck, December, part of a day": {
@@ -841,9 +841,9 @@
   },
   "history_sha256": "6d4160045915bf1a2ee68bbfa19d8ddce4f30f0e959283c7a76a62a69d53218b",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-12T17:30:00Z&max_points=5000&to=2026-12-14T08:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-13T05:30:00Z&max_points=5000&to=2026-12-14T08:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-13T05:30:00Z&max_points=2000&to=2026-12-14T08:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-12T17:30:00Z\u0026limit=10000\u0026to=2026-12-14T08:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-13T05:30:00Z\u0026limit=10000\u0026to=2026-12-14T08:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-13T05:30:00Z\u0026max_points=2000\u0026to=2026-12-14T08:00:00Z"
   ]
  },
  "real truck, December, whole days": {
@@ -922,8 +922,8 @@
    "idle_threshold_min": 10,
    "summary": {
     "points": 2847,
-    "distance_km": 512.3,
-    "max_speed": 91,
+    "distance_km": 593.1,
+    "max_speed": 58,
     "avg_moving_speed": 28.98978102189781,
     "overspeed_count": 0,
     "harsh_accel": 0,
@@ -935,7 +935,7 @@
      "rest": 2237.5,
      "unknown": 296.4
     },
-    "distance_source": "rollup",
+    "distance_source": "track",
     "sample_gap_s": 90,
     "events_sampled": true
    },
@@ -1131,10 +1131,9 @@
   },
   "history_sha256": "a2280823b7d9da586acbaa01ad38ad4f33e137fc8f6f5e18c799da1d5cfbf0b2",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-12T05:00:00Z&max_points=5000&to=2026-12-15T16:59:59Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-12T17:00:00Z&max_points=5000&to=2026-12-15T16:59:59Z",
-   "/v1/stats/daily?from=2026-12-13&to=2026-12-15",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-12T17:00:00Z&max_points=2000&to=2026-12-15T16:59:59Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-12T05:00:00Z\u0026limit=10000\u0026to=2026-12-15T16:59:59Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-12T17:00:00Z\u0026limit=10000\u0026to=2026-12-15T16:59:59Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-12T17:00:00Z\u0026max_points=2000\u0026to=2026-12-15T16:59:59Z"
   ]
  },
  "real truck, October": {
@@ -1252,9 +1251,9 @@
   },
   "history_sha256": "44e8ef833a5fbc97d2937091be71fb160a6bfd9004ce14a301461f8124f342cb",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-10-26T00:00:00Z&max_points=5000&to=2026-10-27T02:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-10-26T12:00:00Z&max_points=5000&to=2026-10-27T02:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-10-26T12:00:00Z&max_points=2000&to=2026-10-27T02:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-10-26T00:00:00Z\u0026limit=10000\u0026to=2026-10-27T02:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-10-26T12:00:00Z\u0026limit=10000\u0026to=2026-10-27T02:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-10-26T12:00:00Z\u0026max_points=2000\u0026to=2026-10-27T02:00:00Z"
   ]
  },
  "refuel in several rises": {
@@ -1339,9 +1338,9 @@
   },
   "history_sha256": "98501848311dd8ffaa8c7be004f8cf0f692ba3a13e4fcec08ed59163e9902261",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  },
  "theft": {
@@ -1423,9 +1422,9 @@
   },
   "history_sha256": "0ecac1899dca399af1c490727732e8f71208d3908e69588af9848914760b2add",
   "reads": [
-   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata&from=2026-12-09T15:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=5000&to=2026-12-10T09:00:00Z",
-   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi&from=2026-12-10T03:00:00Z&max_points=2000&to=2026-12-10T09:00:00Z"
+   "/v1/history/IMEI?fields=lat,lon,speed,time,ignition,jalan,kota,provinsi,metadata\u0026from=2026-12-09T15:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026limit=10000\u0026to=2026-12-10T09:00:00Z",
+   "/v1/history/IMEI?fields=lat,lon,speed,bearing,ignition,time,jalan,kecamatan,kota,provinsi\u0026from=2026-12-10T03:00:00Z\u0026max_points=2000\u0026to=2026-12-10T09:00:00Z"
   ]
  }
 }

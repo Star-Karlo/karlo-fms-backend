@@ -658,9 +658,8 @@ type BehaviorSummary struct {
 
 	// How much of the track these figures were actually derived from.
 	//
-	// The panel offers windows up to "custom", and the track is capped at
-	// 5,000 points however long the window is. Over a day that is 17-second
-	// resolution and everything below is exact; over 52 days it is one point
+	// Up to 7 days every GPS point is read and everything below is exact. A
+	// longer window is capped at 5,000 points; over 52 days that is one point
 	// every 15 minutes, and walking THAT recovers about a quarter of the real
 	// distance while counting almost no harsh events — silently, with the
 	// same confident tiles. These fields are what let the answer say so.
@@ -935,7 +934,7 @@ func (s *Service) Behavior(ctx context.Context, tenantID, vehicleID int64, from,
 // Without the address fields, events carry no address and a short stop on a
 // road is never traffic.
 func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from, to time.Time, limit, idleThreshold float64, fields []string) (*BehaviorResult, error) {
-	pts, err := s.historyFrom(ctx, tenantID, vehicleID, from, to, 5000, SourceAuto, fields)
+	pts, err := s.historyFrom(ctx, tenantID, vehicleID, from, to, periodPoints(from, to), SourceAuto, fields)
 	if err != nil {
 		return nil, err
 	}
@@ -991,14 +990,11 @@ func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceA
 				}
 			}
 		}
-		if i > 0 && p.Lat != nil && p.Lon != nil && pts[i-1].Lat != nil && pts[i-1].Lon != nil {
-			res.Summary.DistanceKm += haversine(*pts[i-1].Lat, *pts[i-1].Lon, *p.Lat, *p.Lon)
-		}
 	}
 	if movingN > 0 {
 		res.Summary.AvgMovingSpeed = movingSum / float64(movingN)
 	}
-	res.Summary.DistanceKm = math.Round(res.Summary.DistanceKm*10) / 10
+	res.Summary.DistanceKm = trackKm(pts)
 
 	// Idle stops: clusters that sat longer than the threshold, each with a reason.
 	res.Summary.IdleByReason = map[string]float64{}
@@ -1021,7 +1017,38 @@ func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceA
 	return res
 }
 
+// exactPeriod is the longest period whose figures use every GPS point. A longer
+// one is sampled, and its km comes from the daily totals when it is whole days.
+const exactPeriod = 7 * 24 * time.Hour
+
+// periodPoints is how many points to ask for; 0 asks for all of them.
+func periodPoints(from, to time.Time) int {
+	if to.Sub(from) <= exactPeriod {
+		return 0
+	}
+	return 5000
+}
+
+// trackKm is the distance of a period: straight lines from each GPS point to
+// the next, a GPS silence included.
+func trackKm(pts []TripPoint) float64 {
+	var km float64
+	var last *TripPoint
+	for i := range pts {
+		p := &pts[i]
+		if p.Lat == nil || p.Lon == nil {
+			continue
+		}
+		if last != nil {
+			km += haversine(*last.Lat, *last.Lon, *p.Lat, *p.Lon)
+		}
+		last = p
+	}
+	return math.Round(km*10) / 10
+}
+
 // trueUpFromRollup replaces the two figures a sampled track cannot measure.
+// A period of up to exactPeriod is not sampled and keeps its own.
 //
 // Distance walked over a downsampled track is a straight line between points
 // that were minutes apart, so it cuts every corner and every detour: measured
@@ -1047,11 +1074,7 @@ func (s *Service) trueUpFromRollup(ctx context.Context, tenantID, vehicleID int6
 	// beyond that the counts are a floor, not a measurement.
 	res.Summary.EventsSampled = res.Summary.SampleGapS > 30
 
-	if s.tel == nil {
-		return
-	}
-	first, last, ok := rollupDays(from, to, time.Now())
-	if !ok {
+	if s.tel == nil || periodPoints(from, to) == 0 {
 		return
 	}
 	var imei string
@@ -1065,11 +1088,28 @@ func (s *Service) trueUpFromRollup(ctx context.Context, tenantID, vehicleID int6
 	if imei == "" {
 		return
 	}
-	days, err := s.dailyStats(ctx, first, last)
-	if err != nil {
+	km, maxSpeed, ok := s.dailyTotals(ctx, imei, from, to)
+	if !ok {
 		return
 	}
-	var km, maxSpeed float64
+	res.Summary.DistanceKm = km
+	if maxSpeed > res.Summary.MaxSpeed {
+		res.Summary.MaxSpeed = maxSpeed
+	}
+	res.Summary.DistanceSource = "rollup"
+}
+
+// dailyTotals adds up the daily totals of a tracker, or ok=false when the period
+// is not whole days or has none.
+func (s *Service) dailyTotals(ctx context.Context, imei string, from, to time.Time) (km, maxSpeed float64, ok bool) {
+	first, last, ok := rollupDays(from, to, time.Now())
+	if !ok {
+		return 0, 0, false
+	}
+	days, err := s.dailyStats(ctx, first, last)
+	if err != nil {
+		return 0, 0, false
+	}
 	var found bool
 	for _, d := range days {
 		if d.IMEI != imei {
@@ -1081,14 +1121,7 @@ func (s *Service) trueUpFromRollup(ctx context.Context, tenantID, vehicleID int6
 			maxSpeed = *d.MaxSpeed
 		}
 	}
-	if !found {
-		return
-	}
-	res.Summary.DistanceKm = math.Round(km*10) / 10
-	if maxSpeed > res.Summary.MaxSpeed {
-		res.Summary.MaxSpeed = maxSpeed
-	}
-	res.Summary.DistanceSource = "rollup"
+	return math.Round(km*10) / 10, maxSpeed, found
 }
 
 // rollupDays returns the local dates whose rollup rows exactly cover
