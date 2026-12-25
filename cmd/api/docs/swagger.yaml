@@ -547,8 +547,6 @@ definitions:
       checked_at:
         type: string
         x-nullable: true
-    required:
-    - checked_at
     type: object
   alert.VehCount:
     properties:

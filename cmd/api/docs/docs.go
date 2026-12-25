@@ -9938,9 +9938,6 @@ const docTemplate = `{
         },
         "alert.SeenCheck": {
             "type": "object",
-            "required": [
-                "checked_at"
-            ],
             "properties": {
                 "checked_at": {
                     "type": "string",

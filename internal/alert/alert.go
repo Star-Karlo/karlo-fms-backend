@@ -115,7 +115,7 @@ type CheckRequest struct {
 
 // SeenCheck names a follow-up by its time, nil for none.
 type SeenCheck struct {
-	CheckedAt *time.Time `json:"checked_at" extensions:"x-nullable"`
+	CheckedAt *time.Time `json:"checked_at" validate:"optional" extensions:"x-nullable"`
 }
 
 // ChangedError refuses a follow-up because another one was saved first.
