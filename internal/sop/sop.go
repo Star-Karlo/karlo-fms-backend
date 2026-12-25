@@ -77,6 +77,7 @@ type Sensors struct {
 // EventSetting is how one event type counts for the company.
 type EventSetting struct {
 	Key    string  `json:"key"`
+	Name   string  `json:"name" readonly:"true"`
 	Group  string  `json:"group"` // driving | dashcam
 	Active bool    `json:"active"`
 	Scored bool    `json:"scored"`
@@ -120,7 +121,7 @@ const fallbackPrice = 6800.0
 func eventsFrom(rows []store.CompanyEventSetting) []EventSetting {
 	out := make([]EventSetting, 0, len(eventTypes))
 	for _, t := range eventTypes {
-		e := EventSetting{Key: t.key, Group: t.group, Active: true, Scored: t.scored, Weight: t.weight}
+		e := EventSetting{Key: t.key, Name: t.name, Group: t.group, Active: true, Scored: t.scored, Weight: t.weight}
 		for _, r := range rows {
 			if r.EventKey == t.key {
 				e.Active, e.Scored, e.Weight, e.RecordingS = r.Active, r.Scored, numF(r.Weight), r.RecordingS

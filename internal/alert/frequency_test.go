@@ -27,3 +27,21 @@ func TestLabelFor_Frequency(t *testing.T) {
 		t.Fatalf("LabelFor unknown = %q", got)
 	}
 }
+
+func TestIndonesianName(t *testing.T) {
+	str := func(s string) *string { return &s }
+	for _, c := range []struct {
+		code, stored *string
+		want         string
+	}{
+		{str("HARSH_BRAKING"), str("Harsh Braking / Sudden Deceleration (0.55 g)"), "Perlambatan Mendadak (0.55 g)"},
+		{str("HARSH_BRAKING"), nil, "Perlambatan Mendadak"},
+		{str("SOP_OVERSPEED"), str("Too fast"), "Melebihi Batas Kecepatan SOP"},
+		{str("NOT_KNOWN"), str("Something"), "Something"},
+		{nil, nil, ""},
+	} {
+		if got := nameID(c.code, c.stored); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+}

@@ -25,26 +25,28 @@ import (
 
 // DTO is the JSON shape of an alert (with joined plate/driver + taxonomy label).
 type DTO struct {
-	ID           int64      `json:"id"`
-	VehicleID    *int64     `json:"vehicle_id" extensions:"x-nullable"`
-	LicensePlate *string    `json:"license_plate" extensions:"x-nullable"`
-	DriverID     *int64     `json:"driver_id" extensions:"x-nullable"`
-	DriverName   *string    `json:"driver_name" extensions:"x-nullable"`
-	Source       *string    `json:"source" extensions:"x-nullable"`
-	DeviceSource *string    `json:"device_source" extensions:"x-nullable"`
-	AlertCode    *string    `json:"alert_code" extensions:"x-nullable"`
-	AlertName    *string    `json:"alert_name" extensions:"x-nullable"`
-	NameEN       string     `json:"name_en"`
-	Severity     *string    `json:"severity" extensions:"x-nullable"`
-	OccurredAt   *time.Time `json:"occurred_at" extensions:"x-nullable"`
-	ActualValue  *float64   `json:"actual_value" extensions:"x-nullable"`
-	LimitValue   *float64   `json:"limit_value" extensions:"x-nullable"`
-	Lat          *float64   `json:"lat" extensions:"x-nullable"`
-	Lon          *float64   `json:"lon" extensions:"x-nullable"`
-	MediaURL     *string    `json:"media_url" extensions:"x-nullable"`
-	Address      *string    `json:"address" extensions:"x-nullable"`
-	CheckStatus  string     `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
-	Note         *string    `json:"note" extensions:"x-nullable"`
+	ID           int64   `json:"id"`
+	VehicleID    *int64  `json:"vehicle_id" extensions:"x-nullable"`
+	LicensePlate *string `json:"license_plate" extensions:"x-nullable"`
+	DriverID     *int64  `json:"driver_id" extensions:"x-nullable"`
+	DriverName   *string `json:"driver_name" extensions:"x-nullable"`
+	Source       *string `json:"source" extensions:"x-nullable"`
+	DeviceSource *string `json:"device_source" extensions:"x-nullable"`
+	AlertCode    *string `json:"alert_code" extensions:"x-nullable"`
+	AlertName    *string `json:"alert_name" extensions:"x-nullable"`
+	NameEN       string  `json:"name_en"`
+	// Name is alert_name in Indonesian; alert_name itself when the code is unknown.
+	Name        string     `json:"name"`
+	Severity    *string    `json:"severity" extensions:"x-nullable"`
+	OccurredAt  *time.Time `json:"occurred_at" extensions:"x-nullable"`
+	ActualValue *float64   `json:"actual_value" extensions:"x-nullable"`
+	LimitValue  *float64   `json:"limit_value" extensions:"x-nullable"`
+	Lat         *float64   `json:"lat" extensions:"x-nullable"`
+	Lon         *float64   `json:"lon" extensions:"x-nullable"`
+	MediaURL    *string    `json:"media_url" extensions:"x-nullable"`
+	Address     *string    `json:"address" extensions:"x-nullable"`
+	CheckStatus string     `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
+	Note        *string    `json:"note" extensions:"x-nullable"`
 	// FollowedUp is false for an alert that was only marked as read.
 	FollowedUp bool       `json:"followed_up"`
 	CheckedAt  *time.Time `json:"checked_at" extensions:"x-nullable"`
@@ -54,6 +56,8 @@ type DTO struct {
 	CheckedByName *string `json:"checked_by_name" extensions:"x-nullable"`
 	// EventKey is the SOP event type of alert_code; nil for a code that has none.
 	EventKey *string `json:"event_key" extensions:"x-nullable"`
+	// EventName is the name of event_key on the screen; nil without a key.
+	EventName *string `json:"event_name" extensions:"x-nullable"`
 	// AlarmID is the camera alarm behind the alert; its clips carry the same id.
 	AlarmID *string `json:"alarm_id" extensions:"x-nullable"`
 	// LimitKmh is the speed limit in force when an SOP overspeed was raised
@@ -121,6 +125,34 @@ type ChangedError struct {
 	Alert DTO    `json:"alert"`
 }
 
+func eventName(code *string) *string {
+	key := sop.EventKey(code)
+	if key == nil {
+		return nil
+	}
+	name := sop.EventName(*key)
+	return &name
+}
+
+// nameID keeps what follows the type in the stored name, such as "(0.55 g)".
+func nameID(code, stored *string) string {
+	s := ""
+	if stored != nil {
+		s = *stored
+	}
+	if code == nil {
+		return s
+	}
+	t, ok := Lookup(*code)
+	if !ok {
+		return s
+	}
+	if value, ok := strings.CutPrefix(s, t.NameEN); ok {
+		return t.Name + value
+	}
+	return t.Name
+}
+
 func followedUp(status string, note *string) bool {
 	switch status {
 	case "unchecked":
@@ -147,11 +179,11 @@ func FromList(a store.ListAlertsRow) DTO {
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
 		DriverID: a.DriverID, DriverName: a.DriverName, Source: a.Source, DeviceSource: a.DeviceSource,
-		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Severity: a.Severity,
+		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Name: nameID(a.AlertCode, a.AlertName), Severity: a.Severity,
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
 		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
-		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
+		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
 	}
 }
 
@@ -160,11 +192,11 @@ func fromGet(a store.GetAlertRow) DTO {
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
 		DriverID: a.DriverID, DriverName: a.DriverName, Source: a.Source, DeviceSource: a.DeviceSource,
-		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Severity: a.Severity,
+		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Name: nameID(a.AlertCode, a.AlertName), Severity: a.Severity,
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
 		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
-		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
+		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
 	}
 }
 

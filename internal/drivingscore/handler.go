@@ -55,6 +55,7 @@ type Driver struct {
 // Event is what one event type cost the driver in the period.
 type Event struct {
 	Key   string `json:"key"`
+	Name  string `json:"name"`
 	Group string `json:"group" enums:"driving,dashcam"`
 	// Applies: the type is switched on and the asked truck is in its scope.
 	Applies bool    `json:"applies"`
@@ -252,7 +253,7 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, req Request, li
 		counts := count(events, from, to)
 		for _, s := range settings {
 			out.Events = append(out.Events, Event{
-				Key: s.Key, Group: s.Group, Applies: sop.Applies(settings, trucks[vehicleID], s.Key),
+				Key: s.Key, Name: s.Name, Group: s.Group, Applies: sop.Applies(settings, trucks[vehicleID], s.Key),
 				Scored: s.Scored, Weight: s.Weight, Count: counts[s.Key], Points: points(s, counts[s.Key]),
 			})
 		}

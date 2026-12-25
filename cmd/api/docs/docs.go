@@ -9624,6 +9624,7 @@ const docTemplate = `{
                 "driver_id",
                 "driver_name",
                 "event_key",
+                "event_name",
                 "followed_up",
                 "id",
                 "lat",
@@ -9632,6 +9633,7 @@ const docTemplate = `{
                 "limit_value",
                 "lon",
                 "media_url",
+                "name",
                 "name_en",
                 "note",
                 "occurred_at",
@@ -9701,6 +9703,11 @@ const docTemplate = `{
                     "type": "string",
                     "x-nullable": true
                 },
+                "event_name": {
+                    "description": "EventName is the name of event_key on the screen; nil without a key.",
+                    "type": "string",
+                    "x-nullable": true
+                },
                 "followed_up": {
                     "description": "FollowedUp is false for an alert that was only marked as read.",
                     "type": "boolean"
@@ -9732,6 +9739,10 @@ const docTemplate = `{
                 "media_url": {
                     "type": "string",
                     "x-nullable": true
+                },
+                "name": {
+                    "description": "Name is alert_name in Indonesian; alert_name itself when the code is unknown.",
+                    "type": "string"
                 },
                 "name_en": {
                     "type": "string"
@@ -11738,6 +11749,7 @@ const docTemplate = `{
                 "count",
                 "group",
                 "key",
+                "name",
                 "points",
                 "scored",
                 "weight"
@@ -11758,6 +11770,9 @@ const docTemplate = `{
                     ]
                 },
                 "key": {
+                    "type": "string"
+                },
+                "name": {
                     "type": "string"
                 },
                 "points": {
@@ -11787,6 +11802,7 @@ const docTemplate = `{
                 "driver_id",
                 "driver_name",
                 "event_key",
+                "event_name",
                 "followed_up",
                 "id",
                 "lat",
@@ -11795,6 +11811,7 @@ const docTemplate = `{
                 "limit_value",
                 "lon",
                 "media_url",
+                "name",
                 "name_en",
                 "note",
                 "occurred_at",
@@ -11865,6 +11882,11 @@ const docTemplate = `{
                     "type": "string",
                     "x-nullable": true
                 },
+                "event_name": {
+                    "description": "EventName is the name of event_key on the screen; nil without a key.",
+                    "type": "string",
+                    "x-nullable": true
+                },
                 "followed_up": {
                     "description": "FollowedUp is false for an alert that was only marked as read.",
                     "type": "boolean"
@@ -11896,6 +11918,10 @@ const docTemplate = `{
                 "media_url": {
                     "type": "string",
                     "x-nullable": true
+                },
+                "name": {
+                    "description": "Name is alert_name in Indonesian; alert_name itself when the code is unknown.",
+                    "type": "string"
                 },
                 "name_en": {
                     "type": "string"
@@ -17193,6 +17219,7 @@ const docTemplate = `{
                 "active",
                 "group",
                 "key",
+                "name",
                 "recording_s",
                 "scope",
                 "scored",
@@ -17208,6 +17235,10 @@ const docTemplate = `{
                 },
                 "key": {
                     "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "readOnly": true
                 },
                 "recording_s": {
                     "description": "RecordingS is the evidence clip's length; nil for a driving event.",
@@ -17235,6 +17266,10 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is accepted because the GET returns it, and not stored.",
                     "type": "string"
                 },
                 "recording_s": {

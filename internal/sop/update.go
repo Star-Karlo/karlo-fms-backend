@@ -84,6 +84,8 @@ type EventUpdate struct {
 	Active *bool    `json:"active" validate:"optional"`
 	Scored *bool    `json:"scored" validate:"optional"`
 	Weight *float64 `json:"weight" validate:"optional"`
+	// Name is accepted because the GET returns it, and not stored.
+	Name *string `json:"name" validate:"optional"`
 	// Recording may be null only for a driving event; a dashcam event refuses it.
 	Recording *float64        `json:"recording_s" validate:"optional" extensions:"x-nullable"` // a float so 10.5 is reported as a bad value
 	Scope     *Scope          `json:"scope" validate:"optional"`

@@ -109,11 +109,11 @@ func TestScoreExampleIntegration(t *testing.T) {
 		t.Errorf("score %+v", s)
 	}
 	for key, want := range map[string]Event{
-		"overspeed": {"overspeed", "driving", true, true, 1, 3, 3},
-		"idle":      {"idle", "driving", true, true, 2, 1, 2},
-		"drowsy":    {"drowsy", "dashcam", true, true, 3, 1, 3},
-		"overtime":  {"overtime", "driving", true, false, 1, 1, 0},
-		"phone":     {"phone", "dashcam", true, true, 2, 0, 0},
+		"overspeed": {"overspeed", "Overspeed", "driving", true, true, 1, 3, 3},
+		"idle":      {"idle", "Idle", "driving", true, true, 2, 1, 2},
+		"drowsy":    {"drowsy", "Drowsiness / Microsleep", "dashcam", true, true, 3, 1, 3},
+		"overtime":  {"overtime", "Overtime Driving", "driving", true, false, 1, 1, 0},
+		"phone":     {"phone", "Menggunakan Telepon", "dashcam", true, true, 2, 0, 0},
 	} {
 		if got := s.event(key); got != want {
 			t.Errorf("%s: %+v, want %+v", key, got, want)
@@ -150,11 +150,11 @@ func TestScoreSettingsIntegration(t *testing.T) {
 	// The two calls at one moment were one event; now only the one on the wingbox
 	// counts, and out of scope is not off for the truck asked about.
 	set(`INSERT INTO company_event_settings (tenant_id, event_key, weight, scope_truck_types) VALUES ($1, 'phone', 20, '{tronton}')`)
-	if s := f.want(q, 79, "warning"); s.event("phone") != (Event{"phone", "dashcam", false, true, 20, 1, 20}) {
+	if s := f.want(q, 79, "warning"); s.event("phone") != (Event{"phone", "Menggunakan Telepon", "dashcam", false, true, 20, 1, 20}) {
 		t.Errorf("phone out of the truck's scope: %+v", s.event("phone"))
 	}
 	set(`UPDATE company_event_settings SET active = false WHERE tenant_id = $1`)
-	if s := f.want(q, 99, "good"); s.event("phone") != (Event{"phone", "dashcam", false, true, 20, 0, 0}) {
+	if s := f.want(q, 99, "good"); s.event("phone") != (Event{"phone", "Menggunakan Telepon", "dashcam", false, true, 20, 0, 0}) {
 		t.Errorf("phone switched off: %+v", s.event("phone"))
 	}
 
