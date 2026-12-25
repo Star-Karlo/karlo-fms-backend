@@ -94,7 +94,6 @@ func (s *Service) List(ctx context.Context, tenantID int64, fleetGroupID *int64)
 	// local DB query that only needs the vehicle IDs, so run it CONCURRENTLY with
 	// the telemetry fetch below instead of after it — the two independent round
 	// trips overlap, so the response returns in max(telemetry, state) not the sum.
-	type telState struct{ mv, gsm, odo, svcKm *float64 }
 	type localRows struct {
 		states     map[int64]telState
 		dispatches map[int64]*DispatchTarget
@@ -106,27 +105,8 @@ func (s *Service) List(ctx context.Context, tenantID int64, fleetGroupID *int64)
 			dispatches: map[int64]*DispatchTarget{},
 		}
 		if err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-			rs, err := tx.Query(ctx, `
-				SELECT s.vehicle_id, s.last_voltage_mv::float8, s.last_gsm_signal::float8,
-				       s.last_odometer_km::float8, sv.last_service_km
-				FROM vehicle_telemetry_state s
-				LEFT JOIN (
-					SELECT vehicle_id, max(last_odometer)::float8 AS last_service_km
-					FROM service_schedules WHERE last_odometer IS NOT NULL GROUP BY vehicle_id
-				) sv ON sv.vehicle_id = s.vehicle_id`)
-			if err != nil {
-				return err
-			}
-			defer rs.Close()
-			for rs.Next() {
-				var vid int64
-				var st telState
-				if err := rs.Scan(&vid, &st.mv, &st.gsm, &st.odo, &st.svcKm); err != nil {
-					return err
-				}
-				local.states[vid] = st
-			}
-			if err := rs.Err(); err != nil {
+			var err error
+			if local.states, err = telStates(ctx, tx, nil); err != nil {
 				return err
 			}
 
@@ -247,22 +227,54 @@ func (s *Service) List(ctx context.Context, tenantID int64, fleetGroupID *int64)
 	for i := range out {
 		// Where it is headed for service, when it is headed anywhere.
 		out[i].Dispatch = local.dispatches[out[i].VehicleID]
-		if st, ok := local.states[out[i].VehicleID]; ok {
-			if st.mv != nil {
-				v := math.Round(*st.mv/100) / 10
-				out[i].BatteryV = &v
-			}
-			out[i].GsmSignal = st.gsm
-			if st.svcKm != nil {
-				out[i].HasServiceRecord = true
-				if st.odo != nil && *st.odo > *st.svcKm {
-					d := math.Round((*st.odo - *st.svcKm))
-					out[i].KmSinceService = &d
-				}
-			}
-		}
+		local.states[out[i].VehicleID].attach(&out[i])
 	}
 	return out, nil
+}
+
+// telState is what the telemetry collector last stored for one vehicle.
+type telState struct{ mv, gsm, odo, svcKm *float64 }
+
+// telStates reads the stored state of one vehicle, or of all when vehicleID is nil.
+func telStates(ctx context.Context, tx pgx.Tx, vehicleID *int64) (map[int64]telState, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT s.vehicle_id, s.last_voltage_mv::float8, s.last_gsm_signal::float8,
+		       s.last_odometer_km::float8, sv.last_service_km
+		FROM vehicle_telemetry_state s
+		LEFT JOIN (
+			SELECT vehicle_id, max(last_odometer)::float8 AS last_service_km
+			FROM service_schedules WHERE last_odometer IS NOT NULL GROUP BY vehicle_id
+		) sv ON sv.vehicle_id = s.vehicle_id
+		WHERE $1::bigint IS NULL OR s.vehicle_id = $1`, vehicleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	states := map[int64]telState{}
+	for rows.Next() {
+		var id int64
+		var st telState
+		if err := rows.Scan(&id, &st.mv, &st.gsm, &st.odo, &st.svcKm); err != nil {
+			return nil, err
+		}
+		states[id] = st
+	}
+	return states, rows.Err()
+}
+
+func (st telState) attach(v *VehicleLive) {
+	if st.mv != nil {
+		volts := math.Round(*st.mv/100) / 10
+		v.BatteryV = &volts
+	}
+	v.GsmSignal = st.gsm
+	if st.svcKm != nil {
+		v.HasServiceRecord = true
+		if st.odo != nil && *st.odo > *st.svcKm {
+			d := math.Round((*st.odo - *st.svcKm))
+			v.KmSinceService = &d
+		}
+	}
 }
 
 // One returns a single vehicle enriched with its live fix.
@@ -315,6 +327,7 @@ func (s *Service) ListAcross(ctx context.Context, only *int64) ([]VehicleLive, e
 func (s *Service) One(ctx context.Context, tenantID, vehicleID int64) (*VehicleLive, error) {
 	var row store.GetLiveViewVehicleRow
 	var dispatch *DispatchTarget
+	var states map[int64]telState
 	err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var err error
 		row, err = store.New(tx).GetLiveViewVehicle(ctx, vehicleID)
@@ -345,7 +358,8 @@ func (s *Service) One(ctx context.Context, tenantID, vehicleID int64) (*VehicleL
 			// where it was sent, so the panel still opens.
 			log.Printf("liveview: dispatch lookup failed for vehicle %d: %v", vehicleID, qerr)
 		}
-		return nil
+		states, err = telStates(ctx, tx, &vehicleID)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -369,6 +383,7 @@ func (s *Service) One(ctx context.Context, tenantID, vehicleID int64) (*VehicleL
 		DriveState:     StateOffline,
 		Dispatch:       dispatch,
 	}
+	states[vehicleID].attach(&v)
 	now := time.Now()
 	var pos *telemetry.Position
 	if imei != "" {
