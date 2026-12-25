@@ -624,7 +624,11 @@ func (h *Handler) fuelTripFor(w http.ResponseWriter, r *http.Request, id int64) 
 		httpx.InvalidQuery(w, err)
 		return
 	}
-	out, err := h.svc.FuelTrip(r.Context(), auth.EffectiveTenant(r), id, from, to)
+	var out *FuelTrip
+	err = h.inPeriodSlot(r.Context(), from, to, func() (err error) {
+		out, err = h.svc.FuelTrip(r.Context(), auth.EffectiveTenant(r), id, from, to)
+		return err
+	})
 	switch {
 	case err == nil:
 		httpx.JSON(w, http.StatusOK, out)

@@ -948,7 +948,11 @@ func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) 
 	}
 	limit, idleThreshold := behaviorThresholds(q)
 
-	res, err := h.svc.Behavior(r.Context(), auth.EffectiveTenant(r), id, from, to, limit, idleThreshold)
+	var res *BehaviorResult
+	err = h.inPeriodSlot(r.Context(), from, to, func() (err error) {
+		res, err = h.svc.Behavior(r.Context(), auth.EffectiveTenant(r), id, from, to, limit, idleThreshold)
+		return err
+	})
 	if err != nil {
 		httpx.Error(w, historyStatus(err), "history unavailable: "+err.Error())
 		return
@@ -1090,6 +1094,20 @@ func periodPoints(from, to time.Time) int {
 		return 0
 	}
 	return 5000
+}
+
+// inPeriodSlot runs read in one of the slots of the trip routes when it reads
+// every GPS point. A period from the archive takes no slot: such a read can last
+// a minute and would hold up the trips.
+func (h *Handler) inPeriodSlot(ctx context.Context, from, to time.Time, read func() error) error {
+	if periodPoints(from, to) == 0 && !from.Before(hotStart(time.Now(), h.hotDays)) {
+		release, err := h.tripSlot(ctx)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+	return read()
 }
 
 // trackKm is the distance of a period: straight lines from each GPS point to

@@ -1,6 +1,7 @@
 package liveview
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -69,5 +70,32 @@ func TestDailyTotalsOnlyForWholeDays(t *testing.T) {
 	}
 	if periodPoints(from, from.AddDate(0, 0, 7)) != 0 || periodPoints(from, from.AddDate(0, 0, 8)) != 5000 {
 		t.Error("up to 7 days every point is read, longer is sampled")
+	}
+}
+
+func TestPeriodSlot(t *testing.T) {
+	h := NewHandler(nil).WithBulk(1, 7)
+	h.bulkSem <- struct{}{}
+	now := time.Now()
+	for _, c := range []struct {
+		name     string
+		from, to time.Time
+		waits    bool
+	}{
+		{"the last 7 days", now.AddDate(0, 0, -7), now, true},
+		{"longer than 7 days, sampled", now.AddDate(0, 0, -8), now, false},
+		{"a week in the archive", now.AddDate(0, 0, -30), now.AddDate(0, 0, -23), false},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		ran := false
+		err := h.inPeriodSlot(ctx, c.from, c.to, func() error { ran = true; return nil })
+		cancel()
+		if ran == c.waits || (err != nil) != c.waits {
+			t.Errorf("%s: ran %v, %v", c.name, ran, err)
+		}
+	}
+	<-h.bulkSem
+	if err := h.inPeriodSlot(context.Background(), now.AddDate(0, 0, -1), now, func() error { return nil }); err != nil || len(h.bulkSem) != 0 {
+		t.Errorf("a free slot: %v, %d still held", err, len(h.bulkSem))
 	}
 }
