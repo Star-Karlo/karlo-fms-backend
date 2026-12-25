@@ -22,6 +22,8 @@
    "engine_hours": 0.7,
    "idle_hours": 0,
    "moving_hours": 0.7,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_basis": "sensor",
    "cost_per_km": 1131,
    "cost_per_hour": 167385
@@ -263,6 +265,8 @@
    "engine_hours": null,
    "idle_hours": null,
    "moving_hours": null,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_per_km": null,
    "cost_per_hour": null,
    "note": "The engine was off for almost all of this period, and the fuel gauge cannot be read with the engine off. Distance is shown; fuel used, refuels and suspected losses are not."
@@ -335,6 +339,8 @@
    "engine_hours": 1,
    "idle_hours": 0.5,
    "moving_hours": 0.5,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_basis": "obd_rate",
    "cost_per_km": 2423,
    "cost_per_hour": 53708,
@@ -407,6 +413,8 @@
    "engine_hours": 1,
    "idle_hours": 0.5,
    "moving_hours": 0.5,
+   "estimated_liters": 7.3,
+   "estimated_cost_rp": 49413,
    "cost_basis": "rate",
    "cost_per_km": 2267,
    "cost_per_hour": 50251,
@@ -479,6 +487,8 @@
    "engine_hours": null,
    "idle_hours": null,
    "moving_hours": null,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_per_km": null,
    "cost_per_hour": null,
    "note": "No fuel-sensor readings in this window — showing distance only."
@@ -539,6 +549,8 @@
    "engine_hours": 0.6,
    "idle_hours": 0,
    "moving_hours": 0.6,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_basis": "rate",
    "cost_per_km": 2267,
    "cost_per_hour": 90800,
@@ -611,6 +623,8 @@
    "engine_hours": 0.3,
    "idle_hours": 0,
    "moving_hours": 0.3,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_per_km": null,
    "cost_per_hour": null,
    "note": "Fuel level did not change measurably this trip (coarse 1% sensor) — km/L needs a longer trip."
@@ -709,6 +723,8 @@
    "engine_hours": 14.3,
    "idle_hours": 9.5,
    "moving_hours": 4.8,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_basis": "sensor",
    "cost_per_km": 1334,
    "cost_per_hour": 14286
@@ -893,6 +909,8 @@
    "engine_hours": 45.4,
    "idle_hours": 26.5,
    "moving_hours": 18.9,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_basis": "sensor",
    "cost_per_km": 2889,
    "cost_per_hour": 37778
@@ -1156,6 +1174,8 @@
    "engine_hours": 4.1,
    "idle_hours": 2.2,
    "moving_hours": 2,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_basis": "sensor",
    "cost_per_km": 3804,
    "cost_per_hour": 50748
@@ -1274,6 +1294,8 @@
    "engine_hours": 1.9,
    "idle_hours": 1.3,
    "moving_hours": 0.7,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_basis": "sensor",
    "cost_per_km": 521,
    "cost_per_hour": 7158
@@ -1356,6 +1378,8 @@
    "engine_hours": 0.6,
    "idle_hours": 0,
    "moving_hours": 0.6,
+   "estimated_liters": null,
+   "estimated_cost_rp": null,
    "cost_per_km": null,
    "cost_per_hour": null,
    "note": "Fuel used came out at zero even though the level moved, so the refuels or suspected losses recorded for this period cancel the fall exactly. The litres and cost cannot be relied on."

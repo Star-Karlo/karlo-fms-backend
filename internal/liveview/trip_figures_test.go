@@ -243,6 +243,14 @@ func TestRefuelWithTheEngineOff(t *testing.T) {
 	// 30 L leave the parked tank in 5 minutes, then the truck drives on.
 	loss := []tripPart{{1, m, false, 0, 0, 82, 0}, {1, m, false, 0, 0, 79, 0}, {1, m, false, 0, 0, 76, 0}, {1, m, false, 0, 0, 73, 0},
 		{6, m, false, 0, 0, 70, 0}, {25, m, true, 40, 0, 70, 0}}
+	var normal []tripPart
+	for level := 70.0; level > 40; level-- {
+		normal = append(normal, tripPart{6, m, true, 50, 0, level, 0})
+	}
+	normal = append(normal, tripPart{12, m, false, 0, 0, 41, 0})
+	for level := 85.0; level > 70; level-- {
+		normal = append(normal, tripPart{6, m, true, 50, 0, level, 0})
+	}
 	slosh := []tripPart{{15, m, true, 40, 0, 60, 0}}
 	for range 20 {
 		slosh = append(slosh, tripPart{2, m, false, 0, 0, 64, 0}, tripPart{2, m, false, 0, 0, 60, 0})
@@ -258,6 +266,7 @@ func TestRefuelWithTheEngineOff(t *testing.T) {
 		{"drove on for 30 minutes, then the loss", append(drive(30), loss...), 50, 30, 0},
 		{"drove on for 12 minutes, then the loss", append(drive(12), loss...), 50, 30, 0},
 		{"drove on for 4 minutes, then the loss", append(drive(4), loss...), 50, 30, 0},
+		{"a refuel in the middle of a normal trip", normal, 88, 0, 86},
 		{"sloshed up and down while parked", append(slices.Clone(slosh), tripPart{25, m, true, 40, 0, 60, 0}), 0, 0, 0},
 	} {
 		tank := 200.0
@@ -266,7 +275,7 @@ func TestRefuelWithTheEngineOff(t *testing.T) {
 		var refuelL, theftL float64
 		for _, r := range out.Refuels {
 			refuelL += r.Liters
-			if r.LevelBeforePct != 60 || r.LevelAfterPct != 85 {
+			if c.usedL == 0 && (r.LevelBeforePct != 60 || r.LevelAfterPct != 85) {
 				t.Errorf("%s: refuel from %v to %v percent, want 60 to 85", c.name, r.LevelBeforePct, r.LevelAfterPct)
 			}
 		}

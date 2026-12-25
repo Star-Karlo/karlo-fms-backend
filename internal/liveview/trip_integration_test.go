@@ -182,8 +182,8 @@ func TestTripCasesIntegration(t *testing.T) {
 		{"theft", cases["theft"], roads(t, 40), fig + "fuel_used_liters fuel_basis refuels thefts", func(a Trip) bool {
 			return *a.DistanceKm == 40 && *a.FuelUsedLiters == 0 && a.FuelBasis == "sensor" && len(a.Thefts) == 1 && *a.Thefts[0].Liters == 8 && len(a.Refuels) == 0 && len(a.Stops) == 1
 		}},
-		{"no fuel sensor", cases["no fuel sensor"], roads(t, 40), "distance_km gps_off_km idle_s moving_s", func(a Trip) bool {
-			return *a.IdleS == 1800 && *a.MovingS == 29*60
+		{"no fuel sensor", cases["no fuel sensor"], roads(t, 40), "distance_km gps_off_km idle_s moving_s fuel_used_liters fuel_basis", func(a Trip) bool {
+			return a.FuelBasis == "estimate" && *a.FuelUsedLiters > 0 && a.KmPerLiter == nil && *a.IdleS == 1800 && *a.MovingS == 29*60
 		}},
 		{"fuel rate only", cases["fuel rate only"], roads(t, 40), fig + "fuel_used_liters fuel_basis km_per_liter", func(a Trip) bool {
 			return a.FuelBasis == "obd_rate"

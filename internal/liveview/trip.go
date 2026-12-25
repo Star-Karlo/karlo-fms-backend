@@ -65,12 +65,14 @@ type Trip struct {
 	// Left out when no GPS point says whether the engine is on.
 	IdleS   *int64 `json:"idle_s,omitempty" validate:"optional"`
 	MovingS *int64 `json:"moving_s,omitempty" validate:"optional"`
-	// FuelUsedLiters is left out without a fuel sensor, without a tank size (a
-	// tank level sensor needs it), and when the tank balance is below zero.
+	// FuelUsedLiters is left out without a tank size (a tank level sensor needs
+	// it), when the tank balance is below zero, and for a vehicle without a fuel
+	// sensor that has no km per litre set.
 	FuelUsedLiters *float64 `json:"fuel_used_liters,omitempty" validate:"optional"`
-	// FuelBasis says where FuelUsedLiters comes from: the tank level or the
-	// fuel rate of the engine.
-	FuelBasis  string   `json:"fuel_basis,omitempty" enums:"sensor,obd_rate" validate:"optional"`
+	// FuelBasis says where FuelUsedLiters comes from: the tank level, the fuel
+	// rate of the engine, or an estimate from the distance and the km per litre
+	// set on the vehicle. An estimate has no KmPerLiter.
+	FuelBasis  string   `json:"fuel_basis,omitempty" enums:"sensor,obd_rate,estimate" validate:"optional"`
 	KmPerLiter *float64 `json:"km_per_liter,omitempty" validate:"optional"`
 	// Line is the path on the roads as [lon, lat], or the GPS points when the
 	// roads could not be matched.
@@ -151,8 +153,8 @@ func answerTrip(ctx context.Context, w http.ResponseWriter, out *Trip, err error
 }
 
 func (h *Handler) trip(ctx context.Context, tenantID int64, imei string, from, to, hot time.Time) (*Trip, error) {
-	tank, rules, err := h.tripVehicle(ctx, tenantID,
-		`SELECT v.fuel_tank_liters FROM vehicles v JOIN trackers t ON t.id = v.tracker_id WHERE t.imei = $1`, imei)
+	tank, ratio, rules, err := h.tripVehicle(ctx, tenantID,
+		`SELECT v.fuel_tank_liters, v.fuel_ratio_kmpl FROM vehicles v JOIN trackers t ON t.id = v.tracker_id WHERE t.imei = $1`, imei)
 	if err != nil {
 		return nil, err
 	}
@@ -164,12 +166,12 @@ func (h *Handler) trip(ctx context.Context, tenantID int64, imei string, from, t
 	if err != nil {
 		return nil, err
 	}
-	return h.tripFromPoints(ctx, tenantID, tank, rules, all, from, to)
+	return h.tripFromPoints(ctx, tenantID, tank, ratio, rules, all, from, to)
 }
 
-func (h *Handler) tripVehicle(ctx context.Context, tenantID int64, query, imei string) (tank *float64, rules sop.Settings, err error) {
+func (h *Handler) tripVehicle(ctx context.Context, tenantID int64, query, imei string) (tank, ratio *float64, rules sop.Settings, err error) {
 	err = db.Tx(ctx, h.svc.pool, tenantID, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, query, imei).Scan(&tank)
+		err := tx.QueryRow(ctx, query, imei).Scan(&tank, &ratio)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errVehicleNotFound
 		}
@@ -179,10 +181,10 @@ func (h *Handler) tripVehicle(ctx context.Context, tenantID int64, query, imei s
 		rules, err = sop.Load(ctx, tx, tenantID)
 		return err
 	})
-	return tank, rules, err
+	return tank, ratio, rules, err
 }
 
-func (h *Handler) tripFromPoints(ctx context.Context, tenantID int64, tank *float64, rules sop.Settings, all []telemetry.Position, from, to time.Time) (*Trip, error) {
+func (h *Handler) tripFromPoints(ctx context.Context, tenantID int64, tank, ratio *float64, rules sop.Settings, all []telemetry.Position, from, to time.Time) (*Trip, error) {
 	out := &Trip{From: from, To: to, Flags: []string{}}
 	period := all[sort.Search(len(all), func(i int) bool { return !all[i].Time.Before(from) }):]
 	pts := trackerPoints(period)
@@ -216,6 +218,9 @@ func (h *Handler) tripFromPoints(ctx context.Context, tenantID int64, tank *floa
 	h.setRoad(ctx, out, tracePoints(pts))
 	if out.DistanceKm != nil && *out.DistanceKm > 0 && out.FuelUsedLiters != nil && *out.FuelUsedLiters > 0 {
 		out.KmPerLiter = ptrF(round1(*out.DistanceKm / *out.FuelUsedLiters))
+	}
+	if out.FuelUsedLiters == nil && fuel.FuelReadings == 0 && ratio != nil && *ratio > 0 && out.DistanceKm != nil && *out.DistanceKm > 0 {
+		out.FuelUsedLiters, out.FuelBasis = ptrF(round1(*out.DistanceKm / *ratio)), "estimate"
 	}
 	return out, ctx.Err()
 }

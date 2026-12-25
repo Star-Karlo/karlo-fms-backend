@@ -570,6 +570,11 @@ type FuelTrip struct {
 	IdleHours   *float64 `json:"idle_hours" extensions:"x-nullable"`   // engine-on but speed ≈ 0
 	MovingHours *float64 `json:"moving_hours" extensions:"x-nullable"` // engine-on and moving
 
+	// What the distance would take at the set km/L, for a vehicle that sent no
+	// fuel reading in the period. An estimate: idling is not in it.
+	EstimatedLiters *float64 `json:"estimated_liters" extensions:"x-nullable"`
+	EstimatedCostRp *float64 `json:"estimated_cost_rp" extensions:"x-nullable"`
+
 	// Cost efficiency. Fuel cost basis is sensor-measured when a fuel sensor +
 	// tank are set (captures idle burn); otherwise the configured km/L rate
 	// (which does NOT see idle, so it under-counts on idle-heavy trips).
@@ -793,6 +798,10 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 			}
 			out.Note = "Fuel from the engine's OBD fuel-rate — consumption, km/L and cost. Refuels and theft need a tank-level sensor."
 			return
+		}
+		if ratio != nil && *ratio > 0 && len(fps) == 0 && out.DistanceKm > 0 {
+			litres := out.DistanceKm / *ratio
+			out.EstimatedLiters, out.EstimatedCostRp = ptrF(round1(litres)), ptrF(round0(litres*price))
 		}
 		out.Note = "No fuel-sensor readings in this window — showing distance only."
 		finish() // still yields Rp/km + Rp/hour from the configured km/L rate

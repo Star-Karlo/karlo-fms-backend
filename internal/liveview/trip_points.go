@@ -68,8 +68,8 @@ func (h *Handler) integrationTripOfPoints(w http.ResponseWriter, r *http.Request
 
 	ctx := r.Context()
 	tenantID := auth.TenantID(ctx)
-	tank, rules, err := h.tripVehicle(ctx, tenantID,
-		`SELECT v.fuel_tank_liters FROM trackers t LEFT JOIN vehicles v ON v.tracker_id = t.id WHERE t.imei = $1 AND NOT t.is_demo`, chi.URLParam(r, "imei"))
+	tank, ratio, rules, err := h.tripVehicle(ctx, tenantID,
+		`SELECT v.fuel_tank_liters, v.fuel_ratio_kmpl FROM trackers t LEFT JOIN vehicles v ON v.tracker_id = t.id WHERE t.imei = $1 AND NOT t.is_demo`, chi.URLParam(r, "imei"))
 	if err != nil {
 		answerTrip(ctx, w, nil, err)
 		return
@@ -90,7 +90,7 @@ func (h *Handler) integrationTripOfPoints(w http.ResponseWriter, r *http.Request
 		refusePoints(w, err)
 		return
 	}
-	out, err := h.tripFromPoints(ctx, tenantID, tank, rules, points, from, to)
+	out, err := h.tripFromPoints(ctx, tenantID, tank, ratio, rules, points, from, to)
 	answerTrip(ctx, w, out, err)
 }
 
