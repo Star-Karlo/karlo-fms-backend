@@ -577,7 +577,7 @@ func main() {
 		drivingscore.NewHandler(pool).Routes(pr)
 		gated(pr, chain(featureH.RequireFeature("share_link"), rolesH.Require("share_link.view")), trackingH.Routes)
 		gated(pr, chain(featureH.RequireFeature("dashcams"), rolesH.RequireOrTMS("dashcams.manage", "dispatch.incident.read")), dashcamH.ReadRoutes)
-		// No permission here: a TMS planner has none of FMS's, and each write checks its own.
+		// No permission here: a TMS planner has none of FMS's, and each route checks its own.
 		gated(pr, featureH.RequireFeature("dashcams"), dashcamH.VoiceRoutes)
 		gated(pr, chain(featureH.RequireFeature("dashcams"), rolesH.Require("dashcams.manage")), dashcamH.Routes)
 		featureH.Routes(pr)

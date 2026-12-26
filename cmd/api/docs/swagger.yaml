@@ -9110,6 +9110,8 @@ paths:
       - dashboard
   /v1/dashcam-voice-templates:
     get:
+      description: Needs an FMS operator, or the TMS permission `dispatch.incident.read`
+        or `dispatch.incident.followUp`.
       produces:
       - application/json
       responses:
@@ -9117,6 +9119,12 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_VoiceTemplate'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: Internal Server Error
           schema:
@@ -9325,7 +9333,8 @@ paths:
         of the caller''s company: a command whose company is not known is left out.
         `outcome` is ok when the camera accepted it. `actor_name` is null when the
         name was not known. When the telemetry service does not answer, `commands_known`
-        is false and only the recorded messages are listed.'
+        is false and only the recorded messages are listed. Needs an FMS operator,
+        or the TMS permission `dispatch.incident.read` or `dispatch.incident.followUp`.'
       parameters:
       - description: dashcam id
         in: path
@@ -9343,6 +9352,12 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/dashcam.CommandList'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "404":
           description: Not Found
           schema:

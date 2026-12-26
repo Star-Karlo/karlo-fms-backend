@@ -1791,6 +1791,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.read` + "`" + ` or ` + "`" + `dispatch.incident.followUp` + "`" + `.",
                 "produces": [
                     "application/json"
                 ],
@@ -1803,6 +1804,15 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_VoiceTemplate"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "500": {
@@ -2187,7 +2197,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Newest first. Recorded messages (` + "`" + `voice` + "`" + `) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. ` + "`" + `outcome` + "`" + ` is ok when the camera accepted it. ` + "`" + `actor_name` + "`" + ` is null when the name was not known. When the telemetry service does not answer, ` + "`" + `commands_known` + "`" + ` is false and only the recorded messages are listed.",
+                "description": "Newest first. Recorded messages (` + "`" + `voice` + "`" + `) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. ` + "`" + `outcome` + "`" + ` is ok when the camera accepted it. ` + "`" + `actor_name` + "`" + ` is null when the name was not known. When the telemetry service does not answer, ` + "`" + `commands_known` + "`" + ` is false and only the recorded messages are listed. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.read` + "`" + ` or ` + "`" + `dispatch.incident.followUp` + "`" + `.",
                 "produces": [
                     "application/json"
                 ],
@@ -2215,6 +2225,15 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dashcam.CommandList"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "404": {

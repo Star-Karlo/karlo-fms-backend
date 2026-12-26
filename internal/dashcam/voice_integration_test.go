@@ -98,6 +98,44 @@ func TestVoiceTemplatesIntegration(t *testing.T) {
 	}
 }
 
+func TestWhoReadsTemplatesAndHistoryIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a := newFleet(t, pool, "voice readers")
+	cam := dbtest.QueryID(t, pool, a.tenant, `SELECT id FROM dashcams`)
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	do := voiceAPI(t, &Handler{pool: pool, tel: telemetry.NewClient(closed.URL, "", time.Second)})
+	fms := func(role string, all bool, perms ...string) *auth.Claims {
+		return &auth.Claims{TenantID: a.tenant, Role: role, GrantsAll: all, Perms: perms, Features: []string{"dashcams"}}
+	}
+	admin := planner(a.tenant)
+	admin.TMS.GrantsAll = true
+	for name, c := range map[string]struct {
+		who  *auth.Claims
+		want int
+	}{
+		"driver":                      {planner(a.tenant, "shipment.read", "shipment.update", "order.read"), http.StatusForbidden},
+		"office without the rights":   {planner(a.tenant, "order.read", "dispatch.read"), http.StatusForbidden},
+		"sees incidents":              {planner(a.tenant, "dispatch.incident.read"), http.StatusOK},
+		"follows up incidents":        {planner(a.tenant, "dispatch.incident.followUp"), http.StatusOK},
+		"manages dashcams":            {fms(auth.RoleOperator, false, "dashcams.manage"), http.StatusOK},
+		"FMS operator, may also talk": {fms(auth.RoleOperator, false, "vehicles.view"), http.StatusOK},
+		"Administrator in TMS":        {admin, http.StatusOK},
+		"Administrator in FMS":        {fms(auth.RoleAdmin, true), http.StatusOK},
+		"Karlo staff":                 {fms(auth.RolePlatformAdmin, true), http.StatusOK},
+	} {
+		for _, path := range []string{"/v1/dashcam-voice-templates", fmt.Sprintf("/v1/dashcams/%d/commands", cam)} {
+			w := do(c.who, http.MethodGet, path, "")
+			if w.Code != c.want {
+				t.Errorf("%s, %s: %d %s, want %d", name, path, w.Code, w.Body, c.want)
+			}
+			if c.want == http.StatusForbidden {
+				wantError(t, w, c.want, "FORBIDDEN", "")
+			}
+		}
+	}
+}
+
 func TestSpeakAndCallIntegration(t *testing.T) {
 	pool := dbtest.Open(t)
 	a, b := newFleet(t, pool, "speak A"), newFleet(t, pool, "speak B")

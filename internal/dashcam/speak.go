@@ -184,17 +184,21 @@ const (
 // commands godoc
 //
 //	@Summary		Voice messages and calls sent to a dashcam
-//	@Description	Newest first. Recorded messages (`voice`) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known. When the telemetry service does not answer, `commands_known` is false and only the recorded messages are listed.
+//	@Description	Newest first. Recorded messages (`voice`) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. `outcome` is ok when the camera accepted it. `actor_name` is null when the name was not known. When the telemetry service does not answer, `commands_known` is false and only the recorded messages are listed. Needs an FMS operator, or the TMS permission `dispatch.incident.read` or `dispatch.incident.followUp`.
 //	@Tags			dashcams
 //	@Security		BearerAuth
 //	@Produce		json
 //	@Param			id		path		int	true	"dashcam id"
 //	@Param			limit	query		int	false	"how many (default 20, max 100)"
 //	@Success		200		{object}	dashcam.CommandList
+//	@Failure		403		{object}	map[string]string
 //	@Failure		404		{object}	map[string]string
 //	@Failure		500		{object}	map[string]string
 //	@Router			/v1/dashcams/{id}/commands [get]
 func (h *Handler) commands(w http.ResponseWriter, r *http.Request) {
+	if !mayReadVoice(w, r) {
+		return
+	}
 	deviceID, ok := h.camera(w, r)
 	if !ok {
 		return
