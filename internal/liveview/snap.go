@@ -201,12 +201,12 @@ func (h *Handler) snapDeviceHistory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "to must be after from")
 		return
 	}
-	points, err := h.svc.trackerHistory(r.Context(), imei, from, to, 0, historyFields)
+	positions, err := h.svc.tel.History(r.Context(), imei, from, to, historyFields, 0)
 	if err != nil {
 		httpx.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	m, err := v.MatchFillingSilences(r.Context(), tracePoints(points), from, to)
+	m, err := v.MatchFillingSilences(r.Context(), tracePoints(trackerPoints(positions)), from, to)
 	if err != nil {
 		httpx.Error(w, http.StatusBadGateway, err.Error())
 		return

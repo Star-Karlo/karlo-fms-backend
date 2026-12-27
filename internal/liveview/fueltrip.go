@@ -676,7 +676,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		return out, nil
 	}
 
-	all, err := s.tel.History(ctx, *imei, from.Add(-fuelLookback), to, fuelTripFields, periodPoints(from, to))
+	all, err := s.positions(ctx, *imei, from.Add(-fuelLookback), from, to, fuelTripFields, periodPoints(from, to))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errTelemetry, err)
 	}

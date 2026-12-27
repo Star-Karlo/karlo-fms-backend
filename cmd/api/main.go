@@ -282,7 +282,7 @@ func main() {
 	fleetGroupH := fleetgroup.NewHandler(fleetgroup.NewService(pool)).WithMasterData(mdWriter, companyDir)
 	driverH := driver.NewHandler(pool).WithMasterData(mdWriter).WithResolver(companyDir)
 	trackerH := tracker.NewHandler(pool).WithMasterData(mdWriter).WithResolver(companyDir).WithSyncWakers(trackerWakers...)
-	tel := telemetry.NewClient(cfg.TelemetryBaseURL, cfg.TelemetryAPIKey, cfg.TelemetryTimeout)
+	tel := telemetry.NewClient(cfg.TelemetryBaseURL, cfg.TelemetryAPIKey, cfg.TelemetryTimeout).WithHotDays(cfg.TelemetryHotDays)
 	liveSvc := liveview.NewService(pool, tel)
 	liveH := liveview.NewHandler(liveSvc).WithBulk(cfg.BulkBehaviorConcurrency, cfg.TelemetryHotDays)
 	// Cold storage reader/writer, shared by the alert hot+cold merge and the

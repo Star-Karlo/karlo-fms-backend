@@ -152,7 +152,7 @@ type bulkParams struct {
 
 // hotStart is the oldest time telemetry's hot tier holds, as its coldBoundary.
 func hotStart(now time.Time, hotDays int) time.Time {
-	return now.UTC().AddDate(0, 0, -hotDays).Truncate(24 * time.Hour)
+	return telemetry.HotStart(now, hotDays)
 }
 
 // parseBulkParams validates the query of the bulk behaviour endpoint. now and

@@ -50,10 +50,11 @@ type Position struct {
 
 // Client calls the telemetry read API.
 type Client struct {
-	base   string
-	key    string
-	hc     *http.Client
-	histHC *http.Client // longer timeout for history (may hit cold/Athena)
+	base    string
+	key     string
+	hc      *http.Client
+	histHC  *http.Client // longer timeout for history (may hit cold/Athena)
+	archive *archive
 }
 
 // NewClient builds a telemetry client. baseURL points at the ingest service
@@ -73,10 +74,11 @@ func NewClient(baseURL, apiKey string, timeout time.Duration) *Client {
 	histTr := http.DefaultTransport.(*http.Transport).Clone()
 	histTr.MaxIdleConnsPerHost = 16
 	return &Client{
-		base:   strings.TrimRight(baseURL, "/"),
-		key:    apiKey,
-		hc:     &http.Client{Timeout: timeout},
-		histHC: &http.Client{Timeout: histTimeout, Transport: histTr},
+		base:    strings.TrimRight(baseURL, "/"),
+		key:     apiKey,
+		hc:      &http.Client{Timeout: timeout},
+		histHC:  &http.Client{Timeout: histTimeout, Transport: histTr},
+		archive: newArchive(),
 	}
 }
 

@@ -63,7 +63,7 @@ func TestFuelTripIntegration(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"points": points})
 	}))
 	defer tel.Close()
-	h := NewHandler(NewService(pool, telemetry.NewClient(tel.URL, "", 5*time.Second)))
+	h := NewHandler(NewService(pool, telemetry.NewClient(tel.URL, "", 5*time.Second).WithHotDays(10000)))
 	r := chi.NewRouter()
 	h.Routes(r)
 	h.IntegrationRoutes(r)

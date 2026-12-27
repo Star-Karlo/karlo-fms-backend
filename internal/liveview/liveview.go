@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -1435,11 +1436,29 @@ func (s *Service) historyFrom(ctx context.Context, tenantID, vehicleID int64, fr
 // trackerHistory is the tracker half of History, so "both" can call it beside
 // cameraHistory.
 func (s *Service) trackerHistory(ctx context.Context, imei string, from, to time.Time, maxPoints int, fields []string) ([]TripPoint, error) {
-	ps, err := s.tel.History(ctx, imei, from, to, fields, maxPoints)
+	ps, err := s.positions(ctx, imei, from, from, to, fields, maxPoints)
 	if err != nil {
 		return nil, err
 	}
 	return trackerPoints(ps), nil
+}
+
+// sharedFields are the fields of historyFields and fuelTripFields together.
+var sharedFields = append(slices.Clone(historyFields), "metadata")
+
+// positions reads the GPS points of a period from start, which is before from
+// when a caller needs the hours before it. Every point of an archived period is
+// read once for all routes: from fuelLookback before it, with sharedFields.
+func (s *Service) positions(ctx context.Context, imei string, start, from, to time.Time, fields []string, maxPoints int) ([]telemetry.Position, error) {
+	if maxPoints > 0 || to.Sub(from) > exactPeriod || !s.tel.Archived(from) {
+		return s.tel.History(ctx, imei, start, to, fields, maxPoints)
+	}
+	ps, err := s.tel.HistoryShared(ctx, imei, from.Add(-fuelLookback), to, sharedFields)
+	if err != nil {
+		return nil, err
+	}
+	start = start.Truncate(time.Second)
+	return ps[sort.Search(len(ps), func(i int) bool { return !ps[i].Time.Before(start) }):], nil
 }
 
 func trackerPoints(ps []telemetry.Position) []TripPoint {
