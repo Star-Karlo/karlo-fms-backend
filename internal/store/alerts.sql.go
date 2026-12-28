@@ -995,6 +995,162 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 	return items, nil
 }
 
+const openAlerts = `-- name: OpenAlerts :many
+SELECT a.id, a.occurred_at, a.alert_code, v.id AS vehicle_id, v.license_plate, v.master_data_id
+FROM alerts a
+JOIN vehicles v ON v.id = a.vehicle_id AND v.master_data_id IS NOT NULL
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id
+WHERE a.occurred_at >= $1::timestamptz
+  AND a.alert_code = ANY($2::text[])
+  -- The same rule as followedUp in the alert package.
+  AND (a.check_status = 'unchecked'
+    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND EXISTS (
+    SELECT 1 FROM unnest($2::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($3::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types))
+ORDER BY v.id, a.occurred_at DESC, a.id DESC
+`
+
+type OpenAlertsParams struct {
+	Since      pgtype.Timestamptz `json:"since"`
+	EventCodes []string           `json:"event_codes"`
+	EventKeys  []string           `json:"event_keys"`
+}
+
+type OpenAlertsRow struct {
+	ID           int64              `json:"id"`
+	OccurredAt   pgtype.Timestamptz `json:"occurred_at"`
+	AlertCode    *string            `json:"alert_code"`
+	VehicleID    int64              `json:"vehicle_id"`
+	LicensePlate string             `json:"license_plate"`
+	MasterDataID *string            `json:"master_data_id"`
+}
+
+// The alerts since a time that nobody followed up, of trucks known to master data.
+func (q *Queries) OpenAlerts(ctx context.Context, arg OpenAlertsParams) ([]OpenAlertsRow, error) {
+	rows, err := q.db.Query(ctx, openAlerts, arg.Since, arg.EventCodes, arg.EventKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OpenAlertsRow{}
+	for rows.Next() {
+		var i OpenAlertsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.AlertCode,
+			&i.VehicleID,
+			&i.LicensePlate,
+			&i.MasterDataID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openAlertsByID = `-- name: OpenAlertsByID :many
+SELECT a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name, v.license_plate, e.full_name AS driver_name
+FROM alerts a
+LEFT JOIN vehicles v  ON v.id = a.vehicle_id
+LEFT JOIN employees e ON e.id = a.driver_id
+WHERE a.id = ANY($1::bigint[])
+  -- The same rule as followedUp in the alert package.
+  AND (a.check_status = 'unchecked'
+    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+ORDER BY a.occurred_at DESC, a.id DESC
+`
+
+type OpenAlertsByIDRow struct {
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	VehicleID     *int64             `json:"vehicle_id"`
+	TrackerID     *int64             `json:"tracker_id"`
+	DriverID      *int64             `json:"driver_id"`
+	Source        *string            `json:"source"`
+	DeviceSource  *string            `json:"device_source"`
+	AlertCode     *string            `json:"alert_code"`
+	AlertName     *string            `json:"alert_name"`
+	Severity      *string            `json:"severity"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+	ActualValue   pgtype.Numeric     `json:"actual_value"`
+	LimitValue    pgtype.Numeric     `json:"limit_value"`
+	Lat           *float64           `json:"lat"`
+	Lon           *float64           `json:"lon"`
+	MediaUrl      *string            `json:"media_url"`
+	Address       *string            `json:"address"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	ReadAt        pgtype.Timestamptz `json:"read_at"`
+	CheckedAt     pgtype.Timestamptz `json:"checked_at"`
+	CheckedBy     *int64             `json:"checked_by"`
+	Payload       []byte             `json:"payload"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	CheckedByName *string            `json:"checked_by_name"`
+	LicensePlate  *string            `json:"license_plate"`
+	DriverName    *string            `json:"driver_name"`
+}
+
+func (q *Queries) OpenAlertsByID(ctx context.Context, ids []int64) ([]OpenAlertsByIDRow, error) {
+	rows, err := q.db.Query(ctx, openAlertsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OpenAlertsByIDRow{}
+	for rows.Next() {
+		var i OpenAlertsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.VehicleID,
+			&i.TrackerID,
+			&i.DriverID,
+			&i.Source,
+			&i.DeviceSource,
+			&i.AlertCode,
+			&i.AlertName,
+			&i.Severity,
+			&i.OccurredAt,
+			&i.ActualValue,
+			&i.LimitValue,
+			&i.Lat,
+			&i.Lon,
+			&i.MediaUrl,
+			&i.Address,
+			&i.CheckStatus,
+			&i.Note,
+			&i.ReadAt,
+			&i.CheckedAt,
+			&i.CheckedBy,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.CheckedByName,
+			&i.LicensePlate,
+			&i.DriverName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchAlerts = `-- name: SearchAlerts :many
 SELECT
   a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name,

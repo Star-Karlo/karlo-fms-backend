@@ -118,6 +118,40 @@ WHERE a.alert_code = ANY(@event_codes::text[]) -- lets the index narrow by code;
 GROUP BY v.id, v.license_plate, a.alert_code
 ORDER BY v.id, a.alert_code;
 
+-- name: OpenAlerts :many
+-- The alerts since a time that nobody followed up, of trucks known to master data.
+SELECT a.id, a.occurred_at, a.alert_code, v.id AS vehicle_id, v.license_plate, v.master_data_id
+FROM alerts a
+JOIN vehicles v ON v.id = a.vehicle_id AND v.master_data_id IS NOT NULL
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id
+WHERE a.occurred_at >= @since::timestamptz
+  AND a.alert_code = ANY(@event_codes::text[])
+  -- The same rule as followedUp in the alert package.
+  AND (a.check_status = 'unchecked'
+    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND EXISTS (
+    SELECT 1 FROM unnest(@event_codes::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = (@event_keys::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types))
+ORDER BY v.id, a.occurred_at DESC, a.id DESC;
+
+-- name: OpenAlertsByID :many
+SELECT a.*, v.license_plate, e.full_name AS driver_name
+FROM alerts a
+LEFT JOIN vehicles v  ON v.id = a.vehicle_id
+LEFT JOIN employees e ON e.id = a.driver_id
+WHERE a.id = ANY(@ids::bigint[])
+  -- The same rule as followedUp in the alert package.
+  AND (a.check_status = 'unchecked'
+    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+ORDER BY a.occurred_at DESC, a.id DESC;
+
 -- name: GetAlert :one
 SELECT a.*, v.license_plate, e.full_name AS driver_name
 FROM alerts a

@@ -590,6 +590,163 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/alerts/open": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For matching alerts with orders: only id, event type and time, and no pages. Leaves out what ` + "`" + `followed_up` + "`" + ` marks as true, what the company's SOP does not count, alerts of a vehicle that is not in master data, and archived alerts.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "alerts"
+                ],
+                "summary": "All alerts nobody followed up, per vehicle",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC3339, included",
+                        "name": "since",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "SOP event types; left out = all of them",
+                        "name": "event_key",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/alert.OpenResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/alerts/open/details": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first. An alert that is not the company's, or that was followed up, is left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "alerts"
+                ],
+                "summary": "The full form of some open alerts",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "1 to 100 alert ids",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/alert.DTO"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/alerts/search": {
             "post": {
                 "security": [
@@ -9907,6 +10064,68 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "hour": {
+                    "type": "integer"
+                }
+            }
+        },
+        "alert.OpenAlert": {
+            "type": "object",
+            "required": [
+                "event_key",
+                "id",
+                "occurred_at"
+            ],
+            "properties": {
+                "event_key": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "occurred_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "alert.OpenResult": {
+            "type": "object",
+            "required": [
+                "vehicles"
+            ],
+            "properties": {
+                "vehicles": {
+                    "description": "only vehicles with an open alert, by vehicle id",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/alert.OpenVehicle"
+                    }
+                }
+            }
+        },
+        "alert.OpenVehicle": {
+            "type": "object",
+            "required": [
+                "alerts",
+                "license_plate",
+                "master_data_id",
+                "vehicle_id"
+            ],
+            "properties": {
+                "alerts": {
+                    "description": "newest first",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/alert.OpenAlert"
+                    }
+                },
+                "license_plate": {
+                    "type": "string"
+                },
+                "master_data_id": {
+                    "description": "the truck id in master data",
+                    "type": "string"
+                },
+                "vehicle_id": {
                     "type": "integer"
                 }
             }
