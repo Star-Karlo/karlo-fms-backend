@@ -3531,6 +3531,15 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/fleetgroup.DTO"
                         }
+                    },
+                    "502": {
+                        "description": "master data refused it; nothing changed",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             },
@@ -3540,6 +3549,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Its vehicles stay, without a group.",
                 "tags": [
                     "fleet-groups"
                 ],
@@ -3556,6 +3566,15 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    },
+                    "502": {
+                        "description": "master data refused it; nothing changed",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -5224,19 +5243,51 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "For every account, as the operator: create each fleet group master data lacks (adopting one with the same name if it exists) and record it as paired; then set truckGroupId on every paired vehicle from its FMS fleet group. Run once before switching GROUPSYNC_MEMBERSHIP on; idempotent.",
+                "description": "Creates each fleet group master data lacks (or links the one with the same name) and sets the group of every linked vehicle that has none there. A vehicle in another group there is listed and left alone. Without apply=true it is a preview: nothing is written, and the answer says what would be. Safe to run again. Review it, then run it, before switching GROUPSYNC_MEMBERSHIP on.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "platform"
                 ],
-                "summary": "Push FMS fleet groups and memberships to master data (platform admin)",
+                "summary": "Copy FMS fleet groups and memberships to master data (platform admin)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "one account only; every account when left out",
+                        "name": "account_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true writes; anything else is a preview",
+                        "name": "apply",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/platformadmin.GroupsBackfillResult"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid account_id",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "no such account",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "503": {
@@ -15096,20 +15147,90 @@ const docTemplate = `{
                 }
             }
         },
+        "platformadmin.GroupsBackfillCompany": {
+            "type": "object",
+            "required": [
+                "account_id",
+                "errors",
+                "groups_same_name",
+                "groups_to_create",
+                "name",
+                "vehicles_different",
+                "vehicles_to_set"
+            ],
+            "properties": {
+                "account_id": {
+                    "type": "integer"
+                },
+                "errors": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "groups_same_name": {
+                    "description": "GroupsSameName are told apart only by case or punctuation. The group sync\nwould give them one master-data id, so one has to be renamed first.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "groups_to_create": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "vehicles_different": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/platformadmin.GroupsBackfillVehicle"
+                    }
+                },
+                "vehicles_to_set": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/platformadmin.GroupsBackfillVehicle"
+                    }
+                }
+            }
+        },
         "platformadmin.GroupsBackfillResult": {
             "type": "object",
             "required": [
                 "accounts",
+                "accounts_failed",
+                "applied",
+                "companies",
                 "groups_adopted",
                 "groups_created",
                 "groups_failed",
+                "vehicles_different",
                 "vehicles_failed",
                 "vehicles_set",
                 "vehicles_unpaired"
             ],
             "properties": {
                 "accounts": {
+                    "description": "Accounts counts the accounts that have a fleet group here; the others have nothing to copy.",
                     "type": "integer"
+                },
+                "accounts_failed": {
+                    "type": "integer"
+                },
+                "applied": {
+                    "description": "Applied is false for a preview, which writes nothing.",
+                    "type": "boolean"
+                },
+                "companies": {
+                    "description": "Companies are the accounts with something to do or to report.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/platformadmin.GroupsBackfillCompany"
+                    }
                 },
                 "groups_adopted": {
                     "type": "integer"
@@ -15118,6 +15239,10 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "groups_failed": {
+                    "type": "integer"
+                },
+                "vehicles_different": {
+                    "description": "VehiclesDifferent are in another group in master data, and left there.",
                     "type": "integer"
                 },
                 "vehicles_failed": {
@@ -15129,6 +15254,26 @@ const docTemplate = `{
                 "vehicles_unpaired": {
                     "description": "VehiclesUnpaired: grouped here but with no master_data_id — nothing to\nset upstream until vehiclesync pairs them.",
                     "type": "integer"
+                }
+            }
+        },
+        "platformadmin.GroupsBackfillVehicle": {
+            "type": "object",
+            "required": [
+                "fms_group",
+                "license_plate",
+                "tms_group"
+            ],
+            "properties": {
+                "fms_group": {
+                    "type": "string"
+                },
+                "license_plate": {
+                    "type": "string"
+                },
+                "tms_group": {
+                    "description": "empty = none",
+                    "type": "string"
                 }
             }
         },

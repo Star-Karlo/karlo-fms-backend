@@ -73,6 +73,12 @@ func serve(t *testing.T, register func(*grpc.Server)) string {
 // passes returns a function that runs one pass for the tenant against the fake.
 func passes(t *testing.T, pool *db.Pool, tid int64, fake *fakeMasterData) func() {
 	t.Helper()
+	return passesWith(t, pool, tid, fake, false)
+}
+
+// passesWith also says whether group membership is projected.
+func passesWith(t *testing.T, pool *db.Pool, tid int64, fake *fakeMasterData, membership bool) func() {
+	t.Helper()
 	iam, err := iamclient.New(serve(t, func(s *grpc.Server) { authv1.RegisterAuthServiceServer(s, &fakeAuth{tenant: tid}) }), "test", "t")
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +90,7 @@ func passes(t *testing.T, pool *db.Pool, tid int64, fake *fakeMasterData) func()
 	return func() {
 		t.Helper()
 		// A new catalogue each time: the cache would hide a change.
-		s := New(pool, tenantdir.New(iam, time.Minute), md).WithCatalog(catalog.New(md))
+		s := New(pool, tenantdir.New(iam, time.Minute), md).WithCatalog(catalog.New(md)).WithGroupMembership(membership)
 		if err := s.Once(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -238,4 +244,37 @@ func TestOtherErrorsFailTheCompanyIntegration(t *testing.T) {
 
 	once()
 	wantFleet(t, pool, tid, "lock released", "A NEW active 0 {}", "B NEW active 0 {}")
+}
+
+func TestGroupMembershipIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	tid := dbtest.Tenant(t, pool, "membership")
+	group := func(name string) int64 {
+		return dbtest.QueryID(t, pool, tid, `INSERT INTO fleet_groups (tenant_id, name, master_data_id) VALUES ($1, $2, $3) RETURNING id`, tid, name, "ms-"+name)
+	}
+	a, b := group("a"), group("b")
+	truck := &mdv1.Truck{Id: "ms-truck", PoliceNumber: "B 1 MS", TruckGroupId: "ms-a"}
+	off, on := passesWith(t, pool, tid, &fakeMasterData{truck: truck}, false), passesWith(t, pool, tid, &fakeMasterData{truck: truck}, true)
+
+	want := func(when string, group int64) {
+		t.Helper()
+		if got := dbtest.QueryID(t, pool, tid, `SELECT COALESCE(fleet_group_id, 0) FROM vehicles`); got != group {
+			t.Fatalf("%s: group %d, want %d", when, got, group)
+		}
+	}
+	off()
+	want("switched off", 0)
+	on()
+	want("added", a)
+	truck.TruckGroupId = "ms-b"
+	on()
+	want("moved", b)
+	truck.TruckGroupId = "ms-unknown"
+	on()
+	want("a group FMS does not have yet", b)
+	truck.TruckGroupId = ""
+	off()
+	want("cleared, switched off", b)
+	on()
+	want("cleared", 0)
 }

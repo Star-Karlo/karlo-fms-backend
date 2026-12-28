@@ -45,28 +45,49 @@ func (s *Service) WithCatalog(c *catalog.Resolver, dir mdwrite.CompanyResolver) 
 	return s
 }
 
-// groupMD resolves a local fleet group to its master-data id; "" when the
-// group is unpaired (pre-backfill) or nil when no group is given.
-func groupMD(ctx context.Context, q *store.Queries, fleetGroupID *int64) (*string, bool) {
-	if fleetGroupID == nil {
-		return nil, true
+// groupMD returns the master-data id of a local fleet group, nil when the group
+// is not linked yet.
+func groupMD(ctx context.Context, q *store.Queries, fleetGroupID int64) (*string, error) {
+	g, err := q.GetFleetGroup(ctx, fleetGroupID)
+	if err != nil {
+		return nil, fmt.Errorf("fleet group %d: %w", fleetGroupID, err)
 	}
-	g, err := q.GetFleetGroup(ctx, *fleetGroupID)
-	if err != nil || g.MasterDataID == nil {
-		return nil, false
+	if g.MasterDataID == nil {
+		log.Printf("fleet group %d is not linked to master data; the vehicle's group is saved in FMS only", fleetGroupID)
 	}
-	return g.MasterDataID, true
+	return g.MasterDataID, nil
 }
 
-// mirrorGroup tells master data which group the vehicle is in (nil = none).
-func (s *Service) mirrorGroup(ctx context.Context, caller mdwrite.Caller, localID int64, mdID string, group *string, resolved bool) {
-	if !resolved {
-		log.Printf("vehicle %d: fleet group set locally but not paired with master data; membership not sent", localID)
-		return
+// moveGroup moves a vehicle to another fleet group in master data, when both
+// are linked there. It runs before the local save and its error stops it: the
+// projection only copies from master data, so a group saved only here would be
+// undone later without a word.
+func (s *Service) moveGroup(ctx context.Context, tenantID, id int64, caller mdwrite.Caller, fleetGroupID *int64) error {
+	if s.md == nil || fleetGroupID == nil {
+		return nil
 	}
-	if err := s.md.SetVehicleGroup(ctx, caller, mdID, group); err != nil {
-		log.Printf("vehicle %d: fleet group set locally, master data %s rejected the membership: %v", localID, mdID, err)
+	var vehicle, group *string
+	if err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		before, err := q.GetVehicleRow(ctx, id)
+		if err != nil {
+			return err
+		}
+		// A retired truck has no live record upstream to move.
+		if before.MasterDataID == nil || before.Status == "archive" ||
+			(before.FleetGroupID != nil && *before.FleetGroupID == *fleetGroupID) {
+			return nil
+		}
+		vehicle = before.MasterDataID
+		group, err = groupMD(ctx, q, *fleetGroupID)
+		return err
+	}); err != nil {
+		return err
 	}
+	if vehicle == nil || group == nil {
+		return nil
+	}
+	return s.md.SetVehicleGroup(ctx, caller, *vehicle, group)
 }
 
 func (s *Service) company(ctx context.Context, tenantID int64) string {
@@ -302,6 +323,17 @@ func (s *Service) Create(ctx context.Context, tenantID int64, caller mdwrite.Cal
 		mv.OdometerKm, mv.HourmeterHours = req.Odometer, req.Hourmeter
 		mv.FuelTankLiters, mv.FuelRatioKmpl = req.FuelTankLiters, req.FuelRatioKmpl
 		mv.Notes = req.Notes
+		if req.FleetGroupID != nil {
+			if err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+				group, err := groupMD(ctx, store.New(tx), *req.FleetGroupID)
+				if group != nil {
+					mv.TruckGroupID = *group
+				}
+				return err
+			}); err != nil {
+				return nil, err
+			}
+		}
 		id, err := s.md.CreateVehicle(ctx, caller, mv)
 		if err != nil {
 			return nil, err
@@ -312,10 +344,7 @@ func (s *Service) Create(ctx context.Context, tenantID int64, caller mdwrite.Cal
 	}
 
 	var dto DTO
-	var group *string
-	var groupOK bool
 	err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		group, groupOK = groupMD(ctx, store.New(tx), req.FleetGroupID)
 		v, err := store.New(tx).CreateVehicle(ctx, store.CreateVehicleParams{
 			TenantID: tenantID, LicensePlate: req.LicensePlate, Manufacturer: req.Manufacturer,
 			VehicleType: req.VehicleType, BoxType: req.BoxType, UnitYear: req.UnitYear, HullNo: req.HullNo,
@@ -345,9 +374,6 @@ func (s *Service) Create(ctx context.Context, tenantID int64, caller mdwrite.Cal
 		if err := s.md.StampVehicleFMSID(ctx, caller, *mdID, dto.ID); err != nil {
 			log.Printf("vehicle: created %d / master data %s but could not stamp fmsVehicleId: %v", dto.ID, *mdID, err)
 		}
-		if req.FleetGroupID != nil {
-			s.mirrorGroup(ctx, caller, dto.ID, *mdID, group, groupOK)
-		}
 	}
 	return &dto, nil
 }
@@ -359,6 +385,10 @@ func (s *Service) Update(ctx context.Context, tenantID, id int64, caller mdwrite
 	}
 	if err := validTollAndSize(req.Axles, req.GolonganOverride,
 		req.LengthM, req.WidthM, req.HeightM, req.MaxWeightKg); err != nil {
+		return nil, err
+	}
+	// Before the archive below: refused after it, the truck would already be retired.
+	if err := s.moveGroup(ctx, tenantID, id, caller, req.FleetGroupID); err != nil {
 		return nil, err
 	}
 	// Status in and out of 'archive' is a retirement, not a field edit, and
@@ -376,8 +406,6 @@ func (s *Service) Update(ctx context.Context, tenantID, id int64, caller mdwrite
 	}
 	var dto DTO
 	var mdID *string
-	var group *string
-	var groupOK, groupTouched bool
 	err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		// Read the pairing in the same transaction as the write, so the
@@ -388,11 +416,6 @@ func (s *Service) Update(ctx context.Context, tenantID, id int64, caller mdwrite
 			// (inactive) never reaches this row: an unchanged status would undo it.
 			if req.Status != nil && *req.Status == before.Status {
 				req.Status = nil
-			}
-			// fleet_group_id is a patch field: present and different = a move.
-			if req.FleetGroupID != nil && (before.FleetGroupID == nil || *before.FleetGroupID != *req.FleetGroupID) {
-				groupTouched = true
-				group, groupOK = groupMD(ctx, q, req.FleetGroupID)
 			}
 		}
 		v, err := q.UpdateVehicle(ctx, store.UpdateVehicleParams{
@@ -478,9 +501,6 @@ func (s *Service) Update(ctx context.Context, tenantID, id int64, caller mdwrite
 			log.Printf("vehicle %d: local update committed, master data %s rejected it: %v", id, *mdID, err)
 			return &dto, err
 		}
-	}
-	if s.md != nil && mdID != nil && groupTouched {
-		s.mirrorGroup(ctx, caller, id, *mdID, group, groupOK)
 	}
 	return &dto, nil
 }

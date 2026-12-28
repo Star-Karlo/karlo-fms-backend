@@ -232,6 +232,8 @@ type Vehicle struct {
 	BrandID     string `json:"brandId,omitempty"`
 	TruckBodyID string `json:"truckBodyId,omitempty"`
 	TruckHeadID string `json:"truckHeadId,omitempty"`
+	// TruckGroupID is sent on create only: a move goes through SetVehicleGroup.
+	TruckGroupID string `json:"truckGroupId,omitempty"`
 	/* The six fields both products hold, sent upstream so master data learns
 	   about an edit made here.
 
