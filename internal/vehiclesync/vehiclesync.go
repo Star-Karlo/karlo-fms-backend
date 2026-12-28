@@ -240,9 +240,11 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 	// Every ObjectId master data currently holds for this company, built BEFORE
 	// the loop so the stale-pairing sweep below can run first.
 	incoming := make([]string, 0, len(vehicles))
+	plates := make([]string, 0, len(vehicles))
 	for _, v := range vehicles {
 		if !v.Deleted && strings.TrimSpace(v.LicensePlate) != "" {
 			incoming = append(incoming, v.ID)
+			plates = append(plates, v.LicensePlate)
 		}
 	}
 
@@ -272,10 +274,9 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 		// and this would double the table.
 		//
 		// Clearing the id lets the plate adopt the row again, which is what
-		// should have happened. A vehicle genuinely removed upstream keeps its
-		// pairing here — it is simply absent from `incoming` and gets archived
-		// by the sweep, which is the intended path.
-		relCt, err := tx.Exec(ctx, `
+		// should have happened. A row no plate adopts again was removed
+		// upstream, and step 4 archives it.
+		relRows, err := tx.Query(ctx, `
 			UPDATE vehicles SET master_data_id = NULL
 			 WHERE tenant_id = $1
 			   AND master_data_id IS NOT NULL
@@ -284,12 +285,17 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			                WHERE w.tenant_id = $1 AND w.master_data_id = ANY($2::text[])
 			                  AND upper(regexp_replace(w.license_plate, '[^A-Za-z0-9]', '', 'g'))
 			                    = upper(regexp_replace(vehicles.license_plate, '[^A-Za-z0-9]', '', 'g'))
-			              ) IS NOT TRUE`,
+			              ) IS NOT TRUE
+			RETURNING id`,
 			c.ID, incoming)
 		if err != nil {
 			return err
 		}
-		r.Released = int(relCt.RowsAffected())
+		released, err := pgx.CollectRows(relRows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		r.Released = len(released)
 
 		live := make([]string, 0, len(vehicles))
 
@@ -612,17 +618,22 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 		// 4. Anything this company has here, already paired with master data,
 		//    that master data no longer lists as live. Archived, never deleted.
 		//
-		//    Restricted to rows carrying a master_data_id on purpose: a vehicle
+		//    A row this pass released counts too, unless master data still has its
+		//    plate: then the truck itself was skipped above, not deleted.
+		//
+		//    Any other row needs a master_data_id on purpose: a vehicle
 		//    that has never been paired might simply not have been reached by
 		//    step 1 yet, and archiving those would take out the whole fleet on
 		//    the first run against a company whose plates do not match.
 		ct, err := tx.Exec(ctx, `
 			UPDATE vehicles SET status = 'archive', updated_at = now()
 			 WHERE tenant_id = $1
-			   AND master_data_id IS NOT NULL
-			   AND NOT (master_data_id = ANY($2::text[]))
-			   AND status <> 'archive'`,
-			c.ID, live)
+			   AND status <> 'archive'
+			   AND ((master_data_id IS NOT NULL AND NOT (master_data_id = ANY($2::text[])))
+			     OR (id = ANY($3::bigint[]) AND master_data_id IS NULL
+			         AND upper(regexp_replace(license_plate, '[^A-Za-z0-9]', '', 'g')) NOT IN (
+			             SELECT upper(regexp_replace(p, '[^A-Za-z0-9]', '', 'g')) FROM unnest($4::text[]) p)))`,
+			c.ID, live, released, plates)
 		if err != nil {
 			return err
 		}
