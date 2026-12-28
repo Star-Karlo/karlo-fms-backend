@@ -14090,7 +14090,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "stood_still": {
-                    "description": "StoodStill is true when all GPS points of the period are one stop, however\nshort. Drift of the GPS around a parked truck does not count as moving.",
+                    "description": "StoodStill is true when all GPS points of the period are one stop, however\nshort. Drift of the GPS around a parked truck does not count as moving:\ndistance_km is then 0, unless distance_source is \"rollup\".",
                     "type": "boolean"
                 },
                 "stops": {
@@ -14252,7 +14252,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "stood_still": {
-                    "description": "StoodStill is true when all GPS points of the period are one stop, however\nshort. Drift of the GPS around a parked truck does not count as moving.",
+                    "description": "StoodStill is true when all GPS points of the period are one stop, however\nshort. Drift of the GPS around a parked truck does not count as moving:\ndistance_km is then 0, unless distance_source is \"rollup\".",
                     "type": "boolean"
                 },
                 "stops": {

@@ -3518,7 +3518,8 @@ definitions:
       stood_still:
         description: |-
           StoodStill is true when all GPS points of the period are one stop, however
-          short. Drift of the GPS around a parked truck does not count as moving.
+          short. Drift of the GPS around a parked truck does not count as moving:
+          distance_km is then 0, unless distance_source is "rollup".
         type: boolean
       stops:
         items:
@@ -3683,7 +3684,8 @@ definitions:
       stood_still:
         description: |-
           StoodStill is true when all GPS points of the period are one stop, however
-          short. Drift of the GPS around a parked truck does not count as moving.
+          short. Drift of the GPS around a parked truck does not count as moving:
+          distance_km is then 0, unless distance_source is "rollup".
         type: boolean
       stops:
         items:

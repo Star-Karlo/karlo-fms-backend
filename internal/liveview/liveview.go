@@ -796,7 +796,8 @@ type BehaviorResult struct {
 	Events         []BehaviorEvent `json:"events"`
 	Stops          []IdleStop      `json:"stops"`
 	// StoodStill is true when all GPS points of the period are one stop, however
-	// short. Drift of the GPS around a parked truck does not count as moving.
+	// short. Drift of the GPS around a parked truck does not count as moving:
+	// distance_km is then 0, unless distance_source is "rollup".
 	StoodStill bool `json:"stood_still"`
 	// GPSGaps are the times without a GPS point for over 10 minutes, except
 	// where the truck stood at one place. Left out for a period over 7 days,
@@ -855,6 +856,10 @@ type stopCluster struct {
 	Lat, Lon         float64
 	Start, End       time.Time
 	DwellMin         float64
+}
+
+func oneStop(clusters []stopCluster) bool {
+	return len(clusters) == 1 && clusters[0].EndIdx > clusters[0].StartIdx
 }
 
 // stopClusters groups consecutive fixes that stay within stopRadiusM of the
@@ -1065,12 +1070,14 @@ func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceA
 	if movingN > 0 {
 		res.Summary.AvgMovingSpeed = movingSum / float64(movingN)
 	}
-	res.Summary.DistanceKm = trackKm(pts)
 
 	// Idle stops: clusters that sat longer than the threshold, each with a reason.
 	res.Summary.IdleByReason = map[string]float64{}
 	clusters := stopClusters(pts)
-	res.StoodStill = len(clusters) == 1 && clusters[0].EndIdx > clusters[0].StartIdx
+	res.StoodStill = oneStop(clusters)
+	if !res.StoodStill {
+		res.Summary.DistanceKm = trackKm(pts)
+	}
 	for _, c := range clusters {
 		if c.EndIdx <= c.StartIdx || c.DwellMin < idleThreshold {
 			continue

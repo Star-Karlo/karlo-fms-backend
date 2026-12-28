@@ -18,7 +18,7 @@ func TestBothReportsGiveOneKmForAPeriod(t *testing.T) {
 	pos := func(at time.Time, lat, lon float64, speed *float64) telemetry.Position {
 		return telemetry.Position{Time: at, Lat: &lat, Lon: &lon, Speed: speed}
 	}
-	fast := 60.0
+	fast, still := 60.0, 0.0
 	morning := from.Add(8 * time.Hour)
 	cases := []struct {
 		name string
@@ -33,6 +33,9 @@ func TestBothReportsGiveOneKmForAPeriod(t *testing.T) {
 			pos(morning, -6.3, 107.30, &fast), pos(morning.Add(26*time.Hour), -6.3, 107.35, &fast)}, 5.5},
 		{"a point without a speed", []telemetry.Position{
 			pos(morning, -6.3, 107.30, &fast), pos(morning.Add(time.Minute), -6.3, 107.31, nil), pos(morning.Add(2*time.Minute), -6.3, 107.32, &fast)}, 2.2},
+		{"parked, the GPS jumps 33 m and back", []telemetry.Position{
+			pos(morning, -6.3, 107.3000, &still), pos(morning.Add(time.Minute), -6.3, 107.3003, &still), pos(morning.Add(2*time.Minute), -6.3, 107.3000, &still),
+			pos(morning.Add(3*time.Minute), -6.3, 107.3003, &still), pos(morning.Add(4*time.Minute), -6.3, 107.3000, &still)}, 0},
 		{"points before the period do not count", []telemetry.Position{
 			pos(from.Add(-time.Minute), -6.3, 107.0, &fast), pos(from, -6.3, 107.30, &fast), pos(from.Add(5*time.Minute), -6.3, 107.31, &fast)}, 1.1},
 	}
@@ -49,6 +52,17 @@ func TestBothReportsGiveOneKmForAPeriod(t *testing.T) {
 		if fuel.DistanceKm != c.want || beh.Summary.DistanceKm != c.want {
 			t.Errorf("%s: fuel %v, behavior %v, want %v", c.name, fuel.DistanceKm, beh.Summary.DistanceKm, c.want)
 		}
+	}
+}
+
+func TestAParkedTruckUsesNoEstimatedFuel(t *testing.T) {
+	from := time.Date(2026, 12, 22, 9, 0, 0, 0, wib)
+	lat, lon, drift, ratio := -6.3, 107.3, 107.3003, 4.0
+	all := []telemetry.Position{{Time: from, Lat: &lat, Lon: &lon}, {Time: from.Add(time.Minute), Lat: &lat, Lon: &drift}}
+	out := &FuelTrip{FuelRatioKmpl: &ratio}
+	fuelFromPoints(out, "", all, from, from.Add(time.Hour), sop.Settings{FuelPricePerLitre: 6800}, func([]riseCandidate) []RefuelEvent { return nil })
+	if out.DistanceKm != 0 || out.EstimatedLiters == nil || *out.EstimatedLiters != 0 || *out.EstimatedCostRp != 0 {
+		t.Errorf("got %v km, %v litres", out.DistanceKm, out.EstimatedLiters)
 	}
 }
 

@@ -701,9 +701,15 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 	inWindow := func(ps []telemetry.Position) []telemetry.Position {
 		return ps[sort.Search(len(ps), func(i int) bool { return !ps[i].Time.Before(from) }):]
 	}
-	out.DistanceKm = trackKm(trackerPoints(inWindow(all)))
-	if out.dailyKm != nil {
+	track := trackerPoints(inWindow(all))
+	still := out.dailyKm == nil && oneStop(stopClusters(track))
+	switch {
+	case out.dailyKm != nil:
 		out.DistanceKm = *out.dailyKm
+	case still:
+		out.DistanceKm = 0
+	default:
+		out.DistanceKm = trackKm(track)
 	}
 	all = telemetry.FilterTeleports(all)
 	// Everything but the fuel series is about the window alone.
@@ -809,7 +815,7 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 			out.Note = "Fuel from the engine's OBD fuel-rate — consumption, km/L and cost. Refuels and theft need a tank-level sensor."
 			return
 		}
-		if ratio != nil && *ratio > 0 && len(fps) == 0 && out.DistanceKm > 0 {
+		if ratio != nil && *ratio > 0 && len(fps) == 0 && (out.DistanceKm > 0 || still) {
 			litres := out.DistanceKm / *ratio
 			out.EstimatedLiters, out.EstimatedCostRp = ptrF(round1(litres)), ptrF(round0(litres*price))
 		}
