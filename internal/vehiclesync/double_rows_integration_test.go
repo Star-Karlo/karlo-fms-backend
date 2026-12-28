@@ -28,7 +28,7 @@ func liveRows(t *testing.T, pool *db.Pool, tid int64) []string {
 	ctx := context.Background()
 	var got []string
 	if err := db.Tx(ctx, pool, tid, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id FROM vehicles ORDER BY license_plate COLLATE "C"`)
+		rows, err := tx.Query(ctx, `SELECT id FROM vehicles ORDER BY license_plate COLLATE "C", master_data_id NULLS FIRST`)
 		if err != nil {
 			return err
 		}
@@ -95,7 +95,7 @@ func TestDoublePlateNextToGoodTrucksIntegration(t *testing.T) {
 	once()
 
 	wantLive(t, pool, tid,
-		"A 1|active|Ani|md-dbl-linked",
+		"A 1|active|Budi|md-dbl-linked",
 		"A1|active|-|-",
 		"B 1|active|Ani|md-dbl-size",
 		"C 1|active|Budi|md-dbl-paired",
@@ -107,5 +107,27 @@ func TestDoublePlateNextToGoodTrucksIntegration(t *testing.T) {
 		if !strings.Contains(logged.String(), "truck "+id+" skipped: "+step) {
 			t.Errorf("no log line for %s at %q in:\n%s", id, step, logged)
 		}
+	}
+}
+
+func TestLinkedTruckIsNotLinkedAgainIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	for name, plate := range map[string]string{"same spelling": "B 1", "other spelling": "B1"} {
+		t.Run(name, func(t *testing.T) {
+			tid := dbtest.Tenant(t, pool, "linked twice")
+			truck := &mdv1.Truck{Id: "md-twice", PoliceNumber: "A 1"}
+			once := passes(t, pool, tid, &fakeMasterData{truck: truck})
+			once()
+			dbtest.Exec(t, pool, tid, `INSERT INTO vehicles (tenant_id, license_plate, length_m) VALUES ($1, 'B 1', 8)`, tid)
+
+			truck.PoliceNumber, truck.LengthM = plate, proto.Float64(12)
+			for range 2 {
+				once()
+				wantLive(t, pool, tid, "B 1|active|-|-", plate+"|active|-|md-twice")
+			}
+			if got := fleet(t, pool, tid); !slices.Contains(got, "B 1 active 8") || !slices.Contains(got, plate+" active 12") {
+				t.Fatalf("fleet %q, want the unlinked row left alone and the linked one 12 m long", got)
+			}
+		})
 	}
 }

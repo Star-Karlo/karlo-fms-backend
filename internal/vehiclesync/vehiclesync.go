@@ -303,7 +303,8 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 				 WHERE tenant_id = $2
 				   AND master_data_id IS NULL
 				   AND upper(regexp_replace(license_plate, '[^A-Za-z0-9]', '', 'g'))
-				     = upper(regexp_replace($3,            '[^A-Za-z0-9]', '', 'g'))`,
+				     = upper(regexp_replace($3,            '[^A-Za-z0-9]', '', 'g'))
+				   AND NOT EXISTS (SELECT 1 FROM vehicles w WHERE w.master_data_id = $1)`,
 				v.ID, c.ID, plate)
 			if err != nil {
 				return fmt.Errorf("link by plate: %w", err)
