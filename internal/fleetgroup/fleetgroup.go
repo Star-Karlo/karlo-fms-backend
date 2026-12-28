@@ -3,7 +3,8 @@ package fleetgroup
 
 import (
 	"context"
-	"log"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -39,7 +40,13 @@ func fromRow(g store.FleetGroup) DTO {
 }
 
 // Service holds fleet-group logic.
-type Service struct{ pool *db.Pool }
+type Service struct {
+	pool *db.Pool
+	md   *mdwrite.Client // nil before cutover: groups stay local
+}
+
+// errMasterData marks a change master data did not take, so nothing was saved here.
+var errMasterData = errors.New("master data refused the group")
 
 // NewService builds the service.
 func NewService(pool *db.Pool) *Service { return &Service{pool: pool} }
@@ -63,10 +70,70 @@ func (s *Service) list(ctx context.Context, tid int64, p httpx.ListParams) ([]DT
 	return out, total, err
 }
 
+// masterDataID returns the group's id in master data, nil when it is not linked yet.
+func (s *Service) masterDataID(ctx context.Context, tid, id int64) (*string, error) {
+	var mdID *string
+	err := db.Tx(ctx, s.pool, tid, func(tx pgx.Tx) error {
+		g, err := store.New(tx).GetFleetGroup(ctx, id)
+		mdID = g.MasterDataID
+		return err
+	})
+	return mdID, err
+}
+
+// update renames a group in master data first, then here: groupsync only copies
+// from there, so a name saved only here would be undone on its next run.
+func (s *Service) update(ctx context.Context, tid, id int64, caller mdwrite.Caller, req WriteRequest) (DTO, error) {
+	mdID, err := s.masterDataID(ctx, tid, id)
+	if err != nil {
+		return DTO{}, err
+	}
+	if s.md != nil && mdID != nil {
+		if err := s.md.UpdateVehicleGroup(ctx, caller, *mdID, mdwrite.VehicleGroup{Name: req.Name, Description: deref(req.Description)}); err != nil {
+			return DTO{}, fmt.Errorf("%w: %w", errMasterData, err)
+		}
+	}
+	var dto DTO
+	err = db.Tx(ctx, s.pool, tid, func(tx pgx.Tx) error {
+		g, err := store.New(tx).UpdateFleetGroup(ctx, store.UpdateFleetGroupParams{ID: id, Name: conv.StrPtr(req.Name), Description: req.Description})
+		dto = fromRow(g)
+		return err
+	})
+	return dto, err
+}
+
+// del deletes a group in master data first, then here, where its vehicles stay
+// without a group, as they do there. Deleting a group that is not there is not
+// an error.
+func (s *Service) del(ctx context.Context, tid, id int64, caller mdwrite.Caller) error {
+	mdID, err := s.masterDataID(ctx, tid, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if s.md != nil && mdID != nil {
+		if err := s.md.DeleteVehicleGroup(ctx, caller, *mdID); err != nil {
+			return fmt.Errorf("%w: %w", errMasterData, err)
+		}
+	}
+	return db.Tx(ctx, s.pool, tid, func(tx pgx.Tx) error {
+		// Deleting it in master data has just woken the sync, which writes the same vehicles.
+		if err := db.LockFleetProjection(ctx, tx, tid); err != nil {
+			return err
+		}
+		q := store.New(tx)
+		if _, err := q.ClearVehiclesFleetGroup(ctx, &id); err != nil {
+			return err
+		}
+		return q.DeleteFleetGroup(ctx, id)
+	})
+}
+
 // Handler exposes fleet-group endpoints.
 type Handler struct {
 	svc *Service
-	md  *mdwrite.Client         // nil before cutover: groups stay local
 	dir mdwrite.CompanyResolver // tenant -> company for the write-through's caller
 }
 
@@ -76,14 +143,14 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 // WithMasterData makes group writes reach master data first (catalogue
 // kind vehicleGroup) — it owns groups; groupsync projects them back.
 func (h *Handler) WithMasterData(md *mdwrite.Client, dir mdwrite.CompanyResolver) *Handler {
-	h.md, h.dir = md, dir
+	h.svc.md, h.dir = md, dir
 	return h
 }
 
 // caller builds the identity to forward upstream, or writes a 409 when a
 // staff member acts for a tenant whose company is unknown.
 func (h *Handler) caller(w http.ResponseWriter, r *http.Request) (mdwrite.Caller, bool) {
-	if h.md == nil {
+	if h.svc.md == nil {
 		return mdwrite.Caller{}, true
 	}
 	c, err := mdwrite.CallerFor(r, auth.TenantID(r.Context()), auth.EffectiveTenant(r), h.dir)
@@ -189,8 +256,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	// Master data first, so the row is born paired; its refusal is the answer.
 	var mdID *string
-	if h.md != nil {
-		id, err := h.md.CreateVehicleGroup(r.Context(), caller, mdwrite.VehicleGroup{Name: req.Name, Description: deref(req.Description)})
+	if h.svc.md != nil {
+		id, err := h.svc.md.CreateVehicleGroup(r.Context(), caller, mdwrite.VehicleGroup{Name: req.Name, Description: deref(req.Description)})
 		if err != nil {
 			httpx.Error(w, http.StatusBadGateway, "master data refused the group: "+err.Error())
 			return
@@ -225,6 +292,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 //	@Param		id		path		int						true	"id"
 //	@Param		body	body		fleetgroup.WriteRequest	true	"group"
 //	@Success	200		{object}	fleetgroup.DTO
+//	@Failure	502		{object}	map[string]string	"master data refused it; nothing changed"
 //	@Router		/v1/fleet-groups/{id} [put]
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	id, ok := id64(r)
@@ -241,40 +309,28 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var dto DTO
-	var mdID *string
-	err := db.Tx(r.Context(), h.svc.pool, auth.TenantID(r.Context()), func(tx pgx.Tx) error {
-		g, err := store.New(tx).UpdateFleetGroup(r.Context(), store.UpdateFleetGroupParams{ID: id, Name: conv.StrPtr(req.Name), Description: req.Description})
-		if err != nil {
-			return err
-		}
-		mdID = g.MasterDataID
-		dto = fromRow(g)
-		return nil
-	})
+	dto, err := h.svc.update(r.Context(), auth.TenantID(r.Context()), id, caller, req)
+	if errors.Is(err, errMasterData) {
+		httpx.Error(w, http.StatusBadGateway, err.Error())
+		return
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
-	}
-	// Mirror upstream; an unpaired group (pre-backfill) is left to the backfill.
-	if h.md != nil && mdID != nil {
-		if err := h.md.UpdateVehicleGroup(r.Context(), caller, *mdID, mdwrite.VehicleGroup{Name: req.Name, Description: deref(req.Description)}); err != nil {
-			log.Printf("fleet group %d: local update committed, master data %s rejected it: %v", id, *mdID, err)
-			httpx.Error(w, http.StatusBadGateway, "saved here, but master data rejected it: "+err.Error())
-			return
-		}
 	}
 	httpx.JSON(w, http.StatusOK, dto)
 }
 
 // del godoc
 //
-//	@Summary	Delete a fleet group
-//	@Tags		fleet-groups
-//	@Security	BearerAuth
-//	@Param		id	path	int	true	"id"
-//	@Success	204
-//	@Router		/v1/fleet-groups/{id} [delete]
+//	@Summary		Delete a fleet group
+//	@Description	Its vehicles stay, without a group.
+//	@Tags			fleet-groups
+//	@Security		BearerAuth
+//	@Param			id	path	int	true	"id"
+//	@Success		204
+//	@Failure		502	{object}	map[string]string	"master data refused it; nothing changed"
+//	@Router			/v1/fleet-groups/{id} [delete]
 func (h *Handler) del(w http.ResponseWriter, r *http.Request) {
 	id, ok := id64(r)
 	if !ok {
@@ -285,19 +341,10 @@ func (h *Handler) del(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var mdID *string
-	err := db.Tx(r.Context(), h.svc.pool, auth.TenantID(r.Context()), func(tx pgx.Tx) error {
-		q := store.New(tx)
-		if g, err := q.GetFleetGroup(r.Context(), id); err == nil {
-			mdID = g.MasterDataID
-		}
-		return q.DeleteFleetGroup(r.Context(), id)
-	})
-	// Retire it upstream too, or groupsync brings it back on the next pass.
-	if err == nil && h.md != nil && mdID != nil {
-		if e := h.md.DeleteVehicleGroup(r.Context(), caller, *mdID); e != nil {
-			log.Printf("fleet group %d: deleted locally, master data %s rejected the delete: %v", id, *mdID, e)
-		}
+	err := h.svc.del(r.Context(), auth.TenantID(r.Context()), id, caller)
+	if errors.Is(err, errMasterData) {
+		httpx.Error(w, http.StatusBadGateway, err.Error())
+		return
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, err.Error())

@@ -95,6 +95,38 @@ func (q *Queries) GetFleetGroup(ctx context.Context, id int64) (FleetGroup, erro
 	return i, err
 }
 
+const listAllFleetGroups = `-- name: ListAllFleetGroups :many
+SELECT id, tenant_id, name, description, master_data_id, created_at, updated_at FROM fleet_groups ORDER BY id
+`
+
+func (q *Queries) ListAllFleetGroups(ctx context.Context) ([]FleetGroup, error) {
+	rows, err := q.db.Query(ctx, listAllFleetGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FleetGroup{}
+	for rows.Next() {
+		var i FleetGroup
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Name,
+			&i.Description,
+			&i.MasterDataID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFleetGroups = `-- name: ListFleetGroups :many
 SELECT id, tenant_id, name, description, master_data_id, created_at, updated_at FROM fleet_groups
 WHERE ($1::text IS NULL OR name ILIKE '%' || $1 || '%')
@@ -134,6 +166,53 @@ func (q *Queries) ListFleetGroups(ctx context.Context, arg ListFleetGroupsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const listGroupedVehicles = `-- name: ListGroupedVehicles :many
+SELECT license_plate, master_data_id, fleet_group_id FROM vehicles
+WHERE fleet_group_id IS NOT NULL AND status <> 'archive'
+ORDER BY license_plate
+`
+
+type ListGroupedVehiclesRow struct {
+	LicensePlate string  `json:"license_plate"`
+	MasterDataID *string `json:"master_data_id"`
+	FleetGroupID *int64  `json:"fleet_group_id"`
+}
+
+func (q *Queries) ListGroupedVehicles(ctx context.Context) ([]ListGroupedVehiclesRow, error) {
+	rows, err := q.db.Query(ctx, listGroupedVehicles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGroupedVehiclesRow{}
+	for rows.Next() {
+		var i ListGroupedVehiclesRow
+		if err := rows.Scan(&i.LicensePlate, &i.MasterDataID, &i.FleetGroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pairFleetGroup = `-- name: PairFleetGroup :exec
+UPDATE fleet_groups SET master_data_id = $2 WHERE id = $1 AND master_data_id IS NULL
+`
+
+type PairFleetGroupParams struct {
+	ID           int64   `json:"id"`
+	MasterDataID *string `json:"master_data_id"`
+}
+
+// Fills a NULL only: the group sync may have linked it in the meantime.
+func (q *Queries) PairFleetGroup(ctx context.Context, arg PairFleetGroupParams) error {
+	_, err := q.db.Exec(ctx, pairFleetGroup, arg.ID, arg.MasterDataID)
+	return err
 }
 
 const updateFleetGroup = `-- name: UpdateFleetGroup :one

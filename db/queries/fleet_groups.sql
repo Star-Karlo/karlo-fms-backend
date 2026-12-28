@@ -29,3 +29,15 @@ WHERE (sqlc.narg('q')::text IS NULL OR name ILIKE '%' || sqlc.narg('q') || '%');
 -- name: ClearVehiclesFleetGroup :execrows
 -- Before a group goes: a vehicle in it becomes ungrouped (the FK is RESTRICT).
 UPDATE vehicles SET fleet_group_id = NULL WHERE fleet_group_id = $1;
+
+-- name: ListAllFleetGroups :many
+SELECT * FROM fleet_groups ORDER BY id;
+
+-- name: PairFleetGroup :exec
+-- Fills a NULL only: the group sync may have linked it in the meantime.
+UPDATE fleet_groups SET master_data_id = $2 WHERE id = $1 AND master_data_id IS NULL;
+
+-- name: ListGroupedVehicles :many
+SELECT license_plate, master_data_id, fleet_group_id FROM vehicles
+WHERE fleet_group_id IS NOT NULL AND status <> 'archive'
+ORDER BY license_plate;
