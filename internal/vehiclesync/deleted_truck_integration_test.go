@@ -3,6 +3,7 @@
 package vehiclesync_test
 
 import (
+	"slices"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -47,5 +48,44 @@ func TestReloadedMasterDataArchivesNothingIntegration(t *testing.T) {
 	for range 2 {
 		once()
 		wantLive(t, pool, tid, "A 1|active|-|md-new-1", "B 1|active|-|-")
+	}
+}
+
+func TestTruckMissingFromOneReadStaysActiveIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	tid := dbtest.Tenant(t, pool, "truck missing from one read")
+	fake := &fakeMasterData{
+		truck:  &mdv1.Truck{Id: "md-miss-1", PoliceNumber: "A 1"},
+		others: []*mdv1.Truck{{Id: "md-miss-2", PoliceNumber: "B 1"}},
+	}
+	once := passes(t, pool, tid, fake)
+	once()
+
+	fake.unread = "md-miss-2"
+	once()
+	wantLive(t, pool, tid, "A 1|active|-|md-miss-1", "B 1|active|-|-")
+	once()
+	wantLive(t, pool, tid, "A 1|active|-|md-miss-1", "B 1|active|-|md-miss-2")
+}
+
+func TestPlateOfADeletedTruckGivenToAnotherIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	tid := dbtest.Tenant(t, pool, "plate given to another truck")
+	fake := &fakeMasterData{
+		truck:  &mdv1.Truck{Id: "md-reuse-1", PoliceNumber: "A 1"},
+		others: []*mdv1.Truck{{Id: "md-reuse-2", PoliceNumber: "B 1"}},
+	}
+	once := passes(t, pool, tid, fake)
+	once()
+
+	fake.truck = &mdv1.Truck{Id: "md-reuse-1", PoliceNumber: "B 1"}
+	fake.others = nil
+	for range 2 {
+		once()
+		got := liveRows(t, pool, tid)
+		slices.Sort(got)
+		if want := []string{"B 1|active|-|md-reuse-1", "B 1|archive|-|-"}; !slices.Equal(got, want) {
+			t.Fatalf("live view rows\n got %q\nwant %q", got, want)
+		}
 	}
 }
