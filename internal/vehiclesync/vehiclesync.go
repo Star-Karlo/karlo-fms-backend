@@ -300,10 +300,13 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			//    ObjectId are eligible.
 			ct, err := tx.Exec(ctx, `
 				UPDATE vehicles SET master_data_id = $1, updated_at = now()
-				 WHERE tenant_id = $2
-				   AND master_data_id IS NULL
-				   AND upper(regexp_replace(license_plate, '[^A-Za-z0-9]', '', 'g'))
-				     = upper(regexp_replace($3,            '[^A-Za-z0-9]', '', 'g'))
+				 WHERE id = (SELECT id FROM vehicles
+				              WHERE tenant_id = $2
+				                AND master_data_id IS NULL
+				                AND upper(regexp_replace(license_plate, '[^A-Za-z0-9]', '', 'g'))
+				                  = upper(regexp_replace($3,            '[^A-Za-z0-9]', '', 'g'))
+				              ORDER BY status = 'archive', tracker_id IS NULL, id
+				              LIMIT 1)
 				   AND NOT EXISTS (SELECT 1 FROM vehicles w WHERE w.master_data_id = $1)`,
 				v.ID, c.ID, plate)
 			if err != nil {

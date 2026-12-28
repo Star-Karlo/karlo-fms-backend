@@ -101,12 +101,31 @@ func TestDoublePlateNextToGoodTrucksIntegration(t *testing.T) {
 		"C 1|active|Budi|md-dbl-paired",
 		"D 1|active|-|md-dbl-unpaired",
 		"E 1|active|Ani|md-dbl-new",
-		"F 1|active|-|-",
+		"F 1|active|Ani|md-dbl-unlinked",
 		"F1|active|-|-")
-	for id, step := range map[string]string{"md-dbl-size": "update dimensions", "md-dbl-unlinked": "link by plate"} {
-		if !strings.Contains(logged.String(), "truck "+id+" skipped: "+step) {
-			t.Errorf("no log line for %s at %q in:\n%s", id, step, logged)
-		}
+	if !strings.Contains(logged.String(), "truck md-dbl-size skipped: update dimensions") {
+		t.Errorf("no log line for the truck with a bad size in:\n%s", logged)
+	}
+	if strings.Contains(logged.String(), "truck md-dbl-unlinked skipped") {
+		t.Errorf("the truck with two unlinked rows was skipped:\n%s", logged)
+	}
+}
+
+func TestOneOfTwoUnlinkedRowsIsLinkedIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	tid := dbtest.Tenant(t, pool, "two unlinked rows")
+	dbtest.Exec(t, pool, tid, `INSERT INTO vehicles (tenant_id, license_plate, status) VALUES ($1, 'A-1', 'archive'), ($1, 'A1', 'active'), ($1, 'A 1', 'active')`, tid)
+	dbtest.Exec(t, pool, tid, `INSERT INTO trackers (tenant_id, imei) VALUES ($1, '860000000009901')`, tid)
+	t.Cleanup(func() {
+		dbtest.Exec(t, pool, tid, `UPDATE vehicles SET tracker_id = NULL WHERE tenant_id = $1`, tid)
+		dbtest.Exec(t, pool, tid, `DELETE FROM trackers WHERE tenant_id = $1`, tid)
+	})
+	dbtest.Exec(t, pool, tid, `UPDATE vehicles SET tracker_id = (SELECT id FROM trackers WHERE tenant_id = $1) WHERE tenant_id = $1 AND license_plate = 'A 1'`, tid)
+
+	once := passes(t, pool, tid, &fakeMasterData{truck: &mdv1.Truck{Id: "md-one-of-two", PoliceNumber: "A 1"}})
+	for range 2 {
+		once()
+		wantLive(t, pool, tid, "A 1|active|-|md-one-of-two", "A-1|archive|-|-", "A1|active|-|-")
 	}
 }
 
