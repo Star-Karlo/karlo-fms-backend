@@ -795,6 +795,9 @@ type BehaviorResult struct {
 	Summary        BehaviorSummary `json:"summary"`
 	Events         []BehaviorEvent `json:"events"`
 	Stops          []IdleStop      `json:"stops"`
+	// StoodStill is true when all GPS points of the period are one stop, however
+	// short. Drift of the GPS around a parked truck does not count as moving.
+	StoodStill bool `json:"stood_still"`
 	// GPSGaps are the times without a GPS point for over 10 minutes, except
 	// where the truck stood at one place. Left out for a period over 7 days,
 	// whose points are sampled.
@@ -1066,7 +1069,9 @@ func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceA
 
 	// Idle stops: clusters that sat longer than the threshold, each with a reason.
 	res.Summary.IdleByReason = map[string]float64{}
-	for _, c := range stopClusters(pts) {
+	clusters := stopClusters(pts)
+	res.StoodStill = len(clusters) == 1 && clusters[0].EndIdx > clusters[0].StartIdx
+	for _, c := range clusters {
 		if c.EndIdx <= c.StartIdx || c.DwellMin < idleThreshold {
 			continue
 		}

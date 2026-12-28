@@ -3515,6 +3515,11 @@ definitions:
         type: string
       overspeed_limit:
         type: number
+      stood_still:
+        description: |-
+          StoodStill is true when all GPS points of the period are one stop, however
+          short. Drift of the GPS around a parked truck does not count as moving.
+        type: boolean
       stops:
         items:
           $ref: '#/definitions/liveview.IdleStop'
@@ -3529,6 +3534,7 @@ definitions:
     - idle_threshold_min
     - license_plate
     - overspeed_limit
+    - stood_still
     - stops
     - summary
     type: object
@@ -3674,6 +3680,11 @@ definitions:
         type: string
       overspeed_limit:
         type: number
+      stood_still:
+        description: |-
+          StoodStill is true when all GPS points of the period are one stop, however
+          short. Drift of the GPS around a parked truck does not count as moving.
+        type: boolean
       stops:
         items:
           $ref: '#/definitions/liveview.IdleStop'
@@ -3688,6 +3699,7 @@ definitions:
     - idle_threshold_min
     - license_plate
     - overspeed_limit
+    - stood_still
     - stops
     - summary
     type: object

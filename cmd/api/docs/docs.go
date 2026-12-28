@@ -14047,6 +14047,7 @@ const docTemplate = `{
                 "idle_threshold_min",
                 "license_plate",
                 "overspeed_limit",
+                "stood_still",
                 "stops",
                 "summary"
             ],
@@ -14087,6 +14088,10 @@ const docTemplate = `{
                 },
                 "overspeed_limit": {
                     "type": "number"
+                },
+                "stood_still": {
+                    "description": "StoodStill is true when all GPS points of the period are one stop, however\nshort. Drift of the GPS around a parked truck does not count as moving.",
+                    "type": "boolean"
                 },
                 "stops": {
                     "type": "array",
@@ -14200,6 +14205,7 @@ const docTemplate = `{
                 "idle_threshold_min",
                 "license_plate",
                 "overspeed_limit",
+                "stood_still",
                 "stops",
                 "summary"
             ],
@@ -14244,6 +14250,10 @@ const docTemplate = `{
                 },
                 "overspeed_limit": {
                     "type": "number"
+                },
+                "stood_still": {
+                    "description": "StoodStill is true when all GPS points of the period are one stop, however\nshort. Drift of the GPS around a parked truck does not count as moving.",
+                    "type": "boolean"
                 },
                 "stops": {
                     "type": "array",
