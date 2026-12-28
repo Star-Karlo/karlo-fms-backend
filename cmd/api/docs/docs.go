@@ -9849,10 +9849,12 @@ const docTemplate = `{
                 "occurred_at",
                 "severity",
                 "source",
+                "speed_kmh",
                 "vehicle_id"
             ],
             "properties": {
                 "actual_value": {
+                    "description": "ActualValue of an SOP event is minutes. It grows until the event ends when\nthe company sets its SOP from TMS.",
                     "type": "number",
                     "x-nullable": true
                 },
@@ -9971,6 +9973,11 @@ const docTemplate = `{
                 },
                 "source": {
                     "type": "string",
+                    "x-nullable": true
+                },
+                "speed_kmh": {
+                    "description": "SpeedKmh is the highest speed of an SOP overspeed so far, from one reading\na minute. Nil for an alert from before this was stored.",
+                    "type": "number",
                     "x-nullable": true
                 },
                 "vehicle_id": {
@@ -12181,10 +12188,12 @@ const docTemplate = `{
                 "points",
                 "severity",
                 "source",
+                "speed_kmh",
                 "vehicle_id"
             ],
             "properties": {
                 "actual_value": {
+                    "description": "ActualValue of an SOP event is minutes. It grows until the event ends when\nthe company sets its SOP from TMS.",
                     "type": "number",
                     "x-nullable": true
                 },
@@ -12306,6 +12315,11 @@ const docTemplate = `{
                 },
                 "source": {
                     "type": "string",
+                    "x-nullable": true
+                },
+                "speed_kmh": {
+                    "description": "SpeedKmh is the highest speed of an SOP overspeed so far, from one reading\na minute. Nil for an alert from before this was stored.",
+                    "type": "number",
                     "x-nullable": true
                 },
                 "vehicle_id": {

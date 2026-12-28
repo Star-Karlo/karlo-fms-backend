@@ -36,17 +36,19 @@ type DTO struct {
 	AlertName    *string `json:"alert_name" extensions:"x-nullable"`
 	NameEN       string  `json:"name_en"`
 	// Name is alert_name in Indonesian; alert_name itself when the code is unknown.
-	Name        string     `json:"name"`
-	Severity    *string    `json:"severity" extensions:"x-nullable"`
-	OccurredAt  *time.Time `json:"occurred_at" extensions:"x-nullable"`
-	ActualValue *float64   `json:"actual_value" extensions:"x-nullable"`
-	LimitValue  *float64   `json:"limit_value" extensions:"x-nullable"`
-	Lat         *float64   `json:"lat" extensions:"x-nullable"`
-	Lon         *float64   `json:"lon" extensions:"x-nullable"`
-	MediaURL    *string    `json:"media_url" extensions:"x-nullable"`
-	Address     *string    `json:"address" extensions:"x-nullable"`
-	CheckStatus string     `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
-	Note        *string    `json:"note" extensions:"x-nullable"`
+	Name       string     `json:"name"`
+	Severity   *string    `json:"severity" extensions:"x-nullable"`
+	OccurredAt *time.Time `json:"occurred_at" extensions:"x-nullable"`
+	// ActualValue of an SOP event is minutes. It grows until the event ends when
+	// the company sets its SOP from TMS.
+	ActualValue *float64 `json:"actual_value" extensions:"x-nullable"`
+	LimitValue  *float64 `json:"limit_value" extensions:"x-nullable"`
+	Lat         *float64 `json:"lat" extensions:"x-nullable"`
+	Lon         *float64 `json:"lon" extensions:"x-nullable"`
+	MediaURL    *string  `json:"media_url" extensions:"x-nullable"`
+	Address     *string  `json:"address" extensions:"x-nullable"`
+	CheckStatus string   `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
+	Note        *string  `json:"note" extensions:"x-nullable"`
 	// FollowedUp is false for an alert that was only marked as read.
 	FollowedUp bool       `json:"followed_up"`
 	CheckedAt  *time.Time `json:"checked_at" extensions:"x-nullable"`
@@ -63,12 +65,16 @@ type DTO struct {
 	// LimitKmh is the speed limit in force when an SOP overspeed was raised
 	// (its limit_value holds minutes).
 	LimitKmh *float64 `json:"limit_kmh" extensions:"x-nullable"`
+	// SpeedKmh is the highest speed of an SOP overspeed so far, from one reading
+	// a minute. Nil for an alert from before this was stored.
+	SpeedKmh *float64 `json:"speed_kmh" extensions:"x-nullable"`
 }
 
 // Payload is what an alert stores beside its columns.
 type Payload struct {
 	AlarmID  *string  `json:"alarm_id,omitempty" validate:"optional"`
 	LimitKmh *float64 `json:"limit_kmh,omitempty" validate:"optional"`
+	SpeedKmh *float64 `json:"speed_kmh,omitempty" validate:"optional"`
 }
 
 // JSON is the stored form.
@@ -183,7 +189,7 @@ func FromList(a store.ListAlertsRow) DTO {
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
 		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
-		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
+		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
 	}
 }
 
@@ -196,7 +202,7 @@ func fromGet(a store.GetAlertRow) DTO {
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
 		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
-		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
+		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
 	}
 }
 

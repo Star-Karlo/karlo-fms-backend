@@ -50,7 +50,7 @@ func (c *coldAlert) toDTO() DTO {
 		OccurredAt: c.OccurredAt, ActualValue: c.ActualValue, LimitValue: c.LimitValue,
 		Lat: c.Lat, Lon: c.Lon, MediaURL: c.MediaURL, Address: c.Address,
 		CheckStatus: c.CheckStatus, Note: c.Note, CheckedAt: c.CheckedAt,
-		CheckedByName: c.CheckedByName, EventKey: sop.EventKey(c.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
+		CheckedByName: c.CheckedByName, EventKey: sop.EventKey(c.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
 	}
 }
 

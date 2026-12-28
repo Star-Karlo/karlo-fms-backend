@@ -104,12 +104,16 @@ type Engine struct {
 	sopSince  map[sopKey]time.Time
 	sopRaised map[sopKey]bool // the run was raised already (once-per-run companies)
 	sopTenant map[sopKey]int64
+	// sopTop: the highest speed of an overspeed run seen by this process.
+	sopTop map[sopKey]float64
+	// sopLast: the position the last pass saw, per vehicle.
+	sopLast   map[int64]telemetry.Position
 	sopLoaded map[int64]bool
 }
 
 // New builds the engine. interval ~= the live poll cadence.
 func New(pool *db.Pool, tel *telemetry.Client, interval time.Duration) *Engine {
-	return &Engine{pool: pool, tel: tel, interval: interval, docLast: map[int64]time.Time{}, sopSince: map[sopKey]time.Time{}, sopRaised: map[sopKey]bool{}, sopTenant: map[sopKey]int64{}, sopLoaded: map[int64]bool{}}
+	return &Engine{pool: pool, tel: tel, interval: interval, docLast: map[int64]time.Time{}, sopSince: map[sopKey]time.Time{}, sopRaised: map[sopKey]bool{}, sopTenant: map[sopKey]int64{}, sopTop: map[sopKey]float64{}, sopLast: map[int64]telemetry.Position{}, sopLoaded: map[int64]bool{}}
 }
 
 // Run ticks until ctx is cancelled. Evaluates once immediately, then on interval.

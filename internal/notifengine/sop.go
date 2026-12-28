@@ -27,6 +27,9 @@ package notifengine
 //
 // Such a company also gets one alert per continuous run instead of one per
 // window; sopRaised remembers it, so a deploy does not raise the run again.
+// While the run goes on, every pass brings that alert up to date (growAlerts):
+// how long the run lasts, up to the last position that shows it, and the highest
+// speed of an overspeed. The alert's name keeps the figures it was raised with.
 //
 // Runs for every active vehicle of a tenant that switched sop_enabled on.
 // No rule attachment needed: an SOP is fleet-wide by definition. Alerts name
@@ -63,6 +66,9 @@ const (
 
 	movingKmh    = 3.0 // below this the truck is "not moving"
 	tmsMovingKmh = 5.0 // the same, for a company that sets its SOP from TMS
+
+	staleAfter  = 10 * time.Minute // an older position says nothing about right now
+	samePlaceKm = 0.06             // two positions this close are one stop, as on the trip
 )
 
 // sopRuns are the sop_runs codes a vehicle can hold.
@@ -117,6 +123,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 	}
 	now := time.Now()
 	created := 0
+	var grown []runGrowth
 	for _, v := range vehicles {
 		pos, ok := byIMEI[v.Imei]
 		if !ok {
@@ -141,12 +148,22 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 		} else {
 			e.sopSince[sopKey{v.VehicleID, codeSopOffline}] = time.Time{}
 		}
-		if age > 10*time.Minute {
+		last, seen := e.sopLast[v.VehicleID]
+		e.sopLast[v.VehicleID] = pos
+		if age > staleAfter {
 			// A stale fix says nothing about speed or stop right now. Idling is
 			// not assumed to go on either: a tracker silent overnight would
-			// otherwise come back as hours of it.
+			// otherwise come back as hours of it. The same goes for speeding.
 			e.track(sopKey{v.VehicleID, codeSopIdle}, false, now)
+			if tmsRules {
+				e.track(sopKey{v.VehicleID, codeSopOverspeed}, false, now)
+			}
 			continue
+		}
+		grow := func(k sopKey, kmh *float64) {
+			if tmsRules && e.sopRaised[k] {
+				grown = append(grown, runGrowth{k, e.sopSince[k], pos.Time.Sub(e.sopSince[k]).Minutes(), kmh})
+			}
 		}
 
 		speed := 0.0
@@ -156,12 +173,17 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 		// OVERSPEED run.
 		over := sopKey{v.VehicleID, codeSopOverspeed}
 		run := e.track(over, speed > limit, now)
+		if speed > limit {
+			e.sopTop[over] = max(e.sopTop[over], speed)
+		}
+		top := e.sopTop[over]
+		grow(over, &top)
 		// With a one-minute window a single bad reading, seen again by the next
 		// pass, would be enough; a newer one has to agree.
 		confirmed := !tmsRules || pos.Time.After(e.sopSince[over])
 		if run >= time.Duration(cfg.OverspeedMin)*time.Minute && confirmed {
 			n := fmt.Sprintf("%s over %d km/h for %s (now %d km/h; SOP limit %d min)", who, int(limit), humanDur(run), int(math.Round(speed)), cfg.OverspeedMin)
-			if e.raiseRun(ctx, tenantID, over, tmsRules, run, now, n, alert.SevUrgent, float64(cfg.OverspeedMin), pos, alert.Payload{LimitKmh: &limit}.JSON()) {
+			if e.raiseRun(ctx, tenantID, over, tmsRules, run, now, n, alert.SevUrgent, float64(cfg.OverspeedMin), pos, alert.Payload{LimitKmh: &limit, SpeedKmh: &top}.JSON()) {
 				created++
 			}
 		}
@@ -173,7 +195,15 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 		}
 		// LONG STOP run. With TMS rules, standing still with the engine on is idling.
 		stop, stopping := sopKey{v.VehicleID, codeSopLongStop}, stopped && !(tmsRules && engineOn)
+		if tmsRules && seen && pos.Time.Sub(last.Time) > staleAfter && located(last) && located(pos) {
+			if telemetry.DistKm(*last.Lat, *last.Lon, *pos.Lat, *pos.Lon) <= samePlaceKm {
+				grow(stop, nil) // it stood there all through the silence
+			} else {
+				e.track(stop, false, now)
+			}
+		}
 		if run := e.track(stop, stopping, now); stopping && run >= time.Duration(cfg.StopMaxMin)*time.Minute {
+			grow(stop, nil)
 			ign := ""
 			if pos.Ignition != nil {
 				if engineOn {
@@ -190,6 +220,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 		if tmsRules {
 			idle, idling := sopKey{v.VehicleID, codeSopIdle}, stopped && engineOn
 			if run := e.track(idle, idling, now); idling && run >= time.Duration(cfg.IdleMin)*time.Minute {
+				grow(idle, nil)
 				n := fmt.Sprintf("%s idling for %s%s (SOP limit %d min)", who, humanDur(run), place, cfg.IdleMin)
 				if e.raiseRun(ctx, tenantID, idle, true, run, now, n, alert.SevImportant, float64(cfg.IdleMin), pos, nil) {
 					created++
@@ -198,6 +229,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 			run := e.driving(v.VehicleID, stopped, pos.Time, time.Duration(cfg.RestResetMin)*time.Minute)
 			// Only while driving: the driver may be resting right now.
 			if limit := time.Duration(cfg.DrivingLimitMin) * time.Minute; !stopped && run >= limit {
+				grow(sopKey{v.VehicleID, codeSopOvertime}, nil)
 				n := fmt.Sprintf("%s driving for %s without a %d min rest (SOP limit %s)", who, humanDur(run), cfg.RestResetMin, humanDur(limit))
 				if e.raiseRun(ctx, tenantID, sopKey{v.VehicleID, codeSopOvertime}, true, run, now, n, alert.SevImportant, float64(cfg.DrivingLimitMin), pos, nil) {
 					created++
@@ -215,8 +247,49 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 			}
 		}
 	}
+	e.growAlerts(ctx, tenantID, grown)
 	return created, nil
 }
+
+// runGrowth is a raised run that still goes on: how long it has lasted and, for
+// an overspeed, its highest speed.
+type runGrowth struct {
+	key     sopKey
+	since   time.Time
+	minutes float64
+	kmh     *float64
+}
+
+// growAlerts brings the alerts of raised runs up to date. A value only goes up,
+// so a second instance during a deploy changes nothing. The minute before since
+// is for a database clock that runs behind.
+func (e *Engine) growAlerts(ctx context.Context, tenantID int64, runs []runGrowth) {
+	if len(runs) == 0 {
+		return
+	}
+	var rows pgx.Batch
+	for _, r := range runs {
+		rows.Queue(`
+			UPDATE alerts
+			SET actual_value = GREATEST(actual_value, $5::float8),
+			    payload = CASE WHEN $6::float8 > (payload->>'speed_kmh')::float8
+			                   THEN jsonb_set(payload, '{speed_kmh}', to_jsonb($6::float8)) ELSE payload END
+			WHERE id = (
+			  SELECT id FROM alerts
+			  WHERE tenant_id = $1 AND vehicle_id = $2 AND alert_code = $3
+			    AND occurred_at >= $4::timestamptz - interval '1 minute'
+			  ORDER BY occurred_at DESC LIMIT 1)
+			  AND (actual_value < $5::float8 OR $6::float8 > (payload->>'speed_kmh')::float8)`,
+			tenantID, r.key.vehicle, r.key.code, r.since, r.minutes, r.kmh)
+	}
+	if err := db.Tx(ctx, e.pool, tenantID, func(tx pgx.Tx) error {
+		return tx.SendBatch(ctx, &rows).Close()
+	}); err != nil {
+		log.Printf("notifengine: length of sop runs tenant %d: %v", tenantID, err)
+	}
+}
+
+func located(p telemetry.Position) bool { return p.Lat != nil && p.Lon != nil }
 
 // loadSOP pulls a tenant's persisted runs into memory once per process.
 func (e *Engine) loadSOP(ctx context.Context, tenantID int64) {
@@ -274,6 +347,7 @@ func (e *Engine) track(k sopKey, cond bool, now time.Time) time.Duration {
 	if !cond {
 		delete(e.sopSince, k)
 		delete(e.sopRaised, k)
+		delete(e.sopTop, k)
 		return 0
 	}
 	since, ok := e.sopSince[k]
