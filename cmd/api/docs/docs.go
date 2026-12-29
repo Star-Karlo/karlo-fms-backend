@@ -15442,6 +15442,7 @@ const docTemplate = `{
                 "from",
                 "gps_off_longest_s",
                 "gps_off_total_s",
+                "idle_lph",
                 "line",
                 "overspeed",
                 "piece_starts",
@@ -15487,6 +15488,10 @@ const docTemplate = `{
                 "gps_off_total_s": {
                     "description": "GPSOffTotalS and GPSOffLongestS count every silence over 10 minutes, the\nstart and the end of the period included.",
                     "type": "integer"
+                },
+                "idle_lph": {
+                    "description": "IdleLph is the fuel an idling engine burns in litres per hour, from the\ncompany's SOP.",
+                    "type": "number"
                 },
                 "idle_s": {
                     "description": "IdleS is engine on and standing still, MovingS engine on and driving.\nLeft out when no GPS point says whether the engine is on.",

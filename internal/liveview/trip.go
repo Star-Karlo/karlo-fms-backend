@@ -65,6 +65,9 @@ type Trip struct {
 	// Left out when no GPS point says whether the engine is on.
 	IdleS   *int64 `json:"idle_s,omitempty" validate:"optional"`
 	MovingS *int64 `json:"moving_s,omitempty" validate:"optional"`
+	// IdleLph is the fuel an idling engine burns in litres per hour, from the
+	// company's SOP.
+	IdleLph float64 `json:"idle_lph"`
 	// FuelUsedLiters is left out without a tank size (a tank level sensor needs
 	// it), when the tank balance is below zero, and for a vehicle without a fuel
 	// sensor that has no km per litre set.
@@ -185,7 +188,7 @@ func (h *Handler) tripVehicle(ctx context.Context, tenantID int64, query, imei s
 }
 
 func (h *Handler) tripFromPoints(ctx context.Context, tenantID int64, tank, ratio *float64, rules sop.Settings, all []telemetry.Position, from, to time.Time) (*Trip, error) {
-	out := &Trip{From: from, To: to, Flags: []string{}}
+	out := &Trip{From: from, To: to, IdleLph: rules.IdleRate(), Flags: []string{}}
 	period := all[sort.Search(len(all), func(i int) bool { return !all[i].Time.Before(from) }):]
 	pts := trackerPoints(period)
 

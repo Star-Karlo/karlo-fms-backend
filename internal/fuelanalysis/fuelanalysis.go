@@ -33,7 +33,6 @@ import (
 // per request so a fleet on Dexlite or with metered idle can be exact.
 const (
 	defaultPricePerLitre = 6800.0 // Rp/L, subsidised Solar
-	defaultIdleLph       = 2.5    // litres/hour at idle
 	defaultDays          = 30
 	maxDays              = 35
 )
@@ -106,15 +105,13 @@ func (h *Handler) analysis(w http.ResponseWriter, r *http.Request) {
 	days := clampInt(qInt(r, "days", defaultDays), 1, maxDays)
 	// The company's own price and idle burn (Settings → SOP) are the defaults;
 	// an explicit query value still wins for what-if runs on the Fuel page.
-	defPrice, defIdle := defaultPricePerLitre, defaultIdleLph
+	defPrice, defIdle := defaultPricePerLitre, sop.Settings{}.IdleRate()
 	_ = db.Tx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
 		if st, err := sop.Load(r.Context(), tx, tenantID); err == nil {
 			if st.FuelPricePerLitre > 0 {
 				defPrice = st.FuelPricePerLitre
 			}
-			if st.IdleLph > 0 {
-				defIdle = st.IdleLph
-			}
+			defIdle = st.IdleRate()
 		}
 		return nil
 	})

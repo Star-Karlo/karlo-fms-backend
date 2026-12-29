@@ -184,6 +184,16 @@ func fromRow(ctx context.Context, q *store.Queries, r store.CompanySopSetting, e
 	return out
 }
 
+const defaultIdleLph = 2.5
+
+// IdleRate is the fuel an idling engine burns in litres per hour.
+func (s Settings) IdleRate() float64 {
+	if s.IdleLph > 0 {
+		return s.IdleLph
+	}
+	return defaultIdleLph
+}
+
 func numF(n pgtype.Numeric) float64 {
 	if f := conv.NumF(n); f != nil {
 		return *f
