@@ -33,7 +33,9 @@ const flagPartialMatch = "partialMatch"
 
 // TripFuelEvent is one refuel or one suspected fuel theft.
 type TripFuelEvent struct {
-	Time    time.Time `json:"time"`
+	Time time.Time `json:"time"`
+	// EndTime is when the last fall of a theft was read. A refuel does not have it.
+	EndTime time.Time `json:"end_time,omitzero" validate:"optional"`
 	Lat     *float64  `json:"lat" extensions:"x-nullable"`
 	Lon     *float64  `json:"lon" extensions:"x-nullable"`
 	Address string    `json:"address"`
@@ -282,7 +284,9 @@ func (t *Trip) setFuel(f *FuelTrip) {
 		t.Refuels = append(t.Refuels, re)
 	}
 	for _, e := range f.Thefts {
-		t.Thefts = append(t.Thefts, event(e.Time, e.Lat, e.Lon, e.Address, e.Pct, e.Liters))
+		te := event(e.Time, e.Lat, e.Lon, e.Address, e.Pct, e.Liters)
+		te.EndTime = e.EndTime
+		t.Thefts = append(t.Thefts, te)
 	}
 }
 

@@ -20,6 +20,8 @@ type SpeedLine struct {
 	Speeds []*float64 `json:"speeds"`
 	// Addresses has an entry only where the address changes.
 	Addresses []SpeedLineAddress `json:"addresses"`
+	// TotalPoints is the number of GPS points before thinning.
+	TotalPoints int `json:"total_points"`
 }
 
 type SpeedLineAddress struct {
@@ -38,7 +40,7 @@ func speedLine(all []TripPoint, limit float64) SpeedLine {
 	}
 	pts := thinForSpeed(placed, limit, maxSpeedLine)
 	out := SpeedLine{Coordinates: make([][2]float64, len(pts)), Times: make([]int64, len(pts)),
-		Speeds: make([]*float64, len(pts)), Addresses: []SpeedLineAddress{}}
+		Speeds: make([]*float64, len(pts)), Addresses: []SpeedLineAddress{}, TotalPoints: len(placed)}
 	for i, p := range pts {
 		out.Coordinates[i], out.Times[i], out.Speeds[i] = [2]float64{*p.Lon, *p.Lat}, p.Time.Unix(), p.Speed
 		if i == 0 || p.Address != pts[i-1].Address {

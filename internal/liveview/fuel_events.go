@@ -210,7 +210,7 @@ func (s *FuelEventSaver) vehicle(ctx context.Context, tenantID int64, v fuelScan
 			}
 		}
 		for _, e := range found.Thefts {
-			if err := save("theft", e.Time, e.seen, e.Lat, e.Lon, e.Address, "", e.Pct, nil, nil); err != nil {
+			if err := save("theft", e.Time, e.EndTime, e.Lat, e.Lon, e.Address, "", e.Pct, nil, nil); err != nil {
 				return err
 			}
 		}
@@ -297,7 +297,7 @@ func (s *Service) savedFuelEvents(ctx context.Context, tenantID, vehicleID int64
 		price, hasTank := rules.FuelPricePerLitre, tank != nil && *tank > 0
 		var refuelPct, theftPct float64
 		rows, err := tx.Query(ctx, `
-			SELECT kind, at, lat, lon, address, province, pct, coalesce(level_before_pct, 0), coalesce(level_after_pct, 0)
+			SELECT kind, at, last_change_at, lat, lon, address, province, pct, coalesce(level_before_pct, 0), coalesce(level_after_pct, 0)
 			FROM fuel_events WHERE vehicle_id = $1 AND at >= $2 AND at <= $3 ORDER BY at DESC`, vehicleID, from, to)
 		if err != nil {
 			return err
@@ -306,7 +306,8 @@ func (s *Service) savedFuelEvents(ctx context.Context, tenantID, vehicleID int64
 		for rows.Next() {
 			var kind string
 			var e RefuelEvent
-			if err := rows.Scan(&kind, &e.Time, &e.Lat, &e.Lon, &e.Address, &e.Province, &e.Pct, &e.LevelBeforePct, &e.LevelAfterPct); err != nil {
+			var end time.Time
+			if err := rows.Scan(&kind, &e.Time, &end, &e.Lat, &e.Lon, &e.Address, &e.Province, &e.Pct, &e.LevelBeforePct, &e.LevelAfterPct); err != nil {
 				return err
 			}
 			if hasTank {
@@ -319,7 +320,7 @@ func (s *Service) savedFuelEvents(ctx context.Context, tenantID, vehicleID int64
 				continue
 			}
 			theftPct += e.Pct
-			out.Thefts = append(out.Thefts, TheftEvent{Time: e.Time, Lat: e.Lat, Lon: e.Lon, Address: e.Address, Pct: e.Pct, Liters: e.Liters, CostRp: e.CostRp})
+			out.Thefts = append(out.Thefts, TheftEvent{Time: e.Time, EndTime: end, Lat: e.Lat, Lon: e.Lon, Address: e.Address, Pct: e.Pct, Liters: e.Liters, CostRp: e.CostRp})
 		}
 		if hasTank {
 			total := func(pct float64) (litres, cost *float64) {

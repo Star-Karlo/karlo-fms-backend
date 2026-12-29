@@ -186,7 +186,7 @@ func detectTheft(dropPct, gapMin float64, prev, pt telemetry.Position, tank *flo
 	}
 	te := TheftEvent{
 		Time: pt.Time, Lat: pt.Lat, Lon: pt.Lon,
-		Address: joinAddr(pt.Jalan, pt.Kota, pt.Provinsi), Pct: round1(dropPct), IsMock: mock, seen: pt.Time,
+		Address: joinAddr(pt.Jalan, pt.Kota, pt.Provinsi), Pct: round1(dropPct), IsMock: mock, EndTime: pt.Time,
 	}
 	if hasTank {
 		te.Liters = round1(liters)
@@ -204,9 +204,9 @@ func dedupThefts(ts []TheftEvent) []TheftEvent {
 		for i := range out {
 			k := &out[i]
 			near := t.Lat != nil && t.Lon != nil && k.Lat != nil && k.Lon != nil && haversine(*t.Lat, *t.Lon, *k.Lat, *k.Lon) < 0.25
-			if near && t.Time.Sub(k.seen) < samePlaceWindow {
+			if near && t.Time.Sub(k.EndTime) < samePlaceWindow {
 				k.Pct, k.Liters, k.CostRp = round1(k.Pct+t.Pct), round1(k.Liters+t.Liters), round0(k.CostRp+t.CostRp)
-				k.seen = t.seen
+				k.EndTime = t.EndTime
 				merged = true
 				break
 			}
@@ -533,7 +533,9 @@ type TheftEvent struct {
 	CostRp  float64   `json:"cost_rp"` // liters × price (value lost)
 	IsMock  bool      `json:"is_mock"` // demo/sample event, not real telemetry
 
-	seen time.Time // when the last fall of it was read
+	// EndTime is when the last fall of it was read; the same as time for a
+	// single fall.
+	EndTime time.Time `json:"end_time,omitzero" validate:"optional"`
 }
 
 // FuelTrip is the actual-fuel picture for one vehicle over a time range.

@@ -45,7 +45,7 @@ func TestSpeedLineKeepsEveryPointUpToTheLimit(t *testing.T) {
 			}
 		}
 	}
-	if b, _ := json.Marshal(speedLine(nil, 80)); string(b) != `{"coordinates":[],"times":[],"speeds":[],"addresses":[]}` {
+	if b, _ := json.Marshal(speedLine(nil, 80)); string(b) != `{"coordinates":[],"times":[],"speeds":[],"addresses":[],"total_points":0}` {
 		t.Errorf("no points: %s", b)
 	}
 }
@@ -85,6 +85,9 @@ func TestThinningKeepsEveryOverspeedStretch(t *testing.T) {
 	for name, at := range speeds {
 		pts := drive(60000, at)
 		got := speedLine(pts, 80)
+		if got.TotalPoints != len(pts) {
+			t.Errorf("%s: %d points in all, want %d", name, got.TotalPoints, len(pts))
+		}
 		stretches := 0
 		for i := range pts {
 			if at(i) > 80 && (i == 0 || at(i-1) <= 80) {

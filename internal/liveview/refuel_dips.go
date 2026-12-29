@@ -151,11 +151,11 @@ func wholeThefts(ts []TheftEvent, raw, tr []fuelPt, stops []stopRun) []TheftEven
 			continue
 		}
 		biggest := t.Pct
-		for i++; i < len(ts) && !ts[i].Time.After(stops[s].finish) && ts[i].Time.Sub(t.seen) < samePlaceWindow; i++ {
-			t.seen, biggest = ts[i].Time, max(biggest, ts[i].Pct)
+		for i++; i < len(ts) && !ts[i].Time.After(stops[s].finish) && ts[i].Time.Sub(t.EndTime) < samePlaceWindow; i++ {
+			t.EndTime, biggest = ts[i].Time, max(biggest, ts[i].Pct)
 		}
 		first := sort.Search(len(tr), func(k int) bool { return !tr[k].p.Time.Before(t.Time) })
-		last := sort.Search(len(tr), func(k int) bool { return !tr[k].p.Time.Before(t.seen) })
+		last := sort.Search(len(tr), func(k int) bool { return !tr[k].p.Time.Before(t.EndTime) })
 		believed := tr[first-1].lvl - tr[last].lvl
 
 		// From the reading the truck arrived with to the lowest one at the stop.

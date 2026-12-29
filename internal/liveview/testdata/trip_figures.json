@@ -1516,7 +1516,8 @@
      "pct": 8,
      "liters": 8,
      "cost_rp": 54400,
-     "is_mock": false
+     "is_mock": false,
+     "end_time": "2026-12-10T03:22:00Z"
     }
    ],
    "kmpl_actual": null,
