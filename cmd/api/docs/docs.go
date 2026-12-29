@@ -14855,12 +14855,12 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "idle_cost_rp": {
-                    "description": "Idle time at the idle litres per hour of the SOP. Null when no GPS point\nsays whether the engine was on, 0 when the truck did not idle.",
+                    "description": "Idle time at the idle litres per hour of the SOP. Null when no GPS point\nsays whether the engine was on and for a period over 7 days, 0 when the\ntruck did not idle.",
                     "type": "number",
                     "x-nullable": true
                 },
                 "idle_hours": {
-                    "description": "engine-on but speed ≈ 0",
+                    "description": "Engine on and standing still. Null for a period over 7 days, which is\nworked out from only some of its GPS points.",
                     "type": "number",
                     "x-nullable": true
                 },

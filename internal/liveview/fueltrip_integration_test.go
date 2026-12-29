@@ -152,6 +152,19 @@ func TestFuelTripIntegration(t *testing.T) {
 		})
 	}
 
+	for _, c := range []struct {
+		days  int
+		known bool
+	}{{7, true}, {8, false}} {
+		period := "?from=" + fuelStart.Format("2006-01-02T15:04:05Z") + "&to=" + fuelStart.AddDate(0, 0, c.days).Format("2006-01-02T15:04:05Z")
+		both(tracked, 1, period, func(route string, w *httptest.ResponseRecorder) {
+			f := ok(route, w)
+			if (f.IdleHours != nil) != c.known || (f.IdleCostRp != nil) != c.known {
+				t.Errorf("%s, %d days: idle hours and cost known = %v is wanted, got %s", route, c.days, c.known, w.Body)
+			}
+		})
+	}
+
 	before := calls.Load()
 	both(bare, 2, window, func(route string, w *httptest.ResponseRecorder) {
 		if f := ok(route, w); f.Note != "This vehicle has no GPS tracker, so there is no fuel data." || len(f.Thefts)+len(f.Refuels) != 0 {

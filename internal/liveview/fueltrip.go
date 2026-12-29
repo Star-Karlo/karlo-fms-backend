@@ -572,10 +572,13 @@ type FuelTrip struct {
 
 	// Operating time over the window, from ignition + speed per fix.
 	EngineHours *float64 `json:"engine_hours" extensions:"x-nullable"` // ignition-on time
-	IdleHours   *float64 `json:"idle_hours" extensions:"x-nullable"`   // engine-on but speed ≈ 0
+	// Engine on and standing still. Null for a period over 7 days, which is
+	// worked out from only some of its GPS points.
+	IdleHours   *float64 `json:"idle_hours" extensions:"x-nullable"`
 	MovingHours *float64 `json:"moving_hours" extensions:"x-nullable"` // engine-on and moving
 	// Idle time at the idle litres per hour of the SOP. Null when no GPS point
-	// says whether the engine was on, 0 when the truck did not idle.
+	// says whether the engine was on and for a period over 7 days, 0 when the
+	// truck did not idle.
 	IdleCostRp *float64 `json:"idle_cost_rp" extensions:"x-nullable"`
 
 	// What the distance would take at the set km/L, for a vehicle that sent no
@@ -696,6 +699,9 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	fuelFromPoints(out, *imei, all, from, to, rules, func(cands []riseCandidate) []RefuelEvent {
 		return s.promoteAtStations(ctx, tenantID, cands)
 	})
+	if periodPoints(from, to) > 0 {
+		out.IdleHours, out.IdleCostRp = nil, nil
+	}
 	return out, nil
 }
 
@@ -759,7 +765,7 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 		out.MovingHours = ptrF(round1(movingSec / 3600))
 	}
 	if price > 0 && slices.ContainsFunc(ps, func(p telemetry.Position) bool { return p.Ignition != nil }) {
-		out.IdleCostRp = ptrF(round0(math.Trunc(idleSec) / 3600 * rules.IdleRate() * price)) // whole seconds, as idle_s of a trip
+		out.IdleCostRp = ptrF(round0(math.Trunc(idleSec) / 3600 * rules.IdleRate() * price))
 	}
 
 	// Rp/km and Rp/hour, from the best fuel-cost basis available. Runs on both
