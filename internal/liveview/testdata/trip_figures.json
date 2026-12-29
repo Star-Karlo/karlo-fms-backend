@@ -232,6 +232,7 @@
     }
    ],
    "stops": [],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T03:20:00Z",
@@ -333,6 +334,7 @@
      "cut_start": true
     }
    ],
+   "stood_still": true,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T03:40:00Z",
@@ -420,6 +422,7 @@
      "address": "Jalan Test, Jawa Tengah"
     }
    ],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T04:00:00Z",
@@ -506,6 +509,7 @@
      "address": "Jalan Test, Jawa Tengah"
     }
    ],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T04:00:00Z",
@@ -579,6 +583,7 @@
    },
    "events": [],
    "stops": [],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T03:00:00Z",
@@ -661,6 +666,7 @@
      "address": "Jalan Test, Jawa Tengah"
     }
    ],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T03:57:00Z",
@@ -747,6 +753,7 @@
      "cut_start": true
     }
    ],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T03:57:00Z",
@@ -932,6 +939,7 @@
      "reason": "unknown"
     }
    ],
+   "stood_still": false,
    "gps_gaps": [],
    "fuel_ratio_kmpl": null,
    "fuel_tank_liters": 300
@@ -1224,6 +1232,7 @@
      "reason": "rest"
     }
    ],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-15T10:19:07Z",
@@ -1359,6 +1368,7 @@
      "address": "Rembang Industri Raya, Jawa Timur"
     }
    ],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-10-27T01:45:04Z",
@@ -1458,6 +1468,7 @@
      "address": "Jalan Test, Jawa Tengah"
     }
    ],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T04:55:00Z",
@@ -1554,6 +1565,7 @@
      "address": "Jalan Test, Jawa Tengah"
     }
    ],
+   "stood_still": false,
    "gps_gaps": [
     {
      "start_time": "2026-12-10T03:57:00Z",
