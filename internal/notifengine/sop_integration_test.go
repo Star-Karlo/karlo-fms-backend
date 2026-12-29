@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/karlo/fms-backend/internal/alert"
 	"github.com/karlo/fms-backend/internal/platform/db"
 	"github.com/karlo/fms-backend/internal/platform/dbtest"
 	"github.com/karlo/fms-backend/internal/store"
@@ -84,7 +85,31 @@ func (r *road) wait(d time.Duration) {
 	}
 	r.fix = r.fix.Add(-d)
 	dbtest.Exec(r.t, r.pool, r.tenant, `UPDATE sop_runs SET since = since - make_interval(secs => $2) WHERE tenant_id = $1`, r.tenant, d.Seconds())
-	dbtest.Exec(r.t, r.pool, r.tenant, `UPDATE alerts SET occurred_at = occurred_at - make_interval(secs => $2) WHERE tenant_id = $1`, r.tenant, d.Seconds())
+	dbtest.Exec(r.t, r.pool, r.tenant, `UPDATE alerts SET occurred_at = occurred_at - make_interval(secs => $2),
+		payload = jsonb_set(payload, '{started_at}', to_jsonb((payload->>'started_at')::timestamptz - make_interval(secs => $2)))
+		WHERE tenant_id = $1`, r.tenant, d.Seconds())
+}
+
+// wantPeriod checks how many minutes ago the only alert says its run began and ended.
+func (r *road) wantPeriod(when string, start, end int) {
+	r.t.Helper()
+	var got alert.DTO
+	if err := db.Tx(context.Background(), r.pool, r.tenant, func(tx pgx.Tx) error {
+		rows, err := store.New(tx).ListAlerts(context.Background(), store.ListAlertsParams{Lim: 2})
+		if len(rows) == 1 {
+			got = alert.FromList(rows[0])
+		}
+		return err
+	}); err != nil {
+		r.t.Fatal(err)
+	}
+	if got.StartedAt == nil || got.EndedAt == nil {
+		r.t.Fatalf("%s: no period", when)
+	}
+	ago := func(at time.Time) int { return int(time.Since(at).Round(time.Minute).Minutes()) }
+	if s, e := ago(*got.StartedAt), ago(*got.EndedAt); s != start || e != end {
+		r.t.Errorf("%s: from %d to %d minutes ago, want %d to %d", when, s, e, start, end)
+	}
 }
 
 func (r *road) want(got, want int, when string) {
@@ -450,10 +475,12 @@ func TestIdleAndDriveLengthGrowIntegration(t *testing.T) {
 	r.wait(9 * time.Minute)
 	r.pass(0)
 	r.wantMinutes("idling on", 24)
+	r.wantPeriod("idling on", 24, 0)
 	r.wait(20 * time.Minute)
 	r.repeat()
 	r.pass(0)
 	r.wantMinutes("a silence is not idling", 24)
+	r.wantPeriod("a silence is not idling", 44, 20)
 
 	d := newRoad(t, true, quiet+`driving_limit_min = 60, rest_reset_min = 30`)
 	d.drive(60, time.Hour)
@@ -463,6 +490,7 @@ func TestIdleAndDriveLengthGrowIntegration(t *testing.T) {
 	d.wait(time.Minute)
 	d.pass(60)
 	d.wantMinutes("driving on without a full rest", 111)
+	d.wantPeriod("driving on without a full rest", 111, 0)
 }
 
 func TestOverspeedKeepsItsHighestSpeedIntegration(t *testing.T) {

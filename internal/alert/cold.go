@@ -43,6 +43,7 @@ type coldAlert struct {
 
 func (c *coldAlert) toDTO() DTO {
 	p := readPayload(c.Payload)
+	start, end := p.period(c.ActualValue)
 	return DTO{
 		ID: c.ID, VehicleID: c.VehicleID, DriverID: c.DriverID,
 		Source: c.Source, DeviceSource: c.DeviceSource,
@@ -51,6 +52,7 @@ func (c *coldAlert) toDTO() DTO {
 		Lat: c.Lat, Lon: c.Lon, MediaURL: c.MediaURL, Address: c.Address,
 		CheckStatus: c.CheckStatus, Note: c.Note, CheckedAt: c.CheckedAt,
 		CheckedByName: c.CheckedByName, EventKey: sop.EventKey(c.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
+		StartedAt: start, EndedAt: end,
 	}
 }
 

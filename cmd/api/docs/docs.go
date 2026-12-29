@@ -9833,9 +9833,11 @@ const docTemplate = `{
                 "device_source",
                 "driver_id",
                 "driver_name",
+                "ended_at",
                 "event_key",
                 "event_name",
                 "followed_up",
+                "gforce",
                 "id",
                 "lat",
                 "license_plate",
@@ -9850,6 +9852,7 @@ const docTemplate = `{
                 "severity",
                 "source",
                 "speed_kmh",
+                "started_at",
                 "vehicle_id"
             ],
             "properties": {
@@ -9910,6 +9913,10 @@ const docTemplate = `{
                     "type": "string",
                     "x-nullable": true
                 },
+                "ended_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
                 "event_key": {
                     "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
                     "type": "string",
@@ -9923,6 +9930,11 @@ const docTemplate = `{
                 "followed_up": {
                     "description": "FollowedUp is false for an alert that was only marked as read.",
                     "type": "boolean"
+                },
+                "gforce": {
+                    "description": "Gforce is the peak of a harsh driving event in g. Nil when the device sent\nnone, for an archived alert, and in an answer about one alert.",
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -9978,6 +9990,11 @@ const docTemplate = `{
                 "speed_kmh": {
                     "description": "SpeedKmh is the highest speed of an SOP overspeed so far, from one reading\na minute. Nil for an alert from before this was stored.",
                     "type": "number",
+                    "x-nullable": true
+                },
+                "started_at": {
+                    "description": "StartedAt and EndedAt are the period of an SOP event. While the event goes\non, EndedAt is the last reading that shows it. Nil for an alert without a\nlength and for one from before the start was stored.",
+                    "type": "string",
                     "x-nullable": true
                 },
                 "vehicle_id": {
@@ -12171,9 +12188,11 @@ const docTemplate = `{
                 "device_source",
                 "driver_id",
                 "driver_name",
+                "ended_at",
                 "event_key",
                 "event_name",
                 "followed_up",
+                "gforce",
                 "id",
                 "lat",
                 "license_plate",
@@ -12189,6 +12208,7 @@ const docTemplate = `{
                 "severity",
                 "source",
                 "speed_kmh",
+                "started_at",
                 "vehicle_id"
             ],
             "properties": {
@@ -12249,6 +12269,10 @@ const docTemplate = `{
                     "type": "string",
                     "x-nullable": true
                 },
+                "ended_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
                 "event_key": {
                     "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
                     "type": "string",
@@ -12262,6 +12286,11 @@ const docTemplate = `{
                 "followed_up": {
                     "description": "FollowedUp is false for an alert that was only marked as read.",
                     "type": "boolean"
+                },
+                "gforce": {
+                    "description": "Gforce is the peak of a harsh driving event in g. Nil when the device sent\nnone, for an archived alert, and in an answer about one alert.",
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer"
@@ -12320,6 +12349,11 @@ const docTemplate = `{
                 "speed_kmh": {
                     "description": "SpeedKmh is the highest speed of an SOP overspeed so far, from one reading\na minute. Nil for an alert from before this was stored.",
                     "type": "number",
+                    "x-nullable": true
+                },
+                "started_at": {
+                    "description": "StartedAt and EndedAt are the period of an SOP event. While the event goes\non, EndedAt is the last reading that shows it. Nil for an alert without a\nlength and for one from before the start was stored.",
+                    "type": "string",
                     "x-nullable": true
                 },
                 "vehicle_id": {
@@ -15188,7 +15222,8 @@ const docTemplate = `{
                 "addresses",
                 "coordinates",
                 "speeds",
-                "times"
+                "times",
+                "total_points"
             ],
             "properties": {
                 "addresses": {
@@ -15221,6 +15256,10 @@ const docTemplate = `{
                     "items": {
                         "type": "integer"
                     }
+                },
+                "total_points": {
+                    "description": "TotalPoints is the number of GPS points before thinning.",
+                    "type": "integer"
                 }
             }
         },
@@ -15394,6 +15433,10 @@ const docTemplate = `{
                 "cost_rp": {
                     "description": "liters × price (value lost)",
                     "type": "number"
+                },
+                "end_time": {
+                    "description": "EndTime is when the last fall of it was read; the same as time for a\nsingle fall.",
+                    "type": "string"
                 },
                 "is_mock": {
                     "description": "demo/sample event, not real telemetry",
@@ -15571,6 +15614,10 @@ const docTemplate = `{
             ],
             "properties": {
                 "address": {
+                    "type": "string"
+                },
+                "end_time": {
+                    "description": "EndTime is when the last fall of a theft was read. A refuel does not have it.",
                     "type": "string"
                 },
                 "lat": {

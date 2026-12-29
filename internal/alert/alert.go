@@ -68,13 +68,31 @@ type DTO struct {
 	// SpeedKmh is the highest speed of an SOP overspeed so far, from one reading
 	// a minute. Nil for an alert from before this was stored.
 	SpeedKmh *float64 `json:"speed_kmh" extensions:"x-nullable"`
+	// StartedAt and EndedAt are the period of an SOP event. While the event goes
+	// on, EndedAt is the last reading that shows it. Nil for an alert without a
+	// length and for one from before the start was stored.
+	StartedAt *time.Time `json:"started_at" extensions:"x-nullable"`
+	EndedAt   *time.Time `json:"ended_at" extensions:"x-nullable"`
+	// Gforce is the peak of a harsh driving event in g. Nil when the device sent
+	// none, for an archived alert, and in an answer about one alert.
+	Gforce *float64 `json:"gforce" extensions:"x-nullable"`
 }
 
 // Payload is what an alert stores beside its columns.
 type Payload struct {
-	AlarmID  *string  `json:"alarm_id,omitempty" validate:"optional"`
-	LimitKmh *float64 `json:"limit_kmh,omitempty" validate:"optional"`
-	SpeedKmh *float64 `json:"speed_kmh,omitempty" validate:"optional"`
+	AlarmID   *string    `json:"alarm_id,omitempty" validate:"optional"`
+	LimitKmh  *float64   `json:"limit_kmh,omitempty" validate:"optional"`
+	SpeedKmh  *float64   `json:"speed_kmh,omitempty" validate:"optional"`
+	StartedAt *time.Time `json:"started_at,omitempty" validate:"optional"`
+}
+
+// period is nil without a stored start or a length in minutes.
+func (p Payload) period(minutes *float64) (start, end *time.Time) {
+	if p.StartedAt == nil || minutes == nil {
+		return nil, nil
+	}
+	to := p.StartedAt.Add(time.Duration(*minutes * float64(time.Minute)))
+	return p.StartedAt, &to
 }
 
 // JSON is the stored form.
@@ -182,6 +200,7 @@ func nameEN(code *string) string {
 // FromList is the JSON form of a row with its plate and driver name.
 func FromList(a store.ListAlertsRow) DTO {
 	p := readPayload(a.Payload)
+	start, end := p.period(conv.NumF(a.ActualValue))
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
 		DriverID: a.DriverID, DriverName: a.DriverName, Source: a.Source, DeviceSource: a.DeviceSource,
@@ -190,11 +209,13 @@ func FromList(a store.ListAlertsRow) DTO {
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
 		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
 		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
+		StartedAt: start, EndedAt: end,
 	}
 }
 
 func fromGet(a store.GetAlertRow) DTO {
 	p := readPayload(a.Payload)
+	start, end := p.period(conv.NumF(a.ActualValue))
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
 		DriverID: a.DriverID, DriverName: a.DriverName, Source: a.Source, DeviceSource: a.DeviceSource,
@@ -203,6 +224,7 @@ func fromGet(a store.GetAlertRow) DTO {
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
 		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
 		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
+		StartedAt: start, EndedAt: end,
 	}
 }
 
@@ -528,6 +550,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			for _, a := range rows {
 				items = append(items, FromList(a))
 			}
+			if err := addGforce(r.Context(), tx, items); err != nil {
+				return err
+			}
 			total, err = st.CountAlerts(r.Context(), countParams)
 			return err
 		})
@@ -578,7 +603,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			for _, a := range rows {
 				items = append(items, FromList(a))
 			}
-			return nil
+			return addGforce(r.Context(), tx, items)
 		}); err != nil {
 			httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
 			return

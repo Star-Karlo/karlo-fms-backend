@@ -134,7 +134,10 @@ func (h *Handler) openDetails(w http.ResponseWriter, r *http.Request) {
 		for _, a := range rows {
 			out = append(out, FromList(store.ListAlertsRow(a)))
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return addGforce(r.Context(), tx, out)
 	})
 	if err != nil {
 		log.Printf("open alert details: %v", err)

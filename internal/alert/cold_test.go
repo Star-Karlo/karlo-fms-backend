@@ -1,6 +1,9 @@
 package alert
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func sp(s string) *string { return &s }
 func ip(i int64) *int64   { return &i }
@@ -79,5 +82,18 @@ func TestMatchNoTextDriver(t *testing.T) {
 	}
 	if (alertFilter{driverID: ip(7)}).matchNoText(&coldAlert{}) {
 		t.Error("an alert without a driver matched a driver filter")
+	}
+}
+
+func TestPeriodNeedsAStartAndALength(t *testing.T) {
+	at, minutes := time.Date(2026, 12, 28, 9, 11, 0, 0, time.UTC), 24.5
+	if start, end := (Payload{StartedAt: &at}).period(&minutes); !start.Equal(at) || !end.Equal(at.Add(24*time.Minute+30*time.Second)) {
+		t.Errorf("from %v to %v", start, end)
+	}
+	if start, end := (Payload{}).period(&minutes); start != nil || end != nil {
+		t.Errorf("no stored start: from %v to %v", start, end)
+	}
+	if start, end := (Payload{StartedAt: &at}).period(nil); start != nil || end != nil {
+		t.Errorf("no length: from %v to %v", start, end)
 	}
 }

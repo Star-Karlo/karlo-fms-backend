@@ -201,6 +201,9 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		for _, a := range rows {
 			out.Items = append(out.Items, FromList(store.ListAlertsRow(a)))
 		}
+		if err := addGforce(r.Context(), tx, out.Items); err != nil {
+			return err
+		}
 		counts, err := st.CountSearchAlerts(r.Context(), store.CountSearchAlertsParams{
 			VehicleIds: p.VehicleIds, Froms: p.Froms, OpenFroms: p.OpenFroms, OrderPeriods: p.OrderPeriods, OnOrder: p.OnOrder, EventCodes: p.EventCodes, EventKeys: p.EventKeys,
 		})

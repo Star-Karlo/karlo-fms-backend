@@ -184,7 +184,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 		confirmed := !tmsRules || pos.Time.After(e.sopSince[over])
 		if run >= time.Duration(cfg.OverspeedMin)*time.Minute && confirmed {
 			n := fmt.Sprintf("%s over %d km/h for %s (now %d km/h; SOP limit %d min)", who, int(limit), humanDur(run), int(math.Round(speed)), cfg.OverspeedMin)
-			if e.raiseRun(ctx, tenantID, over, tmsRules, run, now, n, alert.SevUrgent, float64(cfg.OverspeedMin), pos, alert.Payload{LimitKmh: &limit, SpeedKmh: &top}.JSON()) {
+			if e.raiseRun(ctx, tenantID, over, tmsRules, run, now, n, alert.SevUrgent, float64(cfg.OverspeedMin), pos, alert.Payload{LimitKmh: &limit, SpeedKmh: &top}) {
 				created++
 			}
 		}
@@ -214,7 +214,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 				}
 			}
 			n := fmt.Sprintf("%s stopped for %s%s%s (SOP limit %s)", who, humanDur(run), ign, place, humanDur(time.Duration(cfg.StopMaxMin)*time.Minute))
-			if e.raiseRun(ctx, tenantID, stop, tmsRules, run, now, n, alert.SevImportant, float64(cfg.StopMaxMin), pos, nil) {
+			if e.raiseRun(ctx, tenantID, stop, tmsRules, run, now, n, alert.SevImportant, float64(cfg.StopMaxMin), pos, alert.Payload{}) {
 				created++
 			}
 		}
@@ -223,7 +223,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 			if run := e.track(idle, idling, now); idling && run >= time.Duration(cfg.IdleMin)*time.Minute {
 				grow(idle, nil)
 				n := fmt.Sprintf("%s idling for %s%s (SOP limit %d min)", who, humanDur(run), place, cfg.IdleMin)
-				if e.raiseRun(ctx, tenantID, idle, true, run, now, n, alert.SevImportant, float64(cfg.IdleMin), pos, nil) {
+				if e.raiseRun(ctx, tenantID, idle, true, run, now, n, alert.SevImportant, float64(cfg.IdleMin), pos, alert.Payload{}) {
 					created++
 				}
 			}
@@ -232,7 +232,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 			if limit := time.Duration(cfg.DrivingLimitMin) * time.Minute; !stopped && run >= limit {
 				grow(sopKey{v.VehicleID, codeSopOvertime}, nil)
 				n := fmt.Sprintf("%s driving for %s without a %d min rest (SOP limit %s)", who, humanDur(run), cfg.RestResetMin, humanDur(limit))
-				if e.raiseRun(ctx, tenantID, sopKey{v.VehicleID, codeSopOvertime}, true, run, now, n, alert.SevImportant, float64(cfg.DrivingLimitMin), pos, nil) {
+				if e.raiseRun(ctx, tenantID, sopKey{v.VehicleID, codeSopOvertime}, true, run, now, n, alert.SevImportant, float64(cfg.DrivingLimitMin), pos, alert.Payload{}) {
 					created++
 				}
 			}
@@ -242,7 +242,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 			sensor := sopKey{v.VehicleID, codeSopSensor}
 			if run := e.track(sensor, !hasFuelReading(pos.Metadata), now); run >= time.Duration(cfg.SensorTimeoutMin)*time.Minute {
 				n := fmt.Sprintf("%s fuel sensor not reporting for %s (SOP limit %d min)", who, humanDur(run), cfg.SensorTimeoutMin)
-				if e.raiseRun(ctx, tenantID, sensor, false, run, now, n, alert.SevImportant, float64(cfg.SensorTimeoutMin), pos, nil) {
+				if e.raiseRun(ctx, tenantID, sensor, false, run, now, n, alert.SevImportant, float64(cfg.SensorTimeoutMin), pos, alert.Payload{}) {
 					created++
 				}
 			}
@@ -387,7 +387,9 @@ func (e *Engine) tagTenant(k sopKey, tenantID int64) { e.sopTenant[k] = tenantID
 // is raised a single time; otherwise the run restarts, so it is raised again
 // after another full window.
 func (e *Engine) raiseRun(ctx context.Context, tenantID int64, k sopKey, once bool, run time.Duration, now time.Time,
-	name, sev string, limit float64, pos telemetry.Position, payload []byte) bool {
+	name, sev string, limit float64, pos telemetry.Position, payload alert.Payload) bool {
+	since := e.sopSince[k]
+	payload.StartedAt = &since
 	cooldown := int32(cooldownMin)
 	if once {
 		if e.sopRaised[k] {
@@ -397,7 +399,7 @@ func (e *Engine) raiseRun(ctx context.Context, tenantID int64, k sopKey, once bo
 		// it during a deploy counts, one of an earlier run does not.
 		cooldown = max(1, int32(math.Ceil(run.Minutes())))
 	}
-	wrote, err := e.raise(ctx, tenantID, k.vehicle, k.code, name, sev, run.Minutes(), limit, pos, cooldown, payload)
+	wrote, err := e.raise(ctx, tenantID, k.vehicle, k.code, name, sev, run.Minutes(), limit, pos, cooldown, payload.JSON())
 	if err != nil {
 		return false
 	}

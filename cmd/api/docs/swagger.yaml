@@ -340,6 +340,9 @@ definitions:
       driver_name:
         type: string
         x-nullable: true
+      ended_at:
+        type: string
+        x-nullable: true
       event_key:
         description: EventKey is the SOP event type of alert_code; nil for a code
           that has none.
@@ -353,6 +356,12 @@ definitions:
       followed_up:
         description: FollowedUp is false for an alert that was only marked as read.
         type: boolean
+      gforce:
+        description: |-
+          Gforce is the peak of a harsh driving event in g. Nil when the device sent
+          none, for an archived alert, and in an answer about one alert.
+        type: number
+        x-nullable: true
       id:
         type: integer
       lat:
@@ -400,6 +409,13 @@ definitions:
           a minute. Nil for an alert from before this was stored.
         type: number
         x-nullable: true
+      started_at:
+        description: |-
+          StartedAt and EndedAt are the period of an SOP event. While the event goes
+          on, EndedAt is the last reading that shows it. Nil for an alert without a
+          length and for one from before the start was stored.
+        type: string
+        x-nullable: true
       vehicle_id:
         type: integer
         x-nullable: true
@@ -416,9 +432,11 @@ definitions:
     - device_source
     - driver_id
     - driver_name
+    - ended_at
     - event_key
     - event_name
     - followed_up
+    - gforce
     - id
     - lat
     - license_plate
@@ -433,6 +451,7 @@ definitions:
     - severity
     - source
     - speed_kmh
+    - started_at
     - vehicle_id
     type: object
   alert.DayCount:
@@ -2102,6 +2121,9 @@ definitions:
       driver_name:
         type: string
         x-nullable: true
+      ended_at:
+        type: string
+        x-nullable: true
       event_key:
         description: EventKey is the SOP event type of alert_code; nil for a code
           that has none.
@@ -2115,6 +2137,12 @@ definitions:
       followed_up:
         description: FollowedUp is false for an alert that was only marked as read.
         type: boolean
+      gforce:
+        description: |-
+          Gforce is the peak of a harsh driving event in g. Nil when the device sent
+          none, for an archived alert, and in an answer about one alert.
+        type: number
+        x-nullable: true
       id:
         type: integer
       lat:
@@ -2164,6 +2192,13 @@ definitions:
           a minute. Nil for an alert from before this was stored.
         type: number
         x-nullable: true
+      started_at:
+        description: |-
+          StartedAt and EndedAt are the period of an SOP event. While the event goes
+          on, EndedAt is the last reading that shows it. Nil for an alert without a
+          length and for one from before the start was stored.
+        type: string
+        x-nullable: true
       vehicle_id:
         type: integer
         x-nullable: true
@@ -2180,9 +2215,11 @@ definitions:
     - device_source
     - driver_id
     - driver_name
+    - ended_at
     - event_key
     - event_name
     - followed_up
+    - gforce
     - id
     - lat
     - license_plate
@@ -2198,6 +2235,7 @@ definitions:
     - severity
     - source
     - speed_kmh
+    - started_at
     - vehicle_id
     type: object
   drivingscore.Order:
@@ -4553,11 +4591,15 @@ definitions:
         items:
           type: integer
         type: array
+      total_points:
+        description: TotalPoints is the number of GPS points before thinning.
+        type: integer
     required:
     - addresses
     - coordinates
     - speeds
     - times
+    - total_points
     type: object
   liveview.SpeedLineAddress:
     properties:
@@ -4708,6 +4750,11 @@ definitions:
       cost_rp:
         description: liters × price (value lost)
         type: number
+      end_time:
+        description: |-
+          EndTime is when the last fall of it was read; the same as time for a
+          single fall.
+        type: string
       is_mock:
         description: demo/sample event, not real telemetry
         type: boolean
@@ -4864,6 +4911,10 @@ definitions:
   liveview.TripFuelEvent:
     properties:
       address:
+        type: string
+      end_time:
+        description: EndTime is when the last fall of a theft was read. A refuel does
+          not have it.
         type: string
       lat:
         type: number
