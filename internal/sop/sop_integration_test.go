@@ -257,7 +257,10 @@ func TestFirstTMSSaveIntegration(t *testing.T) {
 					t.Fatal("a console save must not switch the TMS rules on")
 				}
 			}
-			_, tag, _ := f.get()
+			start, tag, _ := f.get()
+			if start.OverspeedMin != 1 {
+				t.Fatalf("a company starts at %d minutes, want 1", start.OverspeedMin)
+			}
 			s := f.save(c.who(f), c.body, "If-Match", tag)
 			if !s.SopEnabled || !f.tmsRules() || s.OverspeedMin != 1 {
 				t.Fatalf("not switched on: %+v", s)
