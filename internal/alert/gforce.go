@@ -11,9 +11,7 @@ var harshKinds = map[string]string{
 	"HARSH_BRAKING": "braking", "HARSH_ACCEL": "acceleration", "SHARP_TURN": "cornering", "HARSH_BUMP": "road_shock",
 }
 
-// addGforce fills the g of the harsh events among items with one query. The
-// alert and its driving event are written from the same reading, so truck, time,
-// kind and device are equal.
+// An alert and its driving event come from the same reading, so truck, time, kind and device are equal.
 func addGforce(ctx context.Context, tx pgx.Tx, items []DTO) error {
 	var at []int32
 	var vehicles []int64

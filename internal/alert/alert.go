@@ -86,7 +86,6 @@ type Payload struct {
 	StartedAt *time.Time `json:"started_at,omitempty" validate:"optional"`
 }
 
-// period is nil without a stored start or a length in minutes.
 func (p Payload) period(minutes *float64) (start, end *time.Time) {
 	if p.StartedAt == nil || minutes == nil {
 		return nil, nil
