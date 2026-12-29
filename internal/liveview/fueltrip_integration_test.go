@@ -159,8 +159,8 @@ func TestFuelTripIntegration(t *testing.T) {
 		period := "?from=" + fuelStart.Format("2006-01-02T15:04:05Z") + "&to=" + fuelStart.AddDate(0, 0, c.days).Format("2006-01-02T15:04:05Z")
 		both(tracked, 1, period, func(route string, w *httptest.ResponseRecorder) {
 			f := ok(route, w)
-			if (f.IdleHours != nil) != c.known || (f.IdleCostRp != nil) != c.known {
-				t.Errorf("%s, %d days: idle hours and cost known = %v is wanted, got %s", route, c.days, c.known, w.Body)
+			if f.IdleHours == nil || (f.IdleCostRp != nil) != c.known {
+				t.Errorf("%s, %d days: idle hours and idle cost known = %v are wanted, got %s", route, c.days, c.known, w.Body)
 			}
 		})
 	}

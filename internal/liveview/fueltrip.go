@@ -572,13 +572,11 @@ type FuelTrip struct {
 
 	// Operating time over the window, from ignition + speed per fix.
 	EngineHours *float64 `json:"engine_hours" extensions:"x-nullable"` // ignition-on time
-	// Engine on and standing still. Null for a period over 7 days, which is
-	// worked out from only some of its GPS points.
-	IdleHours   *float64 `json:"idle_hours" extensions:"x-nullable"`
+	IdleHours   *float64 `json:"idle_hours" extensions:"x-nullable"`   // engine-on but speed ≈ 0
 	MovingHours *float64 `json:"moving_hours" extensions:"x-nullable"` // engine-on and moving
 	// Idle time at the idle litres per hour of the SOP. Null when no GPS point
-	// says whether the engine was on and for a period over 7 days, 0 when the
-	// truck did not idle.
+	// says whether the engine was on, and for a period over 7 days, which is
+	// worked out from only some of its GPS points. 0 when the truck did not idle.
 	IdleCostRp *float64 `json:"idle_cost_rp" extensions:"x-nullable"`
 
 	// What the distance would take at the set km/L, for a vehicle that sent no
@@ -700,7 +698,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		return s.promoteAtStations(ctx, tenantID, cands)
 	})
 	if periodPoints(from, to) > 0 {
-		out.IdleHours, out.IdleCostRp = nil, nil
+		out.IdleCostRp = nil
 	}
 	return out, nil
 }
