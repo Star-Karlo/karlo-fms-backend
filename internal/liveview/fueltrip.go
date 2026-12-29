@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -563,6 +564,8 @@ type FuelTrip struct {
 	// Suspected fuel thefts (large fast drops). Always surfaced on the history —
 	// no toggle — because a theft is not something to opt into seeing.
 	Thefts []TheftEvent `json:"thefts"`
+	// Null without a tank size, or when the gauge could not be read.
+	TheftLiters *float64 `json:"theft_liters" extensions:"x-nullable"`
 
 	KmplActual     *float64 `json:"kmpl_actual" extensions:"x-nullable"`     // distance ÷ used_liters (sensor-measured)
 	KmplConfigured *float64 `json:"kmpl_configured" extensions:"x-nullable"` // = fuel_ratio_kmpl (echo)
@@ -571,6 +574,9 @@ type FuelTrip struct {
 	EngineHours *float64 `json:"engine_hours" extensions:"x-nullable"` // ignition-on time
 	IdleHours   *float64 `json:"idle_hours" extensions:"x-nullable"`   // engine-on but speed ≈ 0
 	MovingHours *float64 `json:"moving_hours" extensions:"x-nullable"` // engine-on and moving
+	// Idle time at the idle litres per hour of the SOP. Null when no GPS point
+	// says whether the engine was on, 0 when the truck did not idle.
+	IdleCostRp *float64 `json:"idle_cost_rp" extensions:"x-nullable"`
 
 	// What the distance would take at the set km/L, for a vehicle that sent no
 	// fuel reading in the period. An estimate: idling is not in it.
@@ -752,6 +758,9 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 		out.IdleHours = ptrF(round1(idleSec / 3600))
 		out.MovingHours = ptrF(round1(movingSec / 3600))
 	}
+	if price > 0 && slices.ContainsFunc(ps, func(p telemetry.Position) bool { return p.Ignition != nil }) {
+		out.IdleCostRp = ptrF(round0(math.Trunc(idleSec) / 3600 * rules.IdleRate() * price)) // whole seconds, as idle_s of a trip
+	}
 
 	// Rp/km and Rp/hour, from the best fuel-cost basis available. Runs on both
 	// exit paths (with or without a usable fuel sensor), so it's a closure.
@@ -767,6 +776,13 @@ func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, 
 			out.Thefts = mockTheftEvents(from, to, ps, tank, price)
 		} else {
 			out.Thefts = dedupThefts(out.Thefts)
+		}
+		if hasTank && (out.FuelStartPct != nil || len(out.Thefts) > 0) {
+			var pct float64
+			for _, th := range out.Thefts {
+				pct += th.Pct
+			}
+			out.TheftLiters = ptrF(round1(*tank * pct / 100))
 		}
 
 		var costRp float64

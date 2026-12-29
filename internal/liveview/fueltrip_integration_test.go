@@ -5,6 +5,7 @@ package liveview
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -143,6 +144,10 @@ func TestFuelTripIntegration(t *testing.T) {
 			f := ok(route, w)
 			if r := f.Refuels[0]; r.PriceRp != c.price || r.CostRp != 38*c.price || f.Thefts[0].CostRp != 8*c.price {
 				t.Errorf("%s, %s: refuel %v at %v, theft %v, want price %v", route, c.name, r.CostRp, r.PriceRp, f.Thefts[0].CostRp, c.price)
+			}
+			// 5 minutes at the pump with the engine on, at 2.5 litres per hour.
+			if idle := math.Round(300 * 2.5 / 3600 * c.price); f.TheftLiters == nil || *f.TheftLiters != 8 || f.IdleCostRp == nil || *f.IdleCostRp != idle {
+				t.Errorf("%s, %s: want 8 litres stolen and idle cost %v, got %s", route, c.name, idle, w.Body)
 			}
 		})
 	}

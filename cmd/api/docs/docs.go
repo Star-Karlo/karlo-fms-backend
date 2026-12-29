@@ -14783,6 +14783,7 @@ const docTemplate = `{
                 "fuel_ratio_kmpl",
                 "fuel_readings",
                 "fuel_start_pct",
+                "idle_cost_rp",
                 "idle_hours",
                 "kmpl_actual",
                 "kmpl_configured",
@@ -14794,6 +14795,7 @@ const docTemplate = `{
                 "refuel_pct",
                 "refuels",
                 "tank_liters",
+                "theft_liters",
                 "thefts",
                 "used_liters",
                 "used_pct"
@@ -14852,6 +14854,11 @@ const docTemplate = `{
                     "type": "number",
                     "x-nullable": true
                 },
+                "idle_cost_rp": {
+                    "description": "Idle time at the idle litres per hour of the SOP. Null when no GPS point\nsays whether the engine was on, 0 when the truck did not idle.",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "idle_hours": {
                     "description": "engine-on but speed ≈ 0",
                     "type": "number",
@@ -14903,6 +14910,11 @@ const docTemplate = `{
                 },
                 "tank_liters": {
                     "description": "from the vehicle record",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "theft_liters": {
+                    "description": "Null without a tank size, or when the gauge could not be read.",
                     "type": "number",
                     "x-nullable": true
                 },
