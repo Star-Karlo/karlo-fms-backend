@@ -172,7 +172,8 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 		}
 		// OVERSPEED run.
 		over := sopKey{v.VehicleID, codeSopOverspeed}
-		run := e.track(over, speed > limit, now)
+		// Passes are about a minute apart, often a little less.
+		run := e.track(over, speed > limit, now).Round(time.Minute)
 		if speed > limit {
 			e.sopTop[over] = max(e.sopTop[over], speed)
 		}

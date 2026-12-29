@@ -121,6 +121,15 @@ func TestOverspeedOncePerRunIntegration(t *testing.T) {
 	r.want(r.pass(75), 1, "a second run, with no cooldown")
 }
 
+func TestOverspeedCountsAPassJustUnderAMinuteIntegration(t *testing.T) {
+	r := newRoad(t, true, `overspeed_min = 1`)
+	r.want(r.pass(140), 0, "first reading over the limit")
+	r.wait(20 * time.Second)
+	r.want(r.pass(140), 0, "20 seconds over the limit")
+	r.wait(35 * time.Second)
+	r.want(r.pass(140), 1, "55 seconds over the limit")
+}
+
 func TestOverspeedNeedsASecondReadingIntegration(t *testing.T) {
 	r := newRoad(t, true, `overspeed_min = 1`)
 	r.pass(140)
