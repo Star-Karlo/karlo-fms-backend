@@ -21,18 +21,17 @@ import (
 )
 
 const (
-	searchMaxVehicles  = 5000
+	searchMaxVehicles  = 1000
 	searchDefaultLimit = 50
 	searchMaxLimit     = 500
 	searchMaxPeriods   = 100
-	searchMaxBody      = 4 << 20
+	searchMaxBody      = 1 << 20
 )
 
 // SearchRequest asks for the alerts of many vehicles, each from its own start
-// or from 00:00 WIB today. An alert nobody followed up counts from 00:00 WIB
-// today at the latest.
+// or from 00:00 WIB today.
 type SearchRequest struct {
-	Vehicles  []SearchVehicle `json:"vehicles"`                                             // 1-5000, each vehicle once
+	Vehicles  []SearchVehicle `json:"vehicles"`                                             // 1-1000, each vehicle once
 	EventKeys []string        `json:"event_keys" validate:"optional"`                       // SOP event types; left out = all of them
 	OnOrder   *bool           `json:"on_order" validate:"optional" extensions:"x-nullable"` // true = only alerts inside order_periods, false = only the others; left out = all
 	Limit     *int32          `json:"limit" validate:"optional" extensions:"x-nullable"`    // 1-500, default 50
@@ -43,8 +42,7 @@ type SearchRequest struct {
 type SearchVehicle struct {
 	VehicleID int64  `json:"vehicle_id"`
 	From      string `json:"from" validate:"optional"` // RFC3339; left out = 00:00 WIB today
-	// OrderPeriods is when the vehicle was on an order or Empty Order. An alert nobody
-	// followed up counts from the earliest of from, the first period and 00:00 WIB today.
+	// OrderPeriods is when the vehicle was on an order or Empty Order. Only on_order reads it.
 	OrderPeriods []SearchPeriod `json:"order_periods" validate:"optional"` // at most 100
 }
 
@@ -68,7 +66,6 @@ type VehicleEventCounts struct {
 	LicensePlate string           `json:"license_plate"`
 	Total        int64            `json:"total"`
 	EventCounts  map[string]int64 `json:"event_counts"`
-	OnOrder      map[string]int64 `json:"event_counts_on_order"` // the part of event_counts inside order_periods
 }
 
 // params checks the request and turns it into the query's input. A refused
@@ -92,7 +89,6 @@ func (req SearchRequest) params(now time.Time) (store.SearchAlertsParams, *httpx
 		}
 		seen[v.VehicleID] = true
 		from := httpx.Midnight(now)
-		openFrom := from
 		if v.From != "" {
 			var err error
 			if from, err = time.Parse(time.RFC3339, v.From); err != nil {
@@ -121,17 +117,10 @@ func (req SearchRequest) params(now time.Time) (store.SearchAlertsParams, *httpx
 				to = end.UTC().Format(time.RFC3339Nano)
 			}
 			periods = append(periods, "["+start.UTC().Format(time.RFC3339Nano)+","+to+")")
-			if start.Before(openFrom) {
-				openFrom = start
-			}
-		}
-		if from.Before(openFrom) {
-			openFrom = from
 		}
 		p.VehicleIds = append(p.VehicleIds, v.VehicleID)
 		p.Froms = append(p.Froms, pgtype.Timestamptz{Time: from, Valid: true})
 		p.OrderPeriods = append(p.OrderPeriods, "{"+strings.Join(periods, ",")+"}")
-		p.OpenFroms = append(p.OpenFroms, pgtype.Timestamptz{Time: openFrom, Valid: true})
 	}
 	codes, keys := sop.CodeKeys()
 	if req.EventKeys != nil && len(req.EventKeys) == 0 {
@@ -162,7 +151,7 @@ func (req SearchRequest) params(now time.Time) (store.SearchAlertsParams, *httpx
 // search godoc
 //
 //	@Summary		Alerts and counts of many vehicles, each from its own start
-//	@Description	Reads only; a POST because the list of vehicles is too long for a query string. `items` is one page, newest first; `total`, `by_event_key` and `by_vehicle` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. A vehicle without `from` counts from 00:00 WIB today. An alert nobody followed up (`followed_up` is false) also counts when it is from today, or from the first of `order_periods` on, so the alerts of an order that ended today stay until 00:00 WIB. `on_order` keeps only the alerts that happened inside `order_periods`, or only the others, in the list and in every count; `event_counts_on_order` is that part of `event_counts`. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.
+//	@Description	Reads only; a POST because the list of vehicles is too long for a query string. `items` is one page, newest first; `total`, `by_event_key` and `by_vehicle` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. An alert counts from the `from` of its vehicle on, or from 00:00 WIB today without one, also when nobody followed it up. `on_order` keeps only the alerts that happened inside `order_periods`, or only the others, in the list and in every count; a period that starts before `from` does not bring in earlier alerts. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.
 //	@Tags			alerts
 //	@Security		BearerAuth
 //	@Accept			json
@@ -205,21 +194,18 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		counts, err := st.CountSearchAlerts(r.Context(), store.CountSearchAlertsParams{
-			VehicleIds: p.VehicleIds, Froms: p.Froms, OpenFroms: p.OpenFroms, OrderPeriods: p.OrderPeriods, OnOrder: p.OnOrder, EventCodes: p.EventCodes, EventKeys: p.EventKeys,
+			VehicleIds: p.VehicleIds, Froms: p.Froms, OrderPeriods: p.OrderPeriods, OnOrder: p.OnOrder, EventCodes: p.EventCodes, EventKeys: p.EventKeys,
 		})
 		if err != nil {
 			return err
 		}
 		for _, c := range counts { // ordered by vehicle, so each one's rows are together
 			if n := len(out.ByVehicle); n == 0 || out.ByVehicle[n-1].VehicleID != c.VehicleID {
-				out.ByVehicle = append(out.ByVehicle, VehicleEventCounts{VehicleID: c.VehicleID, LicensePlate: c.LicensePlate, EventCounts: map[string]int64{}, OnOrder: map[string]int64{}})
+				out.ByVehicle = append(out.ByVehicle, VehicleEventCounts{VehicleID: c.VehicleID, LicensePlate: c.LicensePlate, EventCounts: map[string]int64{}})
 			}
 			v := &out.ByVehicle[len(out.ByVehicle)-1]
 			key := *sop.EventKey(c.AlertCode) // the query returns only codes that have one
 			v.EventCounts[key] += c.Count
-			if c.OnOrder > 0 {
-				v.OnOrder[key] += c.OnOrder
-			}
 			v.Total += c.Count
 			out.ByEventKey[key] += c.Count
 			out.Total += c.Count

@@ -754,7 +754,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reads only; a POST because the list of vehicles is too long for a query string. ` + "`" + `items` + "`" + ` is one page, newest first; ` + "`" + `total` + "`" + `, ` + "`" + `by_event_key` + "`" + ` and ` + "`" + `by_vehicle` + "`" + ` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. A vehicle without ` + "`" + `from` + "`" + ` counts from 00:00 WIB today. An alert nobody followed up (` + "`" + `followed_up` + "`" + ` is false) also counts when it is from today, or from the first of ` + "`" + `order_periods` + "`" + ` on, so the alerts of an order that ended today stay until 00:00 WIB. ` + "`" + `on_order` + "`" + ` keeps only the alerts that happened inside ` + "`" + `order_periods` + "`" + `, or only the others, in the list and in every count; ` + "`" + `event_counts_on_order` + "`" + ` is that part of ` + "`" + `event_counts` + "`" + `. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.",
+                "description": "Reads only; a POST because the list of vehicles is too long for a query string. ` + "`" + `items` + "`" + ` is one page, newest first; ` + "`" + `total` + "`" + `, ` + "`" + `by_event_key` + "`" + ` and ` + "`" + `by_vehicle` + "`" + ` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. An alert counts from the ` + "`" + `from` + "`" + ` of its vehicle on, or from 00:00 WIB today without one, also when nobody followed it up. ` + "`" + `on_order` + "`" + ` keeps only the alerts that happened inside ` + "`" + `order_periods` + "`" + `, or only the others, in the list and in every count; a period that starts before ` + "`" + `from` + "`" + ` does not bring in earlier alerts. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10242,7 +10242,7 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "vehicles": {
-                    "description": "1-5000, each vehicle once",
+                    "description": "1-1000, each vehicle once",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/alert.SearchVehicle"
@@ -10294,7 +10294,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "order_periods": {
-                    "description": "OrderPeriods is when the vehicle was on an order or Empty Order. An alert nobody\nfollowed up counts from the earliest of from, the first period and 00:00 WIB today.",
+                    "description": "OrderPeriods is when the vehicle was on an order or Empty Order. Only on_order reads it.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/alert.SearchPeriod"
@@ -10373,20 +10373,12 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "event_counts",
-                "event_counts_on_order",
                 "license_plate",
                 "total",
                 "vehicle_id"
             ],
             "properties": {
                 "event_counts": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "event_counts_on_order": {
-                    "description": "the part of event_counts inside order_periods",
                     "type": "object",
                     "additionalProperties": {
                         "type": "integer"

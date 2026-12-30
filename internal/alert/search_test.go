@@ -62,30 +62,9 @@ func TestSearchParams(t *testing.T) {
 	}
 }
 
-func TestSearchOpenFrom(t *testing.T) {
-	now := time.Date(2026, 12, 26, 16, 59, 0, 0, time.UTC) // 23:59 WIB
-	const yesterday, today = "2026-12-25T20:00:00+07:00", "2026-12-26T10:00:00+07:00"
-	for name, c := range map[string]struct {
-		from, open string
-		now        time.Time
-		want       string
-	}{
-		"nothing sent":                      {"", "", now, "2026-12-25T17:00:00Z"},
-		"next order today":                  {today, "", now, "2026-12-25T17:00:00Z"},
-		"ended order of yesterday evening":  {today, yesterday, now, "2026-12-25T13:00:00Z"},
-		"order that runs since yesterday":   {yesterday, today, now, "2026-12-25T13:00:00Z"},
-		"next order of yesterday, midnight": {today, "", now.Add(time.Minute), "2026-12-26T03:00:00Z"},
-		"no order, midnight":                {"", "", now.Add(time.Minute), "2026-12-26T17:00:00Z"},
-	} {
-		var periods []SearchPeriod
-		if c.open != "" {
-			periods = []SearchPeriod{{From: c.open}}
-		}
-		p, bad := SearchRequest{Vehicles: []SearchVehicle{{VehicleID: 7, From: c.from, OrderPeriods: periods}}}.params(c.now)
-		if got := p.OpenFroms[0].Time.UTC().Format(time.RFC3339); bad != nil || got != c.want {
-			t.Errorf("%s: got %s %v, want %s", name, got, bad, c.want)
-		}
-	}
+func TestSearchPeriodsRefused(t *testing.T) {
+	now := time.Date(2026, 12, 26, 16, 59, 0, 0, time.UTC)
+	const today = "2026-12-26T10:00:00+07:00"
 	for field, period := range map[string]SearchPeriod{
 		"from": {From: "x"},
 		"to":   {From: today, To: today},

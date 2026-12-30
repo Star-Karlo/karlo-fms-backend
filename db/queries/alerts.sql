@@ -58,26 +58,22 @@ WHERE (sqlc.narg('q')::text IS NULL OR a.alert_name ILIKE '%' || sqlc.narg('q') 
       AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)));
 
 -- name: SearchAlerts :many
--- Alerts of many vehicles, vehicle_ids[i] from froms[i] on, and from the earlier
--- open_froms[i] on the ones nobody followed up. The lists are
+-- Alerts of many vehicles, vehicle_ids[i] from froms[i] on. The lists are
 -- paired in a subquery because sqlc cannot type unnest(a, b), and reading froms
 -- by position keeps the start out of the index under row-level security.
 SELECT
   a.*,
   v.license_plate,
   e.full_name AS driver_name
-FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since, unnest(@open_froms::timestamptz[]) AS open_since, unnest(@order_periods::text[])::tstzmultirange AS order_periods) t
-JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
+FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since, unnest(@order_periods::text[])::tstzmultirange AS order_periods) t
+JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
   -- Implied by the line above, but it stops a plan that walks the company's alerts
   -- newest first from reading them all when fewer than a page match.
-  AND a.occurred_at >= (SELECT min(f.since) FROM unnest(@open_froms::timestamptz[]) AS f(since))
+  AND a.occurred_at >= (SELECT min(f.since) FROM unnest(@froms::timestamptz[]) AS f(since))
 LEFT JOIN vehicles v  ON v.id = a.vehicle_id
 LEFT JOIN employees e ON e.id = a.driver_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
 WHERE a.alert_code = ANY(@event_codes::text[]) -- lets the index narrow by code; the rule below is checked row by row
-  -- The same rule as followedUp in the alert package.
-  AND (a.occurred_at >= t.since OR a.check_status = 'unchecked'
-    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
   AND (sqlc.narg('on_order')::boolean IS NULL OR a.occurred_at <@ t.order_periods = sqlc.narg('on_order')::boolean)
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
@@ -94,16 +90,12 @@ LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
 -- name: CountSearchAlerts :many
 -- How many alerts SearchAlerts finds over all its pages, per vehicle and code.
-SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count,
-  count(*) FILTER (WHERE a.occurred_at <@ t.order_periods)::bigint AS on_order
-FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since, unnest(@open_froms::timestamptz[]) AS open_since, unnest(@order_periods::text[])::tstzmultirange AS order_periods) t
-JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.open_since
+SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count
+FROM (SELECT unnest(@vehicle_ids::bigint[]) AS vehicle_id, unnest(@froms::timestamptz[]) AS since, unnest(@order_periods::text[])::tstzmultirange AS order_periods) t
+JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
 JOIN vehicles v ON v.id = a.vehicle_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
 WHERE a.alert_code = ANY(@event_codes::text[]) -- lets the index narrow by code; the rule below is checked row by row
-  -- The same rule as followedUp in the alert package.
-  AND (a.occurred_at >= t.since OR a.check_status = 'unchecked'
-    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
   AND (sqlc.narg('on_order')::boolean IS NULL OR a.occurred_at <@ t.order_periods = sqlc.narg('on_order')::boolean)
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
