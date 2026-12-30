@@ -554,13 +554,13 @@ func (q *Queries) CountSearchAlerts(ctx context.Context, arg CountSearchAlertsPa
 
 const createAlert = `-- name: CreateAlert :one
 INSERT INTO alerts (tenant_id, vehicle_id, driver_id, alert_code, alert_name, severity,
-                    device_source, occurred_at, actual_value, limit_value, lat, lon, check_status, payload)
+                    device_source, occurred_at, actual_value, limit_value, lat, lon, address, check_status, payload)
 VALUES ($1, $2, (SELECT v.current_driver_id FROM vehicles v WHERE v.id = $2),
         $3, $4, $5,
         COALESCE($6, 'gps'),
         COALESCE($7::timestamptz, now()),
-        $8, $9, $10, $11, 'unchecked',
-        COALESCE($12::jsonb, '{}'))
+        $8, $9, $10, $11, $12, 'unchecked',
+        COALESCE($13::jsonb, '{}'))
 RETURNING id
 `
 
@@ -576,6 +576,7 @@ type CreateAlertParams struct {
 	LimitValue   pgtype.Numeric     `json:"limit_value"`
 	Lat          *float64           `json:"lat"`
 	Lon          *float64           `json:"lon"`
+	Address      *string            `json:"address"`
 	Payload      []byte             `json:"payload"`
 }
 
@@ -596,6 +597,7 @@ func (q *Queries) CreateAlert(ctx context.Context, arg CreateAlertParams) (int64
 		arg.LimitValue,
 		arg.Lat,
 		arg.Lon,
+		arg.Address,
 		arg.Payload,
 	)
 	var id int64

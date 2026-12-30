@@ -160,28 +160,33 @@ func TestSharedCameraAlertsEveryCompanyIntegration(t *testing.T) {
 	dbtest.Exec(t, pool, b.tenant, `UPDATE dashcams SET vss_device_id = $1, is_demo = true`, a.device)
 	driver := dbtest.QueryID(t, pool, b.tenant, `INSERT INTO employees (tenant_id, full_name) VALUES ($1, 'B driver') RETURNING id`, b.tenant)
 	dbtest.Exec(t, pool, b.tenant, `UPDATE vehicles SET current_driver_id = $1`, driver)
+	at, asked, place := -7.0, 0, "Genuk, Semarang, Jawa Tengah"
+	lookup := func(context.Context, float64, float64) (*string, error) { asked++; return &place, nil }
 	var harsh int
 	for code := range behaviours {
 		harsh = code
 	}
 	tel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode([]telemetry.DashcamAlarm{{ID: 1, DeviceID: a.device, Code: harsh, OccurredAt: "2026-12-01T01:00:00Z"}})
+		_ = json.NewEncoder(w).Encode([]telemetry.DashcamAlarm{{ID: 1, DeviceID: a.device, Code: harsh, OccurredAt: "2026-12-01T01:00:00Z", Lat: &at, Lon: &at}})
 	}))
 	defer tel.Close()
-	p := NewAlarmPoller(pool, telemetry.NewClient(tel.URL, "", 5*time.Second))
+	p := NewAlarmPoller(pool, telemetry.NewClient(tel.URL, "", 5*time.Second), lookup)
 	// A company whose alert can't be written: its truck is gone.
-	p.raise(context.Background(), devLink{tenantID: a.tenant, vehicleID: -1}, telemetry.DashcamAlarm{DeviceID: a.device, Code: harsh})
+	p.raise(context.Background(), devLink{tenantID: a.tenant, vehicleID: -1}, telemetry.DashcamAlarm{DeviceID: a.device, Code: harsh}, nil)
 	p.cursor = 0
 	if err := p.tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []fleet{a, b} {
-		if n := dbCount(t, pool, f.tenant, fmt.Sprintf(`SELECT count(*) FROM alerts WHERE vehicle_id = %d`, f.vehicle)); n != 1 {
-			t.Errorf("tenant %d: %d alerts, want 1", f.tenant, n)
+		if n := dbCount(t, pool, f.tenant, fmt.Sprintf(`SELECT count(*) FROM alerts WHERE vehicle_id = %d AND address = '%s'`, f.vehicle, place)); n != 1 {
+			t.Errorf("tenant %d: %d alerts with the address, want 1", f.tenant, n)
 		}
 		if n := dbCount(t, pool, f.tenant, fmt.Sprintf(`SELECT count(*) FROM driving_events WHERE vehicle_id = %d`, f.vehicle)); n != 1 {
 			t.Errorf("tenant %d: %d driving events, want 1", f.tenant, n)
 		}
+	}
+	if asked != 1 {
+		t.Errorf("asked for the address %d times, want once per event", asked)
 	}
 	if n := dbCount(t, pool, b.tenant, fmt.Sprintf(`SELECT count(*) FROM alerts WHERE driver_id = %d`, driver)); n != 1 {
 		t.Errorf("the alert names %d of B's drivers, want 1", n)
@@ -204,20 +209,24 @@ func TestSharedTrackerEventsEveryCompanyIntegration(t *testing.T) {
 		}
 		tenants = append(tenants, tid)
 	}
-	g := 60.0
+	g, at, asked, place := 60.0, -7.0, 0, "Genuk, Semarang"
+	lookup := func(context.Context, float64, float64) (*string, error) { asked++; return &place, nil }
 	tel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode([]telemetry.GreenDrivingEvent{{ID: 1, IMEI: imei, EventType: 2, Value: &g, OccurredAt: time.Now().Format(time.RFC3339)}})
+		_ = json.NewEncoder(w).Encode([]telemetry.GreenDrivingEvent{{ID: 1, IMEI: imei, EventType: 2, Value: &g, Lat: &at, Lon: &at, OccurredAt: time.Now().Format(time.RFC3339)}})
 	}))
 	defer tel.Close()
-	p := NewGreenPoller(pool, telemetry.NewClient(tel.URL, "", 5*time.Second))
+	p := NewGreenPoller(pool, telemetry.NewClient(tel.URL, "", 5*time.Second), lookup)
 	p.cursor = 0
 	if err := p.tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range []int{1, 1, 0} {
-		alerts, events := dbCount(t, pool, tenants[i], `SELECT count(*) FROM alerts`), dbCount(t, pool, tenants[i], `SELECT count(*) FROM driving_events`)
+		alerts, events := dbCount(t, pool, tenants[i], `SELECT count(*) FROM alerts WHERE address = 'Genuk, Semarang'`), dbCount(t, pool, tenants[i], `SELECT count(*) FROM driving_events`)
 		if alerts != want || events != want {
 			t.Errorf("company %d: %d alerts and %d events, want %d", i, alerts, events, want)
 		}
+	}
+	if asked != 1 {
+		t.Errorf("asked for the address %d times, want once per event", asked)
 	}
 }

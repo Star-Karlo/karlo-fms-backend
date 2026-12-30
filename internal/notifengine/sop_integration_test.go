@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,8 +42,14 @@ func newRoad(t *testing.T, tmsRules bool, set string) *road {
 	dbtest.QueryID(t, pool, r.tenant, `INSERT INTO vehicles (tenant_id, license_plate, status, tracker_id) VALUES ($1, 'B 1 SOP', 'active', $2) RETURNING id`, r.tenant, tracker)
 	dbtest.Exec(t, pool, r.tenant, `INSERT INTO company_sop_settings (tenant_id, sop_enabled, tms_rules_at) VALUES ($1, true, CASE WHEN $2 THEN now() END)`, r.tenant, tmsRules)
 	dbtest.Exec(t, pool, r.tenant, `UPDATE company_sop_settings SET `+set+` WHERE tenant_id = $1`, r.tenant)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode([]map[string]any{{"imei": imei, "time": r.fix.Format(time.RFC3339Nano), "speed": r.speed, "ignition": r.engine, "lat": r.lat, "lon": 110}})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		p := map[string]any{"imei": imei, "time": r.fix.Format(time.RFC3339Nano), "speed": r.speed, "ignition": r.engine, "lat": r.lat, "lon": 110}
+		for _, f := range strings.Split(req.URL.Query().Get("fields"), ",") {
+			if v, ok := map[string]string{"jalan": "Jl. Kaligawe", "kecamatan": "Genuk", "kota": "Semarang"}[f]; ok {
+				p[f] = v
+			}
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{p})
 	}))
 	t.Cleanup(srv.Close)
 	r.e = New(pool, telemetry.NewClient(srv.URL, "", 5*time.Second), time.Minute)
@@ -197,6 +204,9 @@ func TestLongStopOncePerRunIntegration(t *testing.T) {
 	r.want(r.pass(0), 0, "just stopped")
 	r.wait(time.Hour)
 	r.want(r.pass(0), 1, "stopped for the limit")
+	if n := dbtest.QueryID(t, r.pool, r.tenant, `SELECT count(*) FROM alerts WHERE address = 'Jl. Kaligawe, Genuk, Semarang'`); n != 1 {
+		t.Errorf("%d alerts with the address of the GPS point, want 1", n)
+	}
 	for range 3 {
 		r.wait(time.Hour)
 		r.want(r.pass(0), 0, "still the same stop")

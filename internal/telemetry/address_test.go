@@ -1,4 +1,4 @@
-package liveview
+package telemetry
 
 import "testing"
 
@@ -17,8 +17,8 @@ func TestComposeAddress(t *testing.T) {
 		{"", "", "", "", "", ""}, // nothing known: empty, not "unknown"
 	}
 	for _, c := range cases {
-		if got := composeAddress(c.jalan, c.kec, c.kota, c.kab, c.prov); got != c.want {
-			t.Errorf("composeAddress(%q,%q,%q,%q,%q) = %q, want %q", c.jalan, c.kec, c.kota, c.kab, c.prov, got, c.want)
+		if got := ComposeAddress(c.jalan, c.kec, c.kota, c.kab, c.prov); got != c.want {
+			t.Errorf("ComposeAddress(%q,%q,%q,%q,%q) = %q, want %q", c.jalan, c.kec, c.kota, c.kab, c.prov, got, c.want)
 		}
 	}
 }

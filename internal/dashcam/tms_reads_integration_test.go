@@ -144,7 +144,7 @@ func TestAlarmAlertKeepsSpeedAndAlarmIDIntegration(t *testing.T) {
 		})
 	}))
 	defer tel.Close()
-	p := NewAlarmPoller(pool, telemetry.NewClient(tel.URL, "", 5*time.Second))
+	p := NewAlarmPoller(pool, telemetry.NewClient(tel.URL, "", 5*time.Second), nil)
 	p.cursor = 0
 	if err := p.tick(context.Background()); err != nil {
 		t.Fatal(err)

@@ -23,13 +23,14 @@ type GreenPoller struct {
 	pool   *db.Pool
 	tel    *telemetry.Client
 	every  time.Duration
+	addr   AddressLookup
 	cursor int64 // last telemetry green-event id materialised; -1 until baseline
 }
 
 // NewGreenPoller builds the poller. 20s matches the alarm poller so behaviour
 // events from either source reach a driver's score on the same cadence.
-func NewGreenPoller(pool *db.Pool, tel *telemetry.Client) *GreenPoller {
-	return &GreenPoller{pool: pool, tel: tel, every: 20 * time.Second, cursor: -1}
+func NewGreenPoller(pool *db.Pool, tel *telemetry.Client, addr AddressLookup) *GreenPoller {
+	return &GreenPoller{pool: pool, tel: tel, addr: addr, every: 20 * time.Second, cursor: -1}
 }
 
 // Run polls until ctx is cancelled.
@@ -74,18 +75,21 @@ func (p *GreenPoller) tick(ctx context.Context) error {
 	}
 	links := p.imeiLinks(ctx, wanted)
 
+	addressOf, done := p.addr.batch(ctx)
+	defer done()
 	for _, e := range events {
 		b, ok := greenBehaviour(e.EventType)
 		if !ok {
 			continue // not one of the harsh accel/brake/corner types
 		}
+		address := addressOf(e.Lat, e.Lon)
 		for _, link := range links[e.IMEI] {
 			if err := recordGreenEvent(ctx, p.pool, link.tenantID, link, e, b); err != nil {
 				log.Printf("green driving poller: record for %s (tenant %d): %v", e.IMEI, link.tenantID, err)
 			}
 			// Severe harsh events (g >= red) also raise a Notification; gentle ones
 			// only score. Best-effort — a failed alert must not stop scoring.
-			if err := notifySevereGreen(ctx, p.pool, link.tenantID, link, e); err != nil {
+			if err := notifySevereGreen(ctx, p.pool, link.tenantID, link, e, address); err != nil {
 				log.Printf("green driving poller: notify for %s (tenant %d): %v", e.IMEI, link.tenantID, err)
 			}
 		}

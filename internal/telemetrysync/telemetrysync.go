@@ -40,7 +40,7 @@ import (
 )
 
 // liveFields trims the live payload to what the collector derives from.
-var liveFields = []string{"lat", "lon", "speed", "ignition", "metadata"}
+var liveFields = append([]string{"lat", "lon", "speed", "ignition", "metadata"}, telemetry.AddressFields...)
 
 // geofence transition alerts share the notifengine cooldown idea but shorter —
 // transitions are edge-triggered already; this only suppresses boundary flap.
@@ -130,6 +130,7 @@ type alertWrite struct {
 	name     string
 	severity string
 	lat, lon *float64
+	address  *string
 	actual   *float64
 	limit    *float64
 	cooldown int32
@@ -335,7 +336,7 @@ func (c *Collector) syncTenant(ctx context.Context, tenantID int64) error {
 					alerts = append(alerts, alertWrite{
 						vid: vid, code: "BATTERY_DROP",
 						name:     fmt.Sprintf("Battery drop — %.1fV (was %.1fV)", nowV, wasV),
-						severity: "urgent", lat: p.Lat, lon: p.Lon,
+						severity: "urgent", lat: p.Lat, lon: p.Lon, address: p.Address(),
 						actual: &nowV, limit: &wasV, cooldown: 60,
 					})
 				}
@@ -484,7 +485,7 @@ func (c *Collector) syncTenant(ctx context.Context, tenantID int64) error {
 			}
 			if _, err := q.CreateAlert(ctx, store.CreateAlertParams{
 				TenantID: tenantID, VehicleID: &vid, AlertCode: &code, AlertName: &name, Severity: &sev,
-				ActualValue: conv.Num(a.actual), LimitValue: conv.Num(a.limit), Lat: a.lat, Lon: a.lon,
+				ActualValue: conv.Num(a.actual), LimitValue: conv.Num(a.limit), Lat: a.lat, Lon: a.lon, Address: a.address,
 			}); err != nil {
 				return err
 			}

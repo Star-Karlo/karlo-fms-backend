@@ -487,7 +487,7 @@ func main() {
 	go telemetrysync.New(pool, tel, 2*time.Minute).Run(ctx)
 	// Dashcam alarms: poll the telemetry service and raise FMS alerts. No-op
 	// effect until cameras report; safe when telemetry has none.
-	go dashcam.NewAlarmPoller(pool, tel).Run(ctx)
+	go dashcam.NewAlarmPoller(pool, tel, geocodeH.Address).Run(ctx)
 	// Plays each recorded voice message once its camera has received it.
 	go dashcam.NewVoiceLoop(pool, tel).Run(ctx)
 	// Completes pending clip saves in the background (start Save -> ready/failed).
@@ -501,7 +501,7 @@ func main() {
 	retentionSweeper := retention.New(pool, cold, cfg.Retention)
 	go retentionSweeper.Run(ctx)
 	retentionH := retention.NewHandler(retentionSweeper)
-	go dashcam.NewGreenPoller(pool, tel).Run(ctx)
+	go dashcam.NewGreenPoller(pool, tel, geocodeH.Address).Run(ctx)
 	go webhook.NewDispatcher(pool).Run(ctx)
 	// Nightly driver safety scoring from the daily rollup — needs the same
 	// fleet-history service the insights use. Recomputes the current month
