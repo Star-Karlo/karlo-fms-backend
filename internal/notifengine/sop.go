@@ -103,7 +103,7 @@ func (e *Engine) evalSOP(ctx context.Context, tenantID int64, cfg store.CompanyS
 	for _, v := range vehicles {
 		imeis = append(imeis, v.Imei)
 	}
-	positions, err := e.tel.LiveMany(ctx, imeis, []string{"lat", "lon", "speed", "ignition", "time", "metadata"})
+	positions, err := e.tel.LiveMany(ctx, imeis, append([]string{"lat", "lon", "speed", "ignition", "time", "metadata"}, telemetry.AddressFields...))
 	if err != nil {
 		return 0, fmt.Errorf("telemetry: %w", err)
 	}
@@ -427,7 +427,7 @@ func (e *Engine) raise(ctx context.Context, tenantID, vehicleID int64, code, nam
 		src := alert.SourceSystem
 		if _, err := q.CreateAlert(ctx, store.CreateAlertParams{
 			TenantID: tenantID, VehicleID: &vehicleID, AlertCode: &code, AlertName: &name, Severity: &sev, DeviceSource: &src,
-			ActualValue: conv.Num(&actual), LimitValue: conv.Num(&limit), Lat: pos.Lat, Lon: pos.Lon, Payload: payload,
+			ActualValue: conv.Num(&actual), LimitValue: conv.Num(&limit), Lat: pos.Lat, Lon: pos.Lon, Address: pos.Address(), Payload: payload,
 		}); err != nil {
 			return err
 		}

@@ -235,12 +235,12 @@ GROUP BY a.vehicle_id, v.license_plate ORDER BY count DESC LIMIT 10;
 -- so they can be filtered as camera events. The driver is whoever is assigned to
 -- the truck now, so the alert stays theirs after they change trucks.
 INSERT INTO alerts (tenant_id, vehicle_id, driver_id, alert_code, alert_name, severity,
-                    device_source, occurred_at, actual_value, limit_value, lat, lon, check_status, payload)
+                    device_source, occurred_at, actual_value, limit_value, lat, lon, address, check_status, payload)
 VALUES (@tenant_id, @vehicle_id, (SELECT v.current_driver_id FROM vehicles v WHERE v.id = @vehicle_id),
         @alert_code, @alert_name, @severity,
         COALESCE(sqlc.narg('device_source'), 'gps'),
         COALESCE(sqlc.narg('occurred_at')::timestamptz, now()),
-        @actual_value, @limit_value, @lat, @lon, 'unchecked',
+        @actual_value, @limit_value, @lat, @lon, @address, 'unchecked',
         COALESCE(sqlc.narg('payload')::jsonb, '{}'))
 RETURNING id;
 

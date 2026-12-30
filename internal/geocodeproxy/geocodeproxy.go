@@ -16,6 +16,9 @@
 package geocodeproxy
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -25,6 +28,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/karlo/fms-backend/internal/platform/httpx"
+	"github.com/karlo/fms-backend/internal/telemetry"
 )
 
 // Handler relays to the geocode service.
@@ -98,18 +102,45 @@ func (h *Handler) reverse(w http.ResponseWriter, r *http.Request) {
 	h.relay(w, r, "/reverse?"+url.Values{"lat": {lat}, "lon": {lon}}.Encode())
 }
 
+// Address names the place at a coordinate, nil when the geocoder is not
+// configured or knows no place there. An error means it cannot answer now.
+func (h *Handler) Address(ctx context.Context, lat, lon float64) (*string, error) {
+	if h.base == "" || h.token == "" {
+		return nil, nil
+	}
+	resp, err := h.get(ctx, fmt.Sprintf("/reverse?lat=%f&lon=%f", lat, lon))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusBadRequest {
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("geocoder answered %d", resp.StatusCode)
+	}
+	var place telemetry.Position
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&place); err != nil {
+		return nil, err
+	}
+	return place.Address(), nil
+}
+
+func (h *Handler) get(ctx context.Context, path string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.base+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+h.token)
+	return h.client.Do(req)
+}
+
 func (h *Handler) relay(w http.ResponseWriter, r *http.Request, path string) {
 	if h.base == "" || h.token == "" {
 		httpx.Error(w, http.StatusServiceUnavailable, "no geocoder is configured on this deployment")
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, h.base+path, nil)
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+h.token)
-	resp, err := h.client.Do(req)
+	resp, err := h.get(r.Context(), path)
 	if err != nil {
 		httpx.Error(w, http.StatusBadGateway, "geocoder unreachable: "+err.Error())
 		return

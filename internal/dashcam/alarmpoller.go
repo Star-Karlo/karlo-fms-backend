@@ -30,6 +30,7 @@ type AlarmPoller struct {
 	pool  *db.Pool
 	tel   *telemetry.Client
 	every time.Duration
+	addr  AddressLookup
 
 	// The last telemetry alarm id turned into an alert. -1 until the first poll
 	// establishes a baseline, so a fresh start does not replay history as a
@@ -39,8 +40,8 @@ type AlarmPoller struct {
 
 // NewAlarmPoller builds the poller. 20s is well inside the browser's own
 // Notifications poll, so an alarm reaches a screen about as fast as any alert.
-func NewAlarmPoller(pool *db.Pool, tel *telemetry.Client) *AlarmPoller {
-	return &AlarmPoller{pool: pool, tel: tel, every: 20 * time.Second, cursor: -1}
+func NewAlarmPoller(pool *db.Pool, tel *telemetry.Client, addr AddressLookup) *AlarmPoller {
+	return &AlarmPoller{pool: pool, tel: tel, addr: addr, every: 20 * time.Second, cursor: -1}
 }
 
 // Run polls until ctx is cancelled.
@@ -90,13 +91,16 @@ func (p *AlarmPoller) tick(ctx context.Context) error {
 	}
 	links := p.deviceLinks(ctx, wanted)
 
+	addressOf, done := p.addr.batch(ctx)
+	defer done()
 	for _, a := range alarms {
 		if isStatusEvent(a.Code) {
 			continue // trip start, ACC on, GPS recovered… housekeeping, not alerts
 		}
+		address := addressOf(a.Lat, a.Lon)
 		// A camera linked to no vehicle has no links: nothing to attribute.
 		for _, link := range links[a.DeviceID] {
-			p.raise(ctx, link, a)
+			p.raise(ctx, link, a, address())
 		}
 	}
 	p.cursor = maxID
@@ -106,7 +110,7 @@ func (p *AlarmPoller) tick(ctx context.Context) error {
 // raise writes one company's alert for a camera alarm and, for a driving
 // behaviour, its driving event. A failure is logged, so the other companies
 // that linked the camera still get theirs.
-func (p *AlarmPoller) raise(ctx context.Context, link devLink, a telemetry.DashcamAlarm) {
+func (p *AlarmPoller) raise(ctx context.Context, link devLink, a telemetry.DashcamAlarm, address *string) {
 	code, name, severity := alarmMeta(a.Code)
 	// The REAL alarm time — not now(). The evidence clip (and any SD footage)
 	// lives at this instant, so a save's clip window must be built from it;
@@ -129,6 +133,7 @@ func (p *AlarmPoller) raise(ctx context.Context, link devLink, a telemetry.Dashc
 			OccurredAt:   pgtype.Timestamptz{Time: occurred, Valid: true},
 			Lat:          a.Lat,
 			Lon:          a.Lon,
+			Address:      address,
 			ActualValue:  conv.Num(a.Speed),
 			Payload:      payload,
 		})

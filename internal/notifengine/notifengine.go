@@ -238,7 +238,7 @@ func (e *Engine) evalTenant(ctx context.Context, tenantID int64) (int, error) {
 	}
 	// "metadata" carries the engine CAN keys (RPM, oil pressure); speed stays
 	// top-level. Trucks without a CAN adapter simply have no metadata to read.
-	positions, err := e.tel.LiveMany(ctx, imeis, []string{"lat", "lon", "speed", "metadata"})
+	positions, err := e.tel.LiveMany(ctx, imeis, append([]string{"lat", "lon", "speed", "metadata"}, telemetry.AddressFields...))
 	if err != nil {
 		return created, fmt.Errorf("telemetry: %w", err)
 	}
@@ -271,7 +271,7 @@ func (e *Engine) evalTenant(ctx context.Context, tenantID int64) (int, error) {
 		if !breached {
 			continue
 		}
-		ok, err := e.writeAlert(ctx, tenantID, t, spec, val, limit, pos.Lat, pos.Lon)
+		ok, err := e.writeAlert(ctx, tenantID, t, spec, val, limit, pos)
 		if err != nil {
 			log.Printf("notifengine: write alert veh %d: %v", t.VehicleID, err)
 			continue
@@ -359,7 +359,7 @@ func (e *Engine) evalFrequency(ctx context.Context, tenantID int64, t store.List
 
 // writeAlert persists one threshold alert unless a recent one already exists.
 // Returns false when suppressed by the cooldown.
-func (e *Engine) writeAlert(ctx context.Context, tenantID int64, t store.ListActiveRuleTargetsRow, spec liveMetric, val, limit float64, lat, lon *float64) (bool, error) {
+func (e *Engine) writeAlert(ctx context.Context, tenantID int64, t store.ListActiveRuleTargetsRow, spec liveMetric, val, limit float64, pos telemetry.Position) (bool, error) {
 	code := t.AlertCode
 	dir := "over"
 	if spec.below {
@@ -385,7 +385,7 @@ func (e *Engine) writeAlert(ctx context.Context, tenantID int64, t store.ListAct
 		}
 		if _, err := q.CreateAlert(ctx, store.CreateAlertParams{
 			TenantID: tenantID, VehicleID: &vid, AlertCode: &code, AlertName: &name, Severity: &sev,
-			ActualValue: conv.Num(&val), LimitValue: conv.Num(&limit), Lat: lat, Lon: lon,
+			ActualValue: conv.Num(&val), LimitValue: conv.Num(&limit), Lat: pos.Lat, Lon: pos.Lon, Address: pos.Address(),
 		}); err != nil {
 			return err
 		}

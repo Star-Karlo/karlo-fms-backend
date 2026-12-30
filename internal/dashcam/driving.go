@@ -185,7 +185,7 @@ const greenNotifyCooldownMin = 5
 // bell; that keeps the feed meaningful. Best-effort and deduped within a
 // cooldown window. Mirrors AlarmPoller's CreateAlert path so tracker harsh
 // events land in the same Notifications feed as camera ones.
-func notifySevereGreen(ctx context.Context, pool *db.Pool, tenantID int64, link devLink, ev telemetry.GreenDrivingEvent) error {
+func notifySevereGreen(ctx context.Context, pool *db.Pool, tenantID int64, link devLink, ev telemetry.GreenDrivingEvent, address func() *string) error {
 	g := greenGforce(ev.Value)
 	if g == nil || *g < gRed { // only red/black count as severe
 		return nil
@@ -202,18 +202,28 @@ func notifySevereGreen(ctx context.Context, pool *db.Pool, tenantID int64, link 
 	veh := link.vehicleID
 	src := alert.SourceGPS
 	occurred := parseTime(ev.OccurredAt)
-	return db.Tx(ctx, pool, tenantID, func(tx pgx.Tx) error {
-		q := store.New(tx)
-		recent, err := q.CountRecentAlert(ctx, store.CountRecentAlertParams{
+	countRecent := func(tx pgx.Tx) (int64, error) {
+		return store.New(tx).CountRecentAlert(ctx, store.CountRecentAlertParams{
 			TenantID: tenantID, VehicleID: &veh, AlertCode: &code, CooldownMin: greenNotifyCooldownMin,
 		})
-		if err != nil {
+	}
+	var recent int64
+	if err := db.Tx(ctx, pool, tenantID, func(tx pgx.Tx) (err error) {
+		recent, err = countRecent(tx)
+		return err
+	}); err != nil {
+		return err
+	}
+	if recent > 0 {
+		return nil // already notified for this vehicle+code recently
+	}
+	place := address()
+	return db.Tx(ctx, pool, tenantID, func(tx pgx.Tx) error {
+		// Again: the lookup takes seconds, another process can have saved it meanwhile.
+		if recent, err := countRecent(tx); err != nil || recent > 0 {
 			return err
 		}
-		if recent > 0 {
-			return nil // already notified for this vehicle+code recently
-		}
-		_, err = q.CreateAlert(ctx, store.CreateAlertParams{
+		_, err := store.New(tx).CreateAlert(ctx, store.CreateAlertParams{
 			TenantID:     tenantID,
 			VehicleID:    &veh,
 			AlertCode:    &code,
@@ -223,6 +233,7 @@ func notifySevereGreen(ctx context.Context, pool *db.Pool, tenantID int64, link 
 			OccurredAt:   pgtype.Timestamptz{Time: occurred, Valid: true},
 			Lat:          ev.Lat,
 			Lon:          ev.Lon,
+			Address:      place,
 		})
 		return err
 	})

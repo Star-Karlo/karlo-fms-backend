@@ -161,7 +161,7 @@ func enrich(v *VehicleLive, p *telemetry.Position, now time.Time) {
 		Lat:    p.Lat, Lon: p.Lon, Speed: p.Speed, Bearing: p.Bearing, Ignition: p.Ignition,
 		Time: p.Time, Kecamatan: p.Kecamatan, Kabupaten: p.Kabupaten, Kota: p.Kota,
 		Provinsi: p.Provinsi, Jalan: p.Jalan, Metadata: p.Metadata,
-		Address: composeAddress(p.Jalan, p.Kecamatan, p.Kota, p.Kabupaten, p.Provinsi),
+		Address: telemetry.ComposeAddress(p.Jalan, p.Kecamatan, p.Kota, p.Kabupaten, p.Provinsi),
 	}
 	v.Position = pos
 	stale := now.Sub(p.Time).Minutes()
@@ -216,7 +216,7 @@ func enrichPhone(v *VehicleLive, p *telemetry.MobilePosition, now time.Time) {
 		Lat:    p.Lat, Lon: p.Lon, Speed: p.Speed, Bearing: p.Bearing,
 		Time: p.Time, Kecamatan: p.Kecamatan, Kabupaten: p.Kabupaten, Kota: p.Kota,
 		Provinsi: p.Provinsi, Jalan: p.Jalan,
-		Address: composeAddress(p.Jalan, p.Kecamatan, p.Kota, p.Kabupaten, p.Provinsi),
+		Address: telemetry.ComposeAddress(p.Jalan, p.Kecamatan, p.Kota, p.Kabupaten, p.Provinsi),
 	}
 	stale := now.Sub(p.Time).Minutes()
 	v.StaleMinutes = &stale
@@ -233,25 +233,4 @@ func enrichPhone(v *VehicleLive, p *telemetry.MobilePosition, now time.Time) {
 	} else {
 		v.DriveState = StateParking
 	}
-}
-
-// composeAddress joins the place parts that exist, most specific first. Kota
-// and kabupaten are alternatives (city vs regency), so only the one present
-// is used; the result is never empty when any part is known.
-func composeAddress(jalan, kecamatan, kota, kabupaten, provinsi string) string {
-	city := kota
-	if city == "" {
-		city = kabupaten
-	}
-	out := ""
-	for _, part := range []string{jalan, kecamatan, city, provinsi} {
-		if part == "" {
-			continue
-		}
-		if out != "" {
-			out += ", "
-		}
-		out += part
-	}
-	return out
 }

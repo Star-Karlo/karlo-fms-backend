@@ -25,6 +25,9 @@ import (
 // so we chunk into URL-safe batches and concatenate the results.
 const liveBatchSize = 150
 
+// AddressFields are the live fields Position.Address needs.
+var AddressFields = []string{"jalan", "kecamatan", "kota", "kabupaten", "provinsi"}
+
 // Position mirrors the ingest service's read.Position 1:1 so responses unmarshal
 // directly.
 type Position struct {
