@@ -258,8 +258,8 @@ func TestFirstTMSSaveIntegration(t *testing.T) {
 				}
 			}
 			start, tag, _ := f.get()
-			if start.OverspeedMin != 1 {
-				t.Fatalf("a company starts at %d minutes, want 1", start.OverspeedMin)
+			if start.OverspeedMin != 30 {
+				t.Fatalf("a company that only uses FMS starts at %d minutes, want 30", start.OverspeedMin)
 			}
 			s := f.save(c.who(f), c.body, "If-Match", tag)
 			if !s.SopEnabled || !f.tmsRules() || s.OverspeedMin != 1 {

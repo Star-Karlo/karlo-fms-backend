@@ -415,7 +415,7 @@ CREATE TABLE company_sop_settings (
   tenant_id            bigint PRIMARY KEY REFERENCES tenants(id),
   sop_enabled          boolean NOT NULL DEFAULT false,
   speed_limit_kmh      numeric NOT NULL DEFAULT 80,
-  overspeed_min        int     NOT NULL DEFAULT 1,
+  overspeed_min        int     NOT NULL DEFAULT 30,
   stop_max_min         int     NOT NULL DEFAULT 300,
   offline_min          int     NOT NULL DEFAULT 30,
   sensor_timeout_min   int     NOT NULL DEFAULT 60,
