@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -37,7 +38,6 @@ import (
 var fuelTripFields = []string{"lat", "lon", "speed", "time", "ignition", "jalan", "kota", "provinsi", "metadata"}
 
 const (
-	fuelPricePerLitre = 6800.0 // Rp/L, subsidised Solar (national default)
 	// A level rise this large counts as a refuel. Set well above sensor noise:
 	// on bumpy roads the fuel sloshes and the sender momentarily reads high, so a
 	// small blip is NOT a refuel — only a sustained double-digit jump is.
@@ -63,7 +63,7 @@ const (
 	// filling twice at the same pump in an afternoon, which is not a thing
 	// that happens — and if it did, the litres would still be right, since
 	// the merge sums them.
-	refuelSamePlaceWindow = 3 * time.Hour
+	samePlaceWindow = 3 * time.Hour
 	// Suspected theft: a single-transmission fuel DROP while the truck is STOPPED.
 	// Judged in LITRES when a tank size is set (the company's fuel_theft_min_l —
 	// what an operator actually watches for), falling back to a percentage
@@ -133,13 +133,6 @@ var mockTheftSpots = []struct {
 	{time.Date(2026, 8, 7, 9, 55, 0, 0, time.UTC), 49, -6.75, 111.55, "Rembang, Jawa Tengah"},  // ~16:55 WIB
 }
 
-// fuelPriceByProvince overrides the national Solar/Biosolar price (Rp/L) where a
-// region differs — subsidised Biosolar is broadly flat nationally, but non-
-// subsidised diesel (Dexlite/Pertamina Dex) is higher and varies. Left mostly
-// empty on purpose: fill from a verified source (there is no reliable official
-// price API) rather than shipping guessed numbers. Missing province -> default.
-var fuelPriceByProvince = map[string]float64{}
-
 // detectTheft is the real detection: a fuel-level DROP of dropPct over gapMin
 // minutes that's too large + too fast to be consumption is flagged as theft.
 // mock tags the event when the underlying reading is fabricated (the detector
@@ -194,27 +187,32 @@ func detectTheft(dropPct, gapMin float64, prev, pt telemetry.Position, tank *flo
 	}
 	te := TheftEvent{
 		Time: pt.Time, Lat: pt.Lat, Lon: pt.Lon,
-		Address: joinAddr(pt.Jalan, pt.Kota, pt.Provinsi), Pct: round1(dropPct), IsMock: mock,
+		Address: joinAddr(pt.Jalan, pt.Kota, pt.Provinsi), Pct: round1(dropPct), IsMock: mock, EndTime: pt.Time,
 	}
 	if hasTank {
-		te.Liters, te.CostRp = round1(liters), round0(liters*fuelPrice(pt.Provinsi))
+		te.Liters = round1(liters)
 	}
 	return te, true
 }
 
-// dedupThefts collapses theft events that are within ~250 m of an earlier one —
-// a single siphoning shows up across several nearby readings, but it's one spot.
+// dedupThefts collapses falls that are the SAME theft, within ~250 m and
+// samePlaceWindow of an earlier one, and adds them up: one siphoning shows up
+// across several nearby readings, but it is one theft of the whole amount.
 func dedupThefts(ts []TheftEvent) []TheftEvent {
 	out := []TheftEvent{}
 	for _, t := range ts {
-		dup := false
-		for _, k := range out {
-			if t.Lat != nil && t.Lon != nil && k.Lat != nil && k.Lon != nil && haversine(*t.Lat, *t.Lon, *k.Lat, *k.Lon) < 0.25 {
-				dup = true
+		merged := false
+		for i := range out {
+			k := &out[i]
+			near := t.Lat != nil && t.Lon != nil && k.Lat != nil && k.Lon != nil && haversine(*t.Lat, *t.Lon, *k.Lat, *k.Lon) < 0.25
+			if near && t.Time.Sub(k.EndTime) < samePlaceWindow {
+				k.Pct, k.Liters, k.CostRp = round1(k.Pct+t.Pct), round1(k.Liters+t.Liters), round0(k.CostRp+t.CostRp)
+				k.EndTime = t.EndTime
+				merged = true
 				break
 			}
 		}
-		if !dup {
+		if !merged {
 			out = append(out, t)
 		}
 	}
@@ -222,7 +220,7 @@ func dedupThefts(ts []TheftEvent) []TheftEvent {
 }
 
 // dedupRefuels collapses refuel readings that are the SAME fill — within
-// ~250 m and refuelSamePlaceWindow of an earlier one — summing the rise, so
+// ~250 m and samePlaceWindow of an earlier one, summing the rise, so
 // one top-up shows as one event rather than several. Separate fills (a
 // different place or a different time) stay apart.
 //
@@ -244,11 +242,12 @@ func dedupRefuels(rs []RefuelEvent) []RefuelEvent {
 			k := &out[i]
 			near := r.Lat != nil && r.Lon != nil && k.Lat != nil && k.Lon != nil &&
 				haversine(*r.Lat, *r.Lon, *k.Lat, *k.Lon) < 0.25
-			soon := r.Time.Sub(k.Time) < refuelSamePlaceWindow && k.Time.Sub(r.Time) < refuelSamePlaceWindow
+			soon := r.Time.Sub(k.Time) < samePlaceWindow && k.Time.Sub(r.Time) < samePlaceWindow
 			if near && soon {
 				k.Pct = round1(k.Pct + r.Pct)
 				k.Liters = round1(k.Liters + r.Liters)
 				k.CostRp = round0(k.CostRp + r.CostRp)
+				k.LevelAfterPct, k.seen = r.LevelAfterPct, r.seen
 				merged = true
 				break
 			}
@@ -467,7 +466,7 @@ func nearestFixCoords(ps []telemetry.Position, t time.Time) (lat, lon *float64, 
 // mockTheftSpots) whose moment falls inside [from,to]. Each is placed on the real
 // route fix nearest its time (fallback coords if none within 2h), so it appears
 // once, in the same place, only when the window covers it.
-func mockTheftEvents(from, to time.Time, ps []telemetry.Position, tank *float64) []TheftEvent {
+func mockTheftEvents(from, to time.Time, ps []telemetry.Position, tank *float64, price float64) []TheftEvent {
 	tankL := 250.0 // a typical truck tank, so the % reads sensibly
 	if tank != nil && *tank > 0 {
 		tankL = *tank
@@ -477,7 +476,7 @@ func mockTheftEvents(from, to time.Time, ps []telemetry.Position, tank *float64)
 		if s.at.Before(from) || !s.at.Before(to) {
 			continue // this theft's moment isn't in the queried window
 		}
-		te := TheftEvent{IsMock: true, Time: s.at, Pct: round1(s.liters / tankL * 100), Liters: s.liters, CostRp: round0(s.liters * fuelPricePerLitre)}
+		te := TheftEvent{IsMock: true, Time: s.at, Pct: round1(s.liters / tankL * 100), Liters: s.liters, CostRp: round0(s.liters * price)}
 		// Snap onto the actual route: the fix closest in time to the fixed moment.
 		var best *telemetry.Position
 		var bestGap time.Duration
@@ -505,14 +504,6 @@ func mockTheftEvents(from, to time.Time, ps []telemetry.Position, tank *float64)
 	return out
 }
 
-// fuelPrice returns the Rp/L for a province, or the national default.
-func fuelPrice(province string) float64 {
-	if p, ok := fuelPriceByProvince[province]; ok && p > 0 {
-		return p
-	}
-	return fuelPricePerLitre
-}
-
 // RefuelEvent is one detected refuel (a fuel-level rise) with where + how much.
 type RefuelEvent struct {
 	Time     time.Time `json:"time"`
@@ -522,8 +513,13 @@ type RefuelEvent struct {
 	Province string    `json:"province"`
 	Pct      float64   `json:"pct"`      // level rise
 	Liters   float64   `json:"liters"`   // tank × pct
-	PriceRp  float64   `json:"price_rp"` // Rp/L applied (regional)
+	PriceRp  float64   `json:"price_rp"` // Rp/L applied (the company's)
 	CostRp   float64   `json:"cost_rp"`  // liters × price
+	// The tank level just before and just after the refuel.
+	LevelBeforePct float64 `json:"level_before_pct"`
+	LevelAfterPct  float64 `json:"level_after_pct"`
+
+	seen time.Time // when the last rise of it was read
 }
 
 // TheftEvent is a suspected fuel theft (a large, fast level DROP that burning
@@ -537,6 +533,10 @@ type TheftEvent struct {
 	Liters  float64   `json:"liters"`  // tank × pct
 	CostRp  float64   `json:"cost_rp"` // liters × price (value lost)
 	IsMock  bool      `json:"is_mock"` // demo/sample event, not real telemetry
+
+	// EndTime is when the last fall of it was read; the same as time for a
+	// single fall.
+	EndTime time.Time `json:"end_time,omitzero" validate:"optional"`
 }
 
 // FuelTrip is the actual-fuel picture for one vehicle over a time range.
@@ -557,12 +557,15 @@ type FuelTrip struct {
 
 	RefuelPct    *float64      `json:"refuel_pct" extensions:"x-nullable"`
 	RefuelLiters *float64      `json:"refuel_liters" extensions:"x-nullable"`
+	RefuelCostRp *float64      `json:"refuel_cost_rp" extensions:"x-nullable"` // all refuels together
 	RefuelEvents int           `json:"refuel_events"`
 	Refuels      []RefuelEvent `json:"refuels"` // where + how much + cost, per refuel
 
 	// Suspected fuel thefts (large fast drops). Always surfaced on the history —
 	// no toggle — because a theft is not something to opt into seeing.
 	Thefts []TheftEvent `json:"thefts"`
+	// Null without a tank size, or when the gauge could not be read.
+	TheftLiters *float64 `json:"theft_liters" extensions:"x-nullable"`
 
 	KmplActual     *float64 `json:"kmpl_actual" extensions:"x-nullable"`     // distance ÷ used_liters (sensor-measured)
 	KmplConfigured *float64 `json:"kmpl_configured" extensions:"x-nullable"` // = fuel_ratio_kmpl (echo)
@@ -571,6 +574,15 @@ type FuelTrip struct {
 	EngineHours *float64 `json:"engine_hours" extensions:"x-nullable"` // ignition-on time
 	IdleHours   *float64 `json:"idle_hours" extensions:"x-nullable"`   // engine-on but speed ≈ 0
 	MovingHours *float64 `json:"moving_hours" extensions:"x-nullable"` // engine-on and moving
+	// Idle time at the idle litres per hour of the SOP. Null when no GPS point
+	// says whether the engine was on, and for a period over 7 days, which is
+	// worked out from only some of its GPS points. 0 when the truck did not idle.
+	IdleCostRp *float64 `json:"idle_cost_rp" extensions:"x-nullable"`
+
+	// What the distance would take at the set km/L, for a vehicle that sent no
+	// fuel reading in the period. An estimate: idling is not in it.
+	EstimatedLiters *float64 `json:"estimated_liters" extensions:"x-nullable"`
+	EstimatedCostRp *float64 `json:"estimated_cost_rp" extensions:"x-nullable"`
 
 	// Cost efficiency. Fuel cost basis is sensor-measured when a fuel sensor +
 	// tank are set (captures idle burn); otherwise the configured km/L rate
@@ -580,12 +592,16 @@ type FuelTrip struct {
 	CostPerHour *float64 `json:"cost_per_hour" extensions:"x-nullable"`    // fuel cost ÷ engine-on hours
 
 	Note string `json:"note,omitempty" validate:"optional"`
+
+	idleSec, movingSec float64
+	dailyKm            *float64 // from the daily totals, for a sampled period
+	balanceFailed      bool     // the tank balance came out below zero
 }
 
 // fuelTrip godoc
 //
 //	@Summary		Actual fuel used over a trip (from the fuel-level sensor)
-//	@Description	Distance travelled (GPS) + fuel-level sensor drops → litres used, refuels, and REAL km/L for the window. A fall in the gauge that climbs back once the truck drives is a sensor fault: it is neither a theft nor, on the way up, a refuel. A suspected theft is therefore listed only after the truck has driven again. Falls back to a note when the vehicle has no fuel sensor or the level did not move.
+//	@Description	Distance travelled (GPS) + fuel-level sensor drops → litres used, refuels, and REAL km/L for the window. A fall in the gauge that climbs back once the truck drives is a sensor fault: it is neither a theft nor, on the way up, a refuel. A suspected theft is therefore listed only after the truck has driven again. Falls back to a note when the vehicle has no fuel sensor or the level did not move. Every cost uses the fuel price in force for the company today (its own SOP price, or the national one), also for an older period.
 //	@Tags			live-view
 //	@Security		BearerAuth
 //	@Produce		json
@@ -597,6 +613,7 @@ type FuelTrip struct {
 //	@Failure		404	{object}	map[string]string
 //	@Failure		500	{object}	map[string]string
 //	@Failure		502	{object}	map[string]string
+//	@Failure		504	{object}	map[string]string
 //	@Router			/v1/vehicles/{vehicle_id}/fuel-trip [get]
 func (h *Handler) fuelTrip(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "vehicle_id"), 10, 64)
@@ -604,26 +621,31 @@ func (h *Handler) fuelTrip(w http.ResponseWriter, r *http.Request) {
 		httpx.InvalidQuery(w, &httpx.ParamError{Param: "vehicle_id", Msg: "invalid vehicle_id"})
 		return
 	}
-	h.fuelTripFor(w, r, id)
+	h.fuelTripFor(w, r, id, http.StatusGatewayTimeout)
 }
 
 // fuelTripFor is the body of the endpoint, shared with the by-plate route so the
-// two cannot drift apart in their parameters or their output.
-func (h *Handler) fuelTripFor(w http.ResponseWriter, r *http.Request, id int64) {
+// two cannot drift apart in their parameters or their output. slow is the status
+// of a read that ran out of time.
+func (h *Handler) fuelTripFor(w http.ResponseWriter, r *http.Request, id int64, slow int) {
 	q := r.URL.Query()
 	from, to, err := httpx.ParseRange(q)
 	if err != nil {
 		httpx.InvalidQuery(w, err)
 		return
 	}
-	out, err := h.svc.FuelTrip(r.Context(), auth.EffectiveTenant(r), id, from, to)
+	var out *FuelTrip
+	err = h.inPeriodSlot(r.Context(), from, to, func() (err error) {
+		out, err = h.svc.FuelTrip(r.Context(), auth.EffectiveTenant(r), id, from, to)
+		return err
+	})
 	switch {
 	case err == nil:
 		httpx.JSON(w, http.StatusOK, out)
 	case errors.Is(err, errVehicleNotFound):
 		httpx.ErrorCode(w, http.StatusNotFound, "VEHICLE_NOT_FOUND", "", err.Error())
 	case errors.Is(err, errTelemetry):
-		httpx.ErrorCode(w, http.StatusBadGateway, "TELEMETRY_UNAVAILABLE", "", "fuel trip unavailable: "+err.Error())
+		httpx.ErrorCode(w, historyStatus(err, slow), "TELEMETRY_UNAVAILABLE", "", "fuel trip unavailable: "+err.Error())
 	default:
 		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", "fuel trip failed: "+err.Error())
 	}
@@ -664,21 +686,54 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		return out, nil
 	}
 
-	all, err := s.tel.History(ctx, *imei, from.Add(-fuelLookback), to, fuelTripFields, 5000)
+	all, err := s.positions(ctx, *imei, from.Add(-fuelLookback), from, to, fuelTripFields, periodPoints(from, to))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errTelemetry, err)
 	}
+	if periodPoints(from, to) > 0 {
+		if km, _, ok := s.dailyTotals(ctx, *imei, from, to); ok {
+			out.dailyKm = &km
+		}
+	}
+	fuelFromPoints(out, *imei, all, from, to, rules, func(cands []riseCandidate) []RefuelEvent {
+		return s.promoteAtStations(ctx, tenantID, cands)
+	})
+	if periodPoints(from, to) > 0 {
+		out.IdleCostRp = nil
+	}
+	return out, nil
+}
+
+// fuelFromPoints fills out, which carries the tank size and the set km/L, from
+// GPS points in time order. It reads nothing itself. The points start
+// fuelLookback before from; without those hours a refuel or a loss at the start
+// of the window can be missed. promote picks the climbs that count as refuels.
+func fuelFromPoints(out *FuelTrip, imei string, all []telemetry.Position, from, to time.Time, rules sop.Settings, promote func([]riseCandidate) []RefuelEvent) {
+	tank, ratio, price := out.TankLiters, out.FuelRatioKmpl, rules.FuelPricePerLitre
+	hasTank := tank != nil && *tank > 0
+	inWindow := func(ps []telemetry.Position) []telemetry.Position {
+		return ps[sort.Search(len(ps), func(i int) bool { return !ps[i].Time.Before(from) }):]
+	}
+	track := trackerPoints(inWindow(all))
+	still := out.dailyKm == nil && oneStop(stopClusters(track))
+	switch {
+	case out.dailyKm != nil:
+		out.DistanceKm = *out.dailyKm
+	case still:
+		out.DistanceKm = 0
+	default:
+		out.DistanceKm = trackKm(track)
+	}
 	all = telemetry.FilterTeleports(all)
 	// Everything but the fuel series is about the window alone.
-	ps := all[sort.Search(len(all), func(i int) bool { return !all[i].Time.Before(from) }):]
+	ps := inWindow(all)
 
 	out.Points = len(ps)
 
-	// Distance from the GPS track, and operating time from ignition + speed.
+	// Operating time from ignition + speed.
 	// Time is summed over the gaps BETWEEN consecutive fixes; a gap longer than
 	// maxTripGapSec is treated as offline (parked, not reporting) and skipped so
 	// an overnight stop doesn't inflate engine hours.
-	var lastLat, lastLon *float64
 	var engineSec, idleSec, movingSec float64
 	// Fuel burned from the ECU's instantaneous fuel-rate (L/h), integrated over
 	// engine-on time. This is the OBD path: vehicles that report "Fuel Rate" but
@@ -687,12 +742,6 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	var rateLiters float64
 	for i := range ps {
 		p := ps[i]
-		if p.Lat != nil && p.Lon != nil {
-			if lastLat != nil {
-				out.DistanceKm += haversine(*lastLat, *lastLon, *p.Lat, *p.Lon)
-			}
-			lastLat, lastLon = p.Lat, p.Lon
-		}
 		if i > 0 && p.Ignition != nil && *p.Ignition {
 			dt := p.Time.Sub(ps[i-1].Time).Seconds()
 			if dt > 0 && dt <= maxTripGapSec {
@@ -708,11 +757,14 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 			}
 		}
 	}
-	out.DistanceKm = round1(out.DistanceKm)
+	out.idleSec, out.movingSec = idleSec, movingSec
 	if engineSec > 0 {
 		out.EngineHours = ptrF(round1(engineSec / 3600))
 		out.IdleHours = ptrF(round1(idleSec / 3600))
 		out.MovingHours = ptrF(round1(movingSec / 3600))
+	}
+	if price > 0 && slices.ContainsFunc(ps, func(p telemetry.Position) bool { return p.Ignition != nil }) {
+		out.IdleCostRp = ptrF(round0(math.Trunc(idleSec) / 3600 * rules.IdleRate() * price))
 	}
 
 	// Rp/km and Rp/hour, from the best fuel-cost basis available. Runs on both
@@ -725,10 +777,17 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		// Note the demo REPLACES real detections rather than adding to them, so
 		// while it was unconditionally on, any genuine siphoning on this truck
 		// in this window was silently discarded. Another reason it defaults off.
-		if demoTheftEnabled && *imei == mockTheftIMEI && from.Before(mockTheftTo) && to.After(mockTheftFrom) {
-			out.Thefts = mockTheftEvents(from, to, ps, tank)
+		if demoTheftEnabled && imei == mockTheftIMEI && from.Before(mockTheftTo) && to.After(mockTheftFrom) {
+			out.Thefts = mockTheftEvents(from, to, ps, tank, price)
 		} else {
 			out.Thefts = dedupThefts(out.Thefts)
+		}
+		if hasTank && (out.FuelStartPct != nil || len(out.Thefts) > 0) {
+			var pct float64
+			for _, th := range out.Thefts {
+				pct += th.Pct
+			}
+			out.TheftLiters = ptrF(round1(*tank * pct / 100))
 		}
 
 		var costRp float64
@@ -736,7 +795,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		case out.CostRp != nil && *out.CostRp > 0:
 			costRp, out.CostBasis = *out.CostRp, "sensor"
 		case ratio != nil && *ratio > 0 && out.DistanceKm > 0:
-			costRp, out.CostBasis = out.DistanceKm / *ratio * fuelPricePerLitre, "rate"
+			costRp, out.CostBasis = out.DistanceKm / *ratio * price, "rate"
 		default:
 			return
 		}
@@ -762,7 +821,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		// consumption — just not refuels/theft (those need a level to see a jump).
 		if rateLiters > 0 {
 			used := round1(rateLiters)
-			costRp := rateLiters * fuelPricePerLitre
+			costRp := rateLiters * price
 			cost := round0(costRp)
 			out.UsedLiters, out.CostRp, out.CostBasis = &used, &cost, "obd_rate"
 			if tank != nil && *tank > 0 {
@@ -777,11 +836,15 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 				out.CostPerHour = ptrF(round0(costRp / (engineSec / 3600)))
 			}
 			out.Note = "Fuel from the engine's OBD fuel-rate — consumption, km/L and cost. Refuels and theft need a tank-level sensor."
-			return out, nil
+			return
+		}
+		if ratio != nil && *ratio > 0 && len(fps) == 0 && (out.DistanceKm > 0 || still) {
+			litres := out.DistanceKm / *ratio
+			out.EstimatedLiters, out.EstimatedCostRp = ptrF(round1(litres)), ptrF(round0(litres*price))
 		}
 		out.Note = "No fuel-sensor readings in this window — showing distance only."
 		finish() // still yields Rp/km + Rp/hour from the configured km/L rate
-		return out, nil
+		return
 	}
 
 	// Theft: walk the raw series for large fast drops. Consumption is NOT summed
@@ -805,7 +868,13 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	// balance either: a window that opens or closes on a dropout would report
 	// a tank that gained or lost forty points it never had.
 	trusted := levelsFrom(levelSeries(all, tank), from)
-	out.Thefts = confirmThefts(out.Thefts, trusted)
+	out.Thefts = wholeThefts(confirmThefts(out.Thefts, trusted), fps, trusted, stopRuns(ps))
+	if hasTank {
+		for i := range out.Thefts {
+			litres := *tank * out.Thefts[i].Pct / 100
+			out.Thefts[i].Liters, out.Thefts[i].CostRp = round1(litres), round0(litres*price)
+		}
+	}
 	if len(trusted) < 2 {
 		// The engine was off, or only just started, for the whole window. Falling
 		// back to the raw readings would bring back exactly the level the tank
@@ -813,7 +882,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		out.Note = "The engine was off for almost all of this period, and the fuel gauge cannot be " +
 			"read with the engine off. Distance is shown; fuel used, refuels and suspected losses are not."
 		finish()
-		return out, nil
+		return
 	}
 	start, end := trusted[0].lvl, trusted[len(trusted)-1].lvl
 	out.FuelStartPct, out.FuelEndPct = &start, &end
@@ -822,7 +891,13 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	// refuelsFromRises for why this is no longer judged across stops.
 	// A known SPBU under the truck vouches for a fill too small for the
 	// sensor's own floor — it never invents one. See promoteAtStations.
-	out.Refuels = s.promoteAtStations(ctx, tenantID, risesInSeries(all, trusted, tank))
+	cands := risesInSeries(all, trusted, tank, theftsOfAFill(out.Thefts, fps)...)
+	if hasTank {
+		for i := range cands {
+			cands[i].event.PriceRp, cands[i].event.CostRp = price, round0(*tank*cands[i].rise/100*price)
+		}
+	}
+	out.Refuels = promote(cands)
 	// Two stops at the same pump (the truck pulled forward) are one fill.
 	out.Refuels = dedupRefuels(out.Refuels)
 	for i := range out.Refuels {
@@ -848,7 +923,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	// Kept before the clamp, because the clamp destroys the evidence that the
 	// sum failed: a balance of -18 and a trip that genuinely burned nothing
 	// both leave 0 behind, and they want opposite words.
-	balanceFailed := usedPct < 0
+	out.balanceFailed = usedPct < 0
 	if usedPct < 0 {
 		usedPct = 0
 	}
@@ -860,9 +935,10 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	if tank != nil && *tank > 0 {
 		usedL := *tank * usedPct / 100
 		out.UsedLiters = ptrF(round1(usedL))
-		out.CostRp = ptrF(round0(usedL * fuelPricePerLitre))
+		out.CostRp = ptrF(round0(usedL * price))
 		if refuelPct > 0 {
 			out.RefuelLiters = ptrF(round1(*tank * refuelPct / 100))
+			out.RefuelCostRp = ptrF(round0(*tank * refuelPct / 100 * price))
 		}
 		if usedL > 0 && out.DistanceKm > 0 {
 			out.KmplActual = ptrF(round1(out.DistanceKm / usedL))
@@ -881,7 +957,7 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 	switch {
 	case tank == nil || *tank == 0:
 		out.Note = "Set a Fuel Tank (L) on the vehicle to convert % used into litres and km/L."
-	case balanceFailed:
+	case out.balanceFailed:
 		// Deliberately silent, at the product owner's request (28 Oct 2026).
 		//
 		// This branch used to carry a paragraph explaining that the tank
@@ -910,7 +986,6 @@ func (s *Service) FuelTrip(ctx context.Context, tenantID, vehicleID int64, from,
 		out.Note = "Fuel level did not change measurably this trip (coarse 1% sensor) — km/L needs a longer trip."
 	}
 	finish()
-	return out, nil
 }
 
 // fuelLevelPct pulls "Fuel Level (CAN)" (a percentage) from a point's metadata.

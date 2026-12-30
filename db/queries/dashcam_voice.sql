@@ -43,3 +43,7 @@ UPDATE dashcam_voice_messages SET status = @status, play_job_id = COALESCE(sqlc.
 DELETE FROM dashcam_voice_messages
 WHERE created_at < now() - interval '30 days'
    OR (status = 'delivering' AND issue_job_id IS NULL AND created_at < now() - interval '5 minutes');
+
+-- name: ListVoiceMessages :many
+SELECT id, status, created_by_name, created_at FROM dashcam_voice_messages
+WHERE dashcam_id = @dashcam_id ORDER BY created_at DESC, id DESC LIMIT @max_rows;

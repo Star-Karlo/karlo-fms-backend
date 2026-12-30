@@ -50,10 +50,11 @@ type Position struct {
 
 // Client calls the telemetry read API.
 type Client struct {
-	base   string
-	key    string
-	hc     *http.Client
-	histHC *http.Client // longer timeout for history (may hit cold/Athena)
+	base    string
+	key     string
+	hc      *http.Client
+	histHC  *http.Client // longer timeout for history (may hit cold/Athena)
+	archive *archive
 }
 
 // NewClient builds a telemetry client. baseURL points at the ingest service
@@ -73,10 +74,11 @@ func NewClient(baseURL, apiKey string, timeout time.Duration) *Client {
 	histTr := http.DefaultTransport.(*http.Transport).Clone()
 	histTr.MaxIdleConnsPerHost = 16
 	return &Client{
-		base:   strings.TrimRight(baseURL, "/"),
-		key:    apiKey,
-		hc:     &http.Client{Timeout: timeout},
-		histHC: &http.Client{Timeout: histTimeout, Transport: histTr},
+		base:    strings.TrimRight(baseURL, "/"),
+		key:     apiKey,
+		hc:      &http.Client{Timeout: timeout},
+		histHC:  &http.Client{Timeout: histTimeout, Transport: histTr},
+		archive: newArchive(),
 	}
 }
 
@@ -251,6 +253,13 @@ func (c *Client) HistoryAll(ctx context.Context, imei string, from, to time.Time
 		truncated = truncated || cut[i]
 	}
 	return out, truncated, nil
+}
+
+// HistoryHot fetches every fix of a window inside the hot tier as one read,
+// paged but not split into chunks: those are for windows that may be archived.
+func (c *Client) HistoryHot(ctx context.Context, imei string, from, to time.Time, fields []string) ([]Position, error) {
+	pts, _, err := c.historyWindow(ctx, imei, from, to, fields, 0)
+	return pts, err
 }
 
 // historyWindow fetches one window, paging it when nothing is downsampled.

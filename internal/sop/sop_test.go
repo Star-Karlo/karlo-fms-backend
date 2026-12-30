@@ -156,3 +156,11 @@ func TestApplies(t *testing.T) {
 		}
 	}
 }
+
+func TestIdleRate(t *testing.T) {
+	for set, want := range map[float64]float64{3.2: 3.2, 0: 2.5} {
+		if got := (Settings{IdleLph: set}).IdleRate(); got != want {
+			t.Errorf("idle_lph %v: got %v, want %v", set, got, want)
+		}
+	}
+}

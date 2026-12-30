@@ -9,21 +9,31 @@ const (
 // eventTypes are the ten event types in the order every screen lists them, with
 // what applies until a company saves its own.
 var eventTypes = []struct {
-	key, group string
-	scored     bool
-	weight     float64
-	codes      []string // alert codes, as in alert.Taxonomy
+	key, name, group string
+	scored           bool
+	weight           float64
+	codes            []string // alert codes, as in alert.Taxonomy
 }{
-	{"overspeed", groupDriving, true, 1, []string{"SOP_OVERSPEED"}},
-	{"harsh", groupDriving, true, 1, []string{"HARSH_BRAKING", "HARSH_ACCEL", "SHARP_TURN"}},
-	{"stop", groupDriving, true, 1, []string{"SOP_LONG_STOP"}},
-	{"idle", groupDriving, true, 2, []string{"EXCEEDED_IDLE"}},
-	{"overtime", groupDriving, false, 1, []string{"SOP_OVERTIME_DRIVING"}},
-	{"drowsy", groupDashcam, true, 3, []string{"DMS_EYE_CLOSED", "DMS_FATIGUE", "DMS_YAWN"}},
-	{"phone", groupDashcam, true, 2, []string{"DMS_PHONE"}},
-	{"distraction", groupDashcam, true, 1, []string{"DMS_DISTRACTION"}},
-	{"seatbelt", groupDashcam, true, 2, []string{"DMS_SEATBELT"}},
-	{"smoking", groupDashcam, true, 1, []string{"DMS_SMOKING"}},
+	{"overspeed", "Overspeed", groupDriving, true, 1, []string{"SOP_OVERSPEED"}},
+	{"harsh", "Harsh Driving", groupDriving, true, 1, []string{"HARSH_BRAKING", "HARSH_ACCEL", "SHARP_TURN"}},
+	{"stop", "Stop", groupDriving, true, 1, []string{"SOP_LONG_STOP"}},
+	{"idle", "Idle", groupDriving, true, 2, []string{"EXCEEDED_IDLE"}},
+	{"overtime", "Overtime Driving", groupDriving, false, 1, []string{"SOP_OVERTIME_DRIVING"}},
+	{"drowsy", "Drowsiness / Microsleep", groupDashcam, true, 3, []string{"DMS_EYE_CLOSED", "DMS_FATIGUE", "DMS_YAWN"}},
+	{"phone", "Menggunakan Telepon", groupDashcam, true, 2, []string{"DMS_PHONE"}},
+	{"distraction", "Distraction", groupDashcam, true, 1, []string{"DMS_DISTRACTION"}},
+	{"seatbelt", "Tidak Memakai Sabuk Pengaman", groupDashcam, true, 2, []string{"DMS_SEATBELT"}},
+	{"smoking", "Merokok", groupDashcam, true, 1, []string{"DMS_SMOKING"}},
+}
+
+// EventName is the name of an event type on every screen, "" for an unknown key.
+func EventName(key string) string {
+	for _, e := range eventTypes {
+		if e.key == key {
+			return e.name
+		}
+	}
+	return ""
 }
 
 var keyByCode = func() map[string]string {

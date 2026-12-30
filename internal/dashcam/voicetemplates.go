@@ -34,7 +34,7 @@ type VoiceTemplate struct {
 }
 
 // VoiceRoutes mounts what talks to the driver in the cab. TMS planners use it
-// without the console's dashcam permission, so each write checks its own.
+// without the console's dashcam permission, so each route checks its own.
 func (h *Handler) VoiceRoutes(r chi.Router) {
 	r.Get("/v1/dashcam-voice-templates", h.voiceTemplates)
 	r.Post("/v1/dashcam-voice-templates", h.createVoiceTemplate)
@@ -51,6 +51,16 @@ func mayTalk(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	httpx.ErrorCode(w, http.StatusForbidden, "FORBIDDEN", "", "needs an FMS operator or the permission "+alert.PermFollowUp)
+	return false
+}
+
+// mayReadVoice answers 403 unless the caller may see incidents or may talk to
+// the driver. Whoever manages dashcams has an FMS role, so they pass too.
+func mayReadVoice(w http.ResponseWriter, r *http.Request) bool {
+	if auth.Allowed(r.Context(), auth.RoleOperator, "dispatch.incident.read") || auth.Allowed(r.Context(), auth.RoleOperator, alert.PermFollowUp) {
+		return true
+	}
+	httpx.ErrorCode(w, http.StatusForbidden, "FORBIDDEN", "", "your role does not permit this")
 	return false
 }
 
@@ -72,14 +82,19 @@ func internalError(w http.ResponseWriter, err error) {
 
 // voiceTemplates godoc
 //
-//	@Summary	The company's voice message templates
-//	@Tags		dashcams
-//	@Security	BearerAuth
-//	@Produce	json
-//	@Success	200	{object}	httpx.List[dashcam.VoiceTemplate]
-//	@Failure	500	{object}	map[string]string
-//	@Router		/v1/dashcam-voice-templates [get]
+//	@Summary		The company's voice message templates
+//	@Description	Needs an FMS operator, or the TMS permission `dispatch.incident.read` or `dispatch.incident.followUp`.
+//	@Tags			dashcams
+//	@Security		BearerAuth
+//	@Produce		json
+//	@Success		200	{object}	httpx.List[dashcam.VoiceTemplate]
+//	@Failure		403	{object}	map[string]string
+//	@Failure		500	{object}	map[string]string
+//	@Router			/v1/dashcam-voice-templates [get]
 func (h *Handler) voiceTemplates(w http.ResponseWriter, r *http.Request) {
+	if !mayReadVoice(w, r) {
+		return
+	}
 	items := []VoiceTemplate{}
 	if err := db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
 		rows, err := store.New(tx).ListVoiceTemplates(r.Context())

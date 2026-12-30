@@ -311,6 +311,48 @@ func TestFollowUpIntegration(t *testing.T) {
 	f.refused(f.do(other, http.MethodPatch, path, body), http.StatusNotFound, "ALERT_NOT_FOUND", "")
 }
 
+func TestTwoFollowUpsAtOnceIntegration(t *testing.T) {
+	f := newFixture(t)
+	v := f.truck("B 1 AA", "", "", nil)
+	path := fmt.Sprintf("/v1/alerts/%d/check", f.alert(v, "DMS_PHONE", time.Now()))
+	planner := f.tms(PermFollowUp)
+	save := func(note, seen string) *httptest.ResponseRecorder {
+		return f.do(planner, http.MethodPatch, path, fmt.Sprintf(`{"check_status":"followed_up","note":%q,"seen":{"checked_at":%s}}`, note, seen))
+	}
+	answers := make(chan *httptest.ResponseRecorder, 2)
+	for _, note := range []string{"first", "second"} {
+		go func() { answers <- save(note, "null") }()
+	}
+	kept, refused := <-answers, <-answers
+	if kept.Code != http.StatusOK {
+		kept, refused = refused, kept
+	}
+	if kept.Code != http.StatusOK || refused.Code != http.StatusConflict {
+		t.Fatalf("two at once: %d and %d, want one 200 and one 409", kept.Code, refused.Code)
+	}
+	var won DTO
+	var lost struct {
+		Code  string
+		Alert DTO
+	}
+	if err := errors.Join(json.Unmarshal(kept.Body.Bytes(), &won), json.Unmarshal(refused.Body.Bytes(), &lost)); err != nil {
+		t.Fatal(err)
+	}
+	if lost.Code != "ALERT_CHANGED" || *lost.Alert.Note != *won.Note || !lost.Alert.CheckedAt.Equal(*won.CheckedAt) {
+		t.Fatalf("refused with %+v, want the saved follow-up %+v", lost, won)
+	}
+	if w := save("again", `"`+lost.Alert.CheckedAt.Format(time.RFC3339Nano)+`"`); w.Code != http.StatusOK {
+		t.Fatalf("save again after reading the first: %d %s", w.Code, w.Body)
+	}
+	if w := f.do(planner, http.MethodPatch, path, `{"check_status":"followed_up","note":"web"}`); w.Code != http.StatusOK {
+		t.Fatalf("a caller without seen: %d", w.Code)
+	}
+	f.do(planner, http.MethodPatch, path, `{"check_status":"checked","note":""}`)
+	if w := save("after a read mark", "null"); w.Code != http.StatusOK {
+		t.Fatalf("an alert only marked as read: %d", w.Code)
+	}
+}
+
 func TestMarkAllReadIntegration(t *testing.T) {
 	f := newFixture(t)
 	v := f.truck("B 2 T", "", "", nil)
@@ -332,22 +374,30 @@ func TestMarkAllReadIntegration(t *testing.T) {
 			t.Fatalf("mark all: %d %s", w.Code, w.Body)
 		}
 	}
+	noNote, blankNote := f.alert(v, "DMS_PHONE", time.Now()), f.alert(v, "DMS_PHONE", time.Now())
 	op := f.operator()
+	f.do(op, http.MethodPatch, fmt.Sprintf("/v1/alerts/%d/check", noNote), `{"check_status":"followed_up"}`)
+	f.do(op, http.MethodPatch, fmt.Sprintf("/v1/alerts/%d/check", blankNote), `{"check_status":"followed_up","note":" \n"}`)
 	markAll(op)
 	got := list()
+	for _, id := range []int64{noNote, blankNote} {
+		if a := got[id]; a.CheckStatus != "followed_up" || !a.FollowedUp {
+			t.Fatalf("a follow-up without a note after mark all: %+v, want it still followed up", a)
+		}
+	}
 	if a := got[done]; *a.CheckedByName != "Rina Planner" || a.CheckedBy != nil {
 		t.Fatalf("already checked: %+v, want its person kept", a)
 	}
 	a := got[followed]
-	if a.CheckStatus != "checked" || *a.CheckedByName != "Budi Operator" || a.CheckedBy == nil || a.Note == nil || *a.Note != "called" {
-		t.Fatalf("marked read: %+v, want the operator and the note", a)
+	if a.CheckStatus != "checked" || *a.CheckedByName != "Rina Planner" || a.CheckedBy != nil || a.Note == nil || *a.Note != "called" || !a.FollowedUp {
+		t.Fatalf("marked read: %+v, want the follow-up of the planner", a)
 	}
 
 	next := f.alert(v, "DMS_PHONE", time.Now())
 	op.PlatformUserID = "nobody"
 	markAll(op)
-	if a := list()[next]; a.CheckStatus != "checked" || a.CheckedByName != nil {
-		t.Fatalf("auth down: %+v, want checked without a name", a)
+	if a := list()[next]; a.CheckStatus != "checked" || a.CheckedByName != nil || a.FollowedUp {
+		t.Fatalf("auth down: %+v, want checked without a name, not followed up", a)
 	}
 }
 

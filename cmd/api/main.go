@@ -282,7 +282,7 @@ func main() {
 	fleetGroupH := fleetgroup.NewHandler(fleetgroup.NewService(pool)).WithMasterData(mdWriter, companyDir)
 	driverH := driver.NewHandler(pool).WithMasterData(mdWriter).WithResolver(companyDir)
 	trackerH := tracker.NewHandler(pool).WithMasterData(mdWriter).WithResolver(companyDir).WithSyncWakers(trackerWakers...)
-	tel := telemetry.NewClient(cfg.TelemetryBaseURL, cfg.TelemetryAPIKey, cfg.TelemetryTimeout)
+	tel := telemetry.NewClient(cfg.TelemetryBaseURL, cfg.TelemetryAPIKey, cfg.TelemetryTimeout).WithHotDays(cfg.TelemetryHotDays)
 	liveSvc := liveview.NewService(pool, tel)
 	liveH := liveview.NewHandler(liveSvc).WithBulk(cfg.BulkBehaviorConcurrency, cfg.TelemetryHotDays)
 	// Cold storage reader/writer, shared by the alert hot+cold merge and the
@@ -509,6 +509,8 @@ func main() {
 	scoreCollector := driverscore.New(pool, liveSvc, driverscore.DefaultPolicy)
 	scorecardH.WithRecomputer(scoreCollector)
 	go scoreCollector.Run(ctx)
+	// Refuels and fuel thefts of the last days, for a list that reads no GPS.
+	go liveview.NewFuelEventSaver(liveSvc, cfg.TelemetryHotDays).Run(ctx)
 
 	r := chi.NewRouter()
 	// ClientIPFromXFFTrustedProxies(1), NOT RealIP.
@@ -575,7 +577,7 @@ func main() {
 		drivingscore.NewHandler(pool).Routes(pr)
 		gated(pr, chain(featureH.RequireFeature("share_link"), rolesH.Require("share_link.view")), trackingH.Routes)
 		gated(pr, chain(featureH.RequireFeature("dashcams"), rolesH.RequireOrTMS("dashcams.manage", "dispatch.incident.read")), dashcamH.ReadRoutes)
-		// No permission here: a TMS planner has none of FMS's, and each write checks its own.
+		// No permission here: a TMS planner has none of FMS's, and each route checks its own.
 		gated(pr, featureH.RequireFeature("dashcams"), dashcamH.VoiceRoutes)
 		gated(pr, chain(featureH.RequireFeature("dashcams"), rolesH.Require("dashcams.manage")), dashcamH.Routes)
 		featureH.Routes(pr)

@@ -368,9 +368,12 @@ func (q *Queries) AlertsInWindow(ctx context.Context, arg AlertsInWindowParams) 
 
 const checkAllAlerts = `-- name: CheckAllAlerts :execrows
 UPDATE alerts
-SET check_status = 'checked', checked_at = now(),
-    checked_by = $1, checked_by_name = $2
-WHERE check_status IN ('unchecked', 'followed_up')
+SET check_status = 'checked',
+    checked_at      = CASE WHEN check_status = 'followed_up' THEN checked_at ELSE now() END,
+    checked_by      = CASE WHEN check_status = 'followed_up' THEN checked_by ELSE $1::bigint END,
+    checked_by_name = CASE WHEN check_status = 'followed_up' THEN checked_by_name ELSE $2::text END
+WHERE check_status = 'unchecked'
+   OR check_status = 'followed_up' AND btrim(COALESCE(note, ''), E' \t\n\r') <> ''
 `
 
 type CheckAllAlertsParams struct {
@@ -378,7 +381,9 @@ type CheckAllAlertsParams struct {
 	CheckedByName *string `json:"checked_by_name"`
 }
 
-// Mark every currently-unchecked alert as checked (tenant-scoped via RLS).
+// Mark every currently-unchecked alert as checked (tenant-scoped via RLS). A
+// follow-up keeps who did it and when; without a note it also keeps its status,
+// because checked without a note means only read.
 func (q *Queries) CheckAllAlerts(ctx context.Context, arg CheckAllAlertsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, checkAllAlerts, arg.CheckedBy, arg.CheckedByName)
 	if err != nil {
@@ -478,16 +483,17 @@ func (q *Queries) CountRecentAlert(ctx context.Context, arg CountRecentAlertPara
 
 const countSearchAlerts = `-- name: CountSearchAlerts :many
 SELECT v.id AS vehicle_id, v.license_plate, a.alert_code, count(*)::bigint AS count
-FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since) t
+FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since, unnest($3::text[])::tstzmultirange AS order_periods) t
 JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
 JOIN vehicles v ON v.id = a.vehicle_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
-WHERE a.alert_code = ANY($3::text[]) -- lets the index narrow by code; the rule below is checked row by row
+WHERE a.alert_code = ANY($4::text[]) -- lets the index narrow by code; the rule below is checked row by row
+  AND ($5::boolean IS NULL OR a.occurred_at <@ t.order_periods = $5::boolean)
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
-    SELECT 1 FROM unnest($3::text[]) WITH ORDINALITY AS c(code, n)
+    SELECT 1 FROM unnest($4::text[]) WITH ORDINALITY AS c(code, n)
     LEFT JOIN company_event_settings s
-           ON s.tenant_id = a.tenant_id AND s.event_key = ($4::text[])[c.n]
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($6::text[])[c.n]
     WHERE c.code = a.alert_code
       AND COALESCE(s.active, true)
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
@@ -498,10 +504,12 @@ ORDER BY v.id, a.alert_code
 `
 
 type CountSearchAlertsParams struct {
-	VehicleIds []int64              `json:"vehicle_ids"`
-	Froms      []pgtype.Timestamptz `json:"froms"`
-	EventCodes []string             `json:"event_codes"`
-	EventKeys  []string             `json:"event_keys"`
+	VehicleIds   []int64              `json:"vehicle_ids"`
+	Froms        []pgtype.Timestamptz `json:"froms"`
+	OrderPeriods []string             `json:"order_periods"`
+	EventCodes   []string             `json:"event_codes"`
+	OnOrder      *bool                `json:"on_order"`
+	EventKeys    []string             `json:"event_keys"`
 }
 
 type CountSearchAlertsRow struct {
@@ -516,7 +524,9 @@ func (q *Queries) CountSearchAlerts(ctx context.Context, arg CountSearchAlertsPa
 	rows, err := q.db.Query(ctx, countSearchAlerts,
 		arg.VehicleIds,
 		arg.Froms,
+		arg.OrderPeriods,
 		arg.EventCodes,
+		arg.OnOrder,
 		arg.EventKeys,
 	)
 	if err != nil {
@@ -594,31 +604,78 @@ func (q *Queries) CreateAlert(ctx context.Context, arg CreateAlertParams) (int64
 }
 
 const driverAlertsForScore = `-- name: DriverAlertsForScore :many
-SELECT vehicle_id, alert_code::text AS alert_code, occurred_at
-FROM alerts
-WHERE driver_id = $1::bigint
-  AND occurred_at >= $2 AND occurred_at < $3
-  AND alert_code = ANY($4::text[])
-ORDER BY occurred_at, id
+SELECT a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name, v.license_plate, d.full_name AS driver_name
+FROM alerts a
+LEFT JOIN vehicles v ON v.id = a.vehicle_id
+LEFT JOIN employees d ON d.id = $1::bigint
+LEFT JOIN LATERAL (
+  SELECT t.driver FROM (
+    SELECT unnest($2::bigint[]) AS vehicle_id, unnest($3::timestamptz[]) AS since,
+           unnest($4::timestamptz[]) AS until, unnest($5::text[]) AS driver
+  ) t
+  WHERE t.vehicle_id = a.vehicle_id AND a.occurred_at >= t.since AND a.occurred_at < t.until
+  ORDER BY t.since DESC, t.driver LIMIT 1
+) o ON a.vehicle_id = ANY($2::bigint[])
+LEFT JOIN employees e ON e.master_data_id = o.driver AND e.tenant_id = a.tenant_id
+WHERE (a.driver_id = $1::bigint OR a.vehicle_id = ANY($2::bigint[]))
+  AND CASE WHEN o.driver IS NULL THEN a.driver_id ELSE e.id END = $1::bigint
+  AND a.occurred_at >= $6 AND a.occurred_at < $7
+  AND a.alert_code = ANY($8::text[])
+ORDER BY a.occurred_at, a.id
 `
 
 type DriverAlertsForScoreParams struct {
-	DriverID int64              `json:"driver_id"`
-	From     pgtype.Timestamptz `json:"from"`
-	To       pgtype.Timestamptz `json:"to"`
-	Codes    []string           `json:"codes"`
+	DriverID        int64                `json:"driver_id"`
+	OrderVehicleIds []int64              `json:"order_vehicle_ids"`
+	OrderFroms      []pgtype.Timestamptz `json:"order_froms"`
+	OrderTos        []pgtype.Timestamptz `json:"order_tos"`
+	OrderDrivers    []string             `json:"order_drivers"`
+	From            pgtype.Timestamptz   `json:"from"`
+	To              pgtype.Timestamptz   `json:"to"`
+	Codes           []string             `json:"codes"`
 }
 
 type DriverAlertsForScoreRow struct {
-	VehicleID  *int64             `json:"vehicle_id"`
-	AlertCode  string             `json:"alert_code"`
-	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	VehicleID     *int64             `json:"vehicle_id"`
+	TrackerID     *int64             `json:"tracker_id"`
+	DriverID      *int64             `json:"driver_id"`
+	Source        *string            `json:"source"`
+	DeviceSource  *string            `json:"device_source"`
+	AlertCode     *string            `json:"alert_code"`
+	AlertName     *string            `json:"alert_name"`
+	Severity      *string            `json:"severity"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+	ActualValue   pgtype.Numeric     `json:"actual_value"`
+	LimitValue    pgtype.Numeric     `json:"limit_value"`
+	Lat           *float64           `json:"lat"`
+	Lon           *float64           `json:"lon"`
+	MediaUrl      *string            `json:"media_url"`
+	Address       *string            `json:"address"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	ReadAt        pgtype.Timestamptz `json:"read_at"`
+	CheckedAt     pgtype.Timestamptz `json:"checked_at"`
+	CheckedBy     *int64             `json:"checked_by"`
+	Payload       []byte             `json:"payload"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	CheckedByName *string            `json:"checked_by_name"`
+	LicensePlate  *string            `json:"license_plate"`
+	DriverName    *string            `json:"driver_name"`
 }
 
-// One driver's alerts of the given codes in [from, to), oldest first.
+// One driver's alerts of the given codes in [from, to), oldest first. The driver
+// of an order drove order_vehicle_ids[i] in [order_froms[i], order_tos[i]); of two
+// orders at one time the later start counts. Every other alert keeps the driver it
+// was saved with.
 func (q *Queries) DriverAlertsForScore(ctx context.Context, arg DriverAlertsForScoreParams) ([]DriverAlertsForScoreRow, error) {
 	rows, err := q.db.Query(ctx, driverAlertsForScore,
 		arg.DriverID,
+		arg.OrderVehicleIds,
+		arg.OrderFroms,
+		arg.OrderTos,
+		arg.OrderDrivers,
 		arg.From,
 		arg.To,
 		arg.Codes,
@@ -630,7 +687,35 @@ func (q *Queries) DriverAlertsForScore(ctx context.Context, arg DriverAlertsForS
 	items := []DriverAlertsForScoreRow{}
 	for rows.Next() {
 		var i DriverAlertsForScoreRow
-		if err := rows.Scan(&i.VehicleID, &i.AlertCode, &i.OccurredAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.VehicleID,
+			&i.TrackerID,
+			&i.DriverID,
+			&i.Source,
+			&i.DeviceSource,
+			&i.AlertCode,
+			&i.AlertName,
+			&i.Severity,
+			&i.OccurredAt,
+			&i.ActualValue,
+			&i.LimitValue,
+			&i.Lat,
+			&i.Lon,
+			&i.MediaUrl,
+			&i.Address,
+			&i.CheckStatus,
+			&i.Note,
+			&i.ReadAt,
+			&i.CheckedAt,
+			&i.CheckedBy,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.CheckedByName,
+			&i.LicensePlate,
+			&i.DriverName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -714,6 +799,24 @@ func (q *Queries) GetAlert(ctx context.Context, id int64) (GetAlertRow, error) {
 	return i, err
 }
 
+const getDriverByMasterID = `-- name: GetDriverByMasterID :one
+SELECT id AS driver_id, master_data_id AS driver_master_data_id, full_name AS driver_name
+FROM employees WHERE master_data_id = $1::text
+`
+
+type GetDriverByMasterIDRow struct {
+	DriverID           int64   `json:"driver_id"`
+	DriverMasterDataID *string `json:"driver_master_data_id"`
+	DriverName         string  `json:"driver_name"`
+}
+
+func (q *Queries) GetDriverByMasterID(ctx context.Context, masterDataID string) (GetDriverByMasterIDRow, error) {
+	row := q.db.QueryRow(ctx, getDriverByMasterID, masterDataID)
+	var i GetDriverByMasterIDRow
+	err := row.Scan(&i.DriverID, &i.DriverMasterDataID, &i.DriverName)
+	return i, err
+}
+
 const getVehicleDriver = `-- name: GetVehicleDriver :one
 SELECT v.license_plate, e.id AS driver_id, e.master_data_id AS driver_master_data_id, e.full_name AS driver_name
 FROM vehicles v
@@ -770,7 +873,7 @@ WHERE ($1::text IS NULL OR a.alert_name ILIKE '%' || $1 || '%' OR v.license_plat
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
       AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
       AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types)))
-ORDER BY a.occurred_at DESC
+ORDER BY a.occurred_at DESC, a.id DESC
 LIMIT $14 OFFSET $13
 `
 
@@ -884,12 +987,168 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 	return items, nil
 }
 
+const openAlerts = `-- name: OpenAlerts :many
+SELECT a.id, a.occurred_at, a.alert_code, v.id AS vehicle_id, v.license_plate, v.master_data_id
+FROM alerts a
+JOIN vehicles v ON v.id = a.vehicle_id AND v.master_data_id IS NOT NULL
+LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id
+WHERE a.occurred_at >= $1::timestamptz
+  AND a.alert_code = ANY($2::text[])
+  -- The same rule as followedUp in the alert package.
+  AND (a.check_status = 'unchecked'
+    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+  -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
+  AND EXISTS (
+    SELECT 1 FROM unnest($2::text[]) WITH ORDINALITY AS c(code, n)
+    LEFT JOIN company_event_settings s
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($3::text[])[c.n]
+    WHERE c.code = a.alert_code
+      AND COALESCE(s.active, true)
+      AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
+      AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
+      AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types))
+ORDER BY v.id, a.occurred_at DESC, a.id DESC
+`
+
+type OpenAlertsParams struct {
+	Since      pgtype.Timestamptz `json:"since"`
+	EventCodes []string           `json:"event_codes"`
+	EventKeys  []string           `json:"event_keys"`
+}
+
+type OpenAlertsRow struct {
+	ID           int64              `json:"id"`
+	OccurredAt   pgtype.Timestamptz `json:"occurred_at"`
+	AlertCode    *string            `json:"alert_code"`
+	VehicleID    int64              `json:"vehicle_id"`
+	LicensePlate string             `json:"license_plate"`
+	MasterDataID *string            `json:"master_data_id"`
+}
+
+// The alerts since a time that nobody followed up, of trucks known to master data.
+func (q *Queries) OpenAlerts(ctx context.Context, arg OpenAlertsParams) ([]OpenAlertsRow, error) {
+	rows, err := q.db.Query(ctx, openAlerts, arg.Since, arg.EventCodes, arg.EventKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OpenAlertsRow{}
+	for rows.Next() {
+		var i OpenAlertsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.AlertCode,
+			&i.VehicleID,
+			&i.LicensePlate,
+			&i.MasterDataID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openAlertsByID = `-- name: OpenAlertsByID :many
+SELECT a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name, v.license_plate, e.full_name AS driver_name
+FROM alerts a
+LEFT JOIN vehicles v  ON v.id = a.vehicle_id
+LEFT JOIN employees e ON e.id = a.driver_id
+WHERE a.id = ANY($1::bigint[])
+  -- The same rule as followedUp in the alert package.
+  AND (a.check_status = 'unchecked'
+    OR a.check_status = 'checked' AND btrim(COALESCE(a.note, ''), E' \t\n\r') = '')
+ORDER BY a.occurred_at DESC, a.id DESC
+`
+
+type OpenAlertsByIDRow struct {
+	ID            int64              `json:"id"`
+	TenantID      int64              `json:"tenant_id"`
+	VehicleID     *int64             `json:"vehicle_id"`
+	TrackerID     *int64             `json:"tracker_id"`
+	DriverID      *int64             `json:"driver_id"`
+	Source        *string            `json:"source"`
+	DeviceSource  *string            `json:"device_source"`
+	AlertCode     *string            `json:"alert_code"`
+	AlertName     *string            `json:"alert_name"`
+	Severity      *string            `json:"severity"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+	ActualValue   pgtype.Numeric     `json:"actual_value"`
+	LimitValue    pgtype.Numeric     `json:"limit_value"`
+	Lat           *float64           `json:"lat"`
+	Lon           *float64           `json:"lon"`
+	MediaUrl      *string            `json:"media_url"`
+	Address       *string            `json:"address"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	ReadAt        pgtype.Timestamptz `json:"read_at"`
+	CheckedAt     pgtype.Timestamptz `json:"checked_at"`
+	CheckedBy     *int64             `json:"checked_by"`
+	Payload       []byte             `json:"payload"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	CheckedByName *string            `json:"checked_by_name"`
+	LicensePlate  *string            `json:"license_plate"`
+	DriverName    *string            `json:"driver_name"`
+}
+
+func (q *Queries) OpenAlertsByID(ctx context.Context, ids []int64) ([]OpenAlertsByIDRow, error) {
+	rows, err := q.db.Query(ctx, openAlertsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OpenAlertsByIDRow{}
+	for rows.Next() {
+		var i OpenAlertsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.VehicleID,
+			&i.TrackerID,
+			&i.DriverID,
+			&i.Source,
+			&i.DeviceSource,
+			&i.AlertCode,
+			&i.AlertName,
+			&i.Severity,
+			&i.OccurredAt,
+			&i.ActualValue,
+			&i.LimitValue,
+			&i.Lat,
+			&i.Lon,
+			&i.MediaUrl,
+			&i.Address,
+			&i.CheckStatus,
+			&i.Note,
+			&i.ReadAt,
+			&i.CheckedAt,
+			&i.CheckedBy,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.CheckedByName,
+			&i.LicensePlate,
+			&i.DriverName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchAlerts = `-- name: SearchAlerts :many
 SELECT
   a.id, a.tenant_id, a.vehicle_id, a.tracker_id, a.driver_id, a.source, a.device_source, a.alert_code, a.alert_name, a.severity, a.occurred_at, a.actual_value, a.limit_value, a.lat, a.lon, a.media_url, a.address, a.check_status, a.note, a.read_at, a.checked_at, a.checked_by, a.payload, a.created_at, a.checked_by_name,
   v.license_plate,
   e.full_name AS driver_name
-FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since) t
+FROM (SELECT unnest($1::bigint[]) AS vehicle_id, unnest($2::timestamptz[]) AS since, unnest($3::text[])::tstzmultirange AS order_periods) t
 JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
   -- Implied by the line above, but it stops a plan that walks the company's alerts
   -- newest first from reading them all when fewer than a page match.
@@ -897,28 +1156,31 @@ JOIN alerts a ON a.vehicle_id = t.vehicle_id AND a.occurred_at >= t.since
 LEFT JOIN vehicles v  ON v.id = a.vehicle_id
 LEFT JOIN employees e ON e.id = a.driver_id
 LEFT JOIN fleet_groups g ON g.id = v.fleet_group_id AND v.master_data_id IS NOT NULL
-WHERE a.alert_code = ANY($3::text[]) -- lets the index narrow by code; the rule below is checked row by row
+WHERE a.alert_code = ANY($4::text[]) -- lets the index narrow by code; the rule below is checked row by row
+  AND ($5::boolean IS NULL OR a.occurred_at <@ t.order_periods = $5::boolean)
   -- The same rule as sop.Applies; TestSopFilterMatchesApplies holds the two together.
   AND EXISTS (
-    SELECT 1 FROM unnest($3::text[]) WITH ORDINALITY AS c(code, n)
+    SELECT 1 FROM unnest($4::text[]) WITH ORDINALITY AS c(code, n)
     LEFT JOIN company_event_settings s
-           ON s.tenant_id = a.tenant_id AND s.event_key = ($4::text[])[c.n]
+           ON s.tenant_id = a.tenant_id AND s.event_key = ($6::text[])[c.n]
     WHERE c.code = a.alert_code
       AND COALESCE(s.active, true)
       AND (COALESCE(cardinality(s.scope_groups), 0) = 0 OR g.master_data_id = ANY(s.scope_groups))
       AND (COALESCE(cardinality(s.scope_truck_types), 0) = 0 OR v.md_truck_type_id = ANY(s.scope_truck_types))
       AND (COALESCE(cardinality(s.scope_cargo_types), 0) = 0 OR v.md_cargo_type_ids && s.scope_cargo_types))
 ORDER BY a.occurred_at DESC, a.id DESC
-LIMIT $6 OFFSET $5
+LIMIT $8 OFFSET $7
 `
 
 type SearchAlertsParams struct {
-	VehicleIds []int64              `json:"vehicle_ids"`
-	Froms      []pgtype.Timestamptz `json:"froms"`
-	EventCodes []string             `json:"event_codes"`
-	EventKeys  []string             `json:"event_keys"`
-	Off        int32                `json:"off"`
-	Lim        int32                `json:"lim"`
+	VehicleIds   []int64              `json:"vehicle_ids"`
+	Froms        []pgtype.Timestamptz `json:"froms"`
+	OrderPeriods []string             `json:"order_periods"`
+	EventCodes   []string             `json:"event_codes"`
+	OnOrder      *bool                `json:"on_order"`
+	EventKeys    []string             `json:"event_keys"`
+	Off          int32                `json:"off"`
+	Lim          int32                `json:"lim"`
 }
 
 type SearchAlertsRow struct {
@@ -951,14 +1213,16 @@ type SearchAlertsRow struct {
 	DriverName    *string            `json:"driver_name"`
 }
 
-// Alerts of many vehicles, vehicle_ids[i] from froms[i] on. The two lists are
+// Alerts of many vehicles, vehicle_ids[i] from froms[i] on. The lists are
 // paired in a subquery because sqlc cannot type unnest(a, b), and reading froms
 // by position keeps the start out of the index under row-level security.
 func (q *Queries) SearchAlerts(ctx context.Context, arg SearchAlertsParams) ([]SearchAlertsRow, error) {
 	rows, err := q.db.Query(ctx, searchAlerts,
 		arg.VehicleIds,
 		arg.Froms,
+		arg.OrderPeriods,
 		arg.EventCodes,
+		arg.OnOrder,
 		arg.EventKeys,
 		arg.Off,
 		arg.Lim,
@@ -1009,7 +1273,7 @@ func (q *Queries) SearchAlerts(ctx context.Context, arg SearchAlertsParams) ([]S
 	return items, nil
 }
 
-const updateAlertCheck = `-- name: UpdateAlertCheck :one
+const updateAlertCheck = `-- name: UpdateAlertCheck :execrows
 UPDATE alerts
 SET check_status = $2,
     note         = COALESCE($3, note),
@@ -1017,54 +1281,68 @@ SET check_status = $2,
     checked_by   = CASE WHEN $2 = 'unchecked' THEN NULL ELSE $4::bigint END,
     checked_by_name = CASE WHEN $2 = 'unchecked' THEN NULL ELSE $5::text END
 WHERE id = $1
-RETURNING id, tenant_id, vehicle_id, tracker_id, driver_id, source, device_source, alert_code, alert_name, severity, occurred_at, actual_value, limit_value, lat, lon, media_url, address, check_status, note, read_at, checked_at, checked_by, payload, created_at, checked_by_name
+  AND (NOT $6::bool OR checked_at IS NOT DISTINCT FROM $7::timestamptz
+       OR check_status = 'unchecked' OR (check_status = 'checked' AND COALESCE(btrim(note), '') = ''))
 `
 
 type UpdateAlertCheckParams struct {
-	ID            int64   `json:"id"`
-	CheckStatus   string  `json:"check_status"`
-	Note          *string `json:"note"`
-	CheckedBy     *int64  `json:"checked_by"`
-	CheckedByName *string `json:"checked_by_name"`
+	ID            int64              `json:"id"`
+	CheckStatus   string             `json:"check_status"`
+	Note          *string            `json:"note"`
+	CheckedBy     *int64             `json:"checked_by"`
+	CheckedByName *string            `json:"checked_by_name"`
+	OnlySeen      bool               `json:"only_seen"`
+	SeenAt        pgtype.Timestamptz `json:"seen_at"`
 }
 
 // The casts are needed: in a CASE with NULL, Postgres reads a bare parameter as
 // text and refuses to store it in checked_by.
-func (q *Queries) UpdateAlertCheck(ctx context.Context, arg UpdateAlertCheckParams) (Alert, error) {
-	row := q.db.QueryRow(ctx, updateAlertCheck,
+func (q *Queries) UpdateAlertCheck(ctx context.Context, arg UpdateAlertCheckParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateAlertCheck,
 		arg.ID,
 		arg.CheckStatus,
 		arg.Note,
 		arg.CheckedBy,
 		arg.CheckedByName,
+		arg.OnlySeen,
+		arg.SeenAt,
 	)
-	var i Alert
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.VehicleID,
-		&i.TrackerID,
-		&i.DriverID,
-		&i.Source,
-		&i.DeviceSource,
-		&i.AlertCode,
-		&i.AlertName,
-		&i.Severity,
-		&i.OccurredAt,
-		&i.ActualValue,
-		&i.LimitValue,
-		&i.Lat,
-		&i.Lon,
-		&i.MediaUrl,
-		&i.Address,
-		&i.CheckStatus,
-		&i.Note,
-		&i.ReadAt,
-		&i.CheckedAt,
-		&i.CheckedBy,
-		&i.Payload,
-		&i.CreatedAt,
-		&i.CheckedByName,
-	)
-	return i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const vehiclesOfDriverAlerts = `-- name: VehiclesOfDriverAlerts :many
+SELECT DISTINCT a.vehicle_id::bigint AS vehicle_id FROM alerts a
+WHERE a.driver_id = $1::bigint AND a.vehicle_id IS NOT NULL
+  AND a.occurred_at >= $2 AND a.occurred_at < $3
+ORDER BY 1
+`
+
+type VehiclesOfDriverAlertsParams struct {
+	DriverID int64              `json:"driver_id"`
+	From     pgtype.Timestamptz `json:"from"`
+	To       pgtype.Timestamptz `json:"to"`
+}
+
+// The trucks with an alert saved with this driver in [from, to).
+func (q *Queries) VehiclesOfDriverAlerts(ctx context.Context, arg VehiclesOfDriverAlertsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, vehiclesOfDriverAlerts, arg.DriverID, arg.From, arg.To)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var vehicle_id int64
+		if err := rows.Scan(&vehicle_id); err != nil {
+			return nil, err
+		}
+		items = append(items, vehicle_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -150,3 +150,15 @@ func TestDetectTheftIgnoresMovingAndLongGaps(t *testing.T) {
 		t.Error("a drop spread over 45 minutes of silence is consumption, not a siphon")
 	}
 }
+
+func TestTheftsAtOnePlace(t *testing.T) {
+	at := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
+	lat, lon := -7.1, 112.4
+	fall := func(after time.Duration, pct float64) TheftEvent {
+		return TheftEvent{Time: at.Add(after), EndTime: at.Add(after), Lat: &lat, Lon: &lon, Pct: pct, Liters: pct * 2, CostRp: pct * 10}
+	}
+	got := dedupThefts([]TheftEvent{fall(0, 5), fall(2*time.Hour, 6), fall(4*time.Hour, 7), fall(72*time.Hour, 8)})
+	if len(got) != 2 || got[0].Pct != 18 || got[0].Liters != 36 || got[0].CostRp != 180 || !got[0].EndTime.Equal(at.Add(4*time.Hour)) || got[1].Pct != 8 {
+		t.Errorf("want one theft of 18 points and another days later, got %+v", got)
+	}
+}

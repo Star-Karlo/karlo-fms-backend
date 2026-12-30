@@ -590,6 +590,163 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/alerts/open": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For matching alerts with orders: only id, event type and time, and no pages. Leaves out what ` + "`" + `followed_up` + "`" + ` marks as true, what the company's SOP does not count, alerts of a vehicle that is not in master data, and archived alerts.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "alerts"
+                ],
+                "summary": "All alerts nobody followed up, per vehicle",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC3339, included",
+                        "name": "since",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "SOP event types; left out = all of them",
+                        "name": "event_key",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/alert.OpenResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/alerts/open/details": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first. An alert that is not the company's, or that was followed up, is left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "alerts"
+                ],
+                "summary": "The full form of some open alerts",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "1 to 100 alert ids",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/alert.DTO"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/alerts/search": {
             "post": {
                 "security": [
@@ -597,7 +754,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reads only; a POST because the list of vehicles is too long for a query string. ` + "`" + `items` + "`" + ` is one page, newest first; ` + "`" + `total` + "`" + `, ` + "`" + `by_event_key` + "`" + ` and ` + "`" + `by_vehicle` + "`" + ` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.",
+                "description": "Reads only; a POST because the list of vehicles is too long for a query string. ` + "`" + `items` + "`" + ` is one page, newest first; ` + "`" + `total` + "`" + `, ` + "`" + `by_event_key` + "`" + ` and ` + "`" + `by_vehicle` + "`" + ` cover all pages. The company's SOP always applies: an event type that is switched off, or whose scope leaves the vehicle out, is neither listed nor counted. An alert counts from the ` + "`" + `from` + "`" + ` of its vehicle on, or from 00:00 WIB today without one, also when nobody followed it up. ` + "`" + `on_order` + "`" + ` keeps only the alerts that happened inside ` + "`" + `order_periods` + "`" + `, or only the others, in the list and in every count; a period that starts before ` + "`" + `from` + "`" + ` does not bring in earlier alerts. A vehicle that isn't the company's is ignored. Covers alerts still in the database, not archived ones.",
                 "consumes": [
                     "application/json"
                 ],
@@ -778,7 +935,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Stores who did it and when, and answers with the whole alert. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
+                "description": "Stores who did it and when, and answers with the whole alert. With ` + "`" + `seen` + "`" + `, a follow-up that another person saved since then is kept: 409 ALERT_CHANGED with the alert as it is now. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.followUp` + "`" + `.",
                 "consumes": [
                     "application/json"
                 ],
@@ -839,6 +996,12 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/alert.ChangedError"
                         }
                     },
                     "500": {
@@ -1518,7 +1681,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: ` + "`" + `sop.sensor.update` + "`" + ` for ` + "`" + `sensors` + "`" + `, ` + "`" + `fuel_theft_min_l` + "`" + `, ` + "`" + `door_min_min` + "`" + ` and ` + "`" + `temp_max_c` + "`" + `; ` + "`" + `sop.driving.update` + "`" + ` for the driving limits, ` + "`" + `events` + "`" + ` and ` + "`" + `score_period` + "`" + `. The other fields are for FMS admins only. A save carries the version it was loaded with, in ` + "`" + `If-Match` + "`" + ` or else in the body's ` + "`" + `updated_at` + "`" + `; when someone saved in between it answers 412 and nothing is saved. The first save with ` + "`" + `If-Match` + "`" + ` switches the SOP on. A save with ` + "`" + `events` + "`" + ` also sends the recording lengths to the dashcams: to all of them when a dashcam event's ` + "`" + `recording_s` + "`" + `, ` + "`" + `active` + "`" + ` or ` + "`" + `scope` + "`" + ` changed, otherwise only to those ` + "`" + `recording-status` + "`" + ` lists in ` + "`" + `not_received` + "`" + `. The save succeeds when the dashcam service cannot be reached.",
+                "description": "Saves only the fields sent and answers with the full settings. Needs an FMS admin, or the TMS permission for each part sent: ` + "`" + `sop.sensor.update` + "`" + ` for ` + "`" + `sensors` + "`" + `, ` + "`" + `fuel_theft_min_l` + "`" + `, ` + "`" + `door_min_min` + "`" + ` and ` + "`" + `temp_max_c` + "`" + `; ` + "`" + `sop.driving.update` + "`" + ` for the driving limits, ` + "`" + `events` + "`" + ` and ` + "`" + `score_period` + "`" + `. ` + "`" + `order.allowance.configure` + "`" + ` for ` + "`" + `custom_fuel_price` + "`" + `. The other fields are for FMS admins only. A save carries the version it was loaded with, in ` + "`" + `If-Match` + "`" + ` or else in the body's ` + "`" + `updated_at` + "`" + `; when someone saved in between it answers 412 and nothing is saved. The first save with ` + "`" + `If-Match` + "`" + ` switches the SOP on, except one with only ` + "`" + `custom_fuel_price` + "`" + `. A save with ` + "`" + `events` + "`" + ` also sends the recording lengths to the dashcams: to all of them when a dashcam event's ` + "`" + `recording_s` + "`" + `, ` + "`" + `active` + "`" + ` or ` + "`" + `scope` + "`" + ` changed, otherwise only to those ` + "`" + `recording-status` + "`" + ` lists in ` + "`" + `not_received` + "`" + `. The save succeeds when the dashcam service cannot be reached.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1785,6 +1948,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.read` + "`" + ` or ` + "`" + `dispatch.incident.followUp` + "`" + `.",
                 "produces": [
                     "application/json"
                 ],
@@ -1797,6 +1961,15 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_VoiceTemplate"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "500": {
@@ -1946,6 +2119,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Answers also when the camera platform does not: ` + "`" + `online_known` + "`" + ` is then false for every camera, and channels are the ones stored at linking.",
                 "produces": [
                     "application/json"
                 ],
@@ -2180,7 +2354,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Newest first, taken from the camera's last 200 commands of any kind. ` + "`" + `outcome` + "`" + ` is ok when the camera accepted it. ` + "`" + `actor_name` + "`" + ` is null for a command that was not sent from FMS or TMS.",
+                "description": "Newest first. Recorded messages (` + "`" + `voice` + "`" + `) of the last 30 days; texts and calls from the camera's last 200 commands of any kind. Only those of the caller's company: a command whose company is not known is left out. ` + "`" + `outcome` + "`" + ` is ok when the camera accepted it. ` + "`" + `actor_name` + "`" + ` is null when the name was not known. When the telemetry service does not answer, ` + "`" + `commands_known` + "`" + ` is false and only the recorded messages are listed. Needs an FMS operator, or the TMS permission ` + "`" + `dispatch.incident.read` + "`" + ` or ` + "`" + `dispatch.incident.followUp` + "`" + `.",
                 "produces": [
                     "application/json"
                 ],
@@ -2207,7 +2381,16 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO"
+                            "$ref": "#/definitions/dashcam.CommandList"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "404": {
@@ -2221,15 +2404,6 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "502": {
-                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3338,6 +3512,70 @@ const docTemplate = `{
                         "description": "add one score per day for the last N days, today included",
                         "name": "days",
                         "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/drivingscore.Score"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads only; a POST because the list of orders is too long for a query string. Scores as the GET does, but from the start to the end of an order an alert on its truck belongs to the driver of that order, not to the driver paired with the truck. Every other alert keeps the driver it was saved with. Saved alerts do not change.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "drivers"
+                ],
+                "summary": "Driving score of the driver of an order",
+                "parameters": [
+                    {
+                        "description": "truck, driver and who drove for which order",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/drivingscore.Request"
+                        }
                     }
                 ],
                 "responses": {
@@ -4768,6 +5006,224 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/integration/vehicles/{imei}/trip": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Distance on roads with GPS silences filled, engine idle and moving time, fuel used, the line, stops, overspeed points, refuels and suspected fuel thefts of the tracker IMEI, all from the same GPS points. The IMEI is looked up in the caller's account only. The period is at most 7 days and must lie in telemetry's hot history (from midnight UTC, 7 days ago by default); an older one answers 400 PERIOD_TOO_OLD. A figure that could not be measured is left out, never 0. Stops and overspeed use the limits of the company's SOP. Accepts a per-tenant API token or a user login.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "integration"
+                ],
+                "summary": "The figures and map points of a trip, from one GPS read",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "tracker IMEI",
+                        "name": "imei",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/liveview.Trip"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The same answer as GET on this path, worked out from the points in the body. Reads no GPS and stores nothing, so the period may be older than the hot history and up to 30 days long. The body is a gzip JSON array of points as telemetry's /v1/history returns them, in time order, from at most 12 hours before the period (the fuel rules use those) to its end. At most 8 MB compressed, 64 MB of JSON, 400,000 points and 16 KB of metadata in one point; more is a 413. The IMEI must be a tracker of the caller's account, fitted or not, and not a demo copy. Without a vehicle or a tank size there are no litres. Accepts a per-tenant API token or a user login.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "integration"
+                ],
+                "summary": "The figures and map points of a trip, from GPS points the caller sends",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "tracker IMEI",
+                        "name": "imei",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "gzip"
+                        ],
+                        "type": "string",
+                        "description": "gzip",
+                        "name": "Content-Encoding",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "GPS points in time order, as the tracking service returns them: time, lat, lon, speed, ignition, jalan, kecamatan, kota, provinsi, metadata",
+                        "name": "points",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/liveview.Trip"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -7373,6 +7829,15 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -7583,6 +8048,15 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -7992,6 +8466,12 @@ const docTemplate = `{
                         "description": "minutes a stop must exceed to count as idle (default 120)",
                         "name": "idle_threshold",
                         "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "also look up to 12 hours outside the period: when a stop cut by it really began and ended, and whether a GPS gap at its start or end was only parking; costs at most 2 short GPS reads and never reads the archive",
+                        "name": "stop_edges",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -7999,6 +8479,24 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/liveview.BehaviorResult"
+                        }
+                    },
+                    "502": {
+                        "description": "the tracking service did not answer",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "the GPS read took longer than 55 seconds, as an old period can",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -8052,6 +8550,73 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/vehicles/{vehicle_id}/fuel-events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Read from the database, no GPS is read. A background job saves them about every 6 hours, so the newest can be missing until checked_at moves. The list starts at counted_since, also when more days are asked. Costs use the fuel price in force for the company today.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "live-view"
+                ],
+                "summary": "Refuels and suspected fuel thefts of the last days",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "vehicle id",
+                        "name": "vehicle_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "1 to 35, default 30",
+                        "name": "days",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/liveview.FuelEvents"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/vehicles/{vehicle_id}/fuel-trip": {
             "get": {
                 "security": [
@@ -8059,7 +8624,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Distance travelled (GPS) + fuel-level sensor drops → litres used, refuels, and REAL km/L for the window. A fall in the gauge that climbs back once the truck drives is a sensor fault: it is neither a theft nor, on the way up, a refuel. A suspected theft is therefore listed only after the truck has driven again. Falls back to a note when the vehicle has no fuel sensor or the level did not move.",
+                "description": "Distance travelled (GPS) + fuel-level sensor drops → litres used, refuels, and REAL km/L for the window. A fall in the gauge that climbs back once the truck drives is a sensor fault: it is neither a theft nor, on the way up, a refuel. A suspected theft is therefore listed only after the truck has driven again. Falls back to a note when the vehicle has no fuel sensor or the level did not move. Every cost uses the fuel price in force for the company today (its own SOP price, or the national one), also for an older period.",
                 "produces": [
                     "application/json"
                 ],
@@ -8132,6 +8697,15 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -8197,6 +8771,24 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_TripPoint"
                         }
+                    },
+                    "502": {
+                        "description": "the tracking service did not answer",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "the GPS read took longer than 55 seconds, as an old period can",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -8255,8 +8847,26 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "503": {
                         "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -9189,6 +9799,28 @@ const docTemplate = `{
                 }
             }
         },
+        "alert.ChangedError": {
+            "type": "object",
+            "required": [
+                "alert",
+                "code",
+                "error"
+            ],
+            "properties": {
+                "alert": {
+                    "$ref": "#/definitions/alert.DTO"
+                },
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "ALERT_CHANGED"
+                    ]
+                },
+                "error": {
+                    "type": "string"
+                }
+            }
+        },
         "alert.CheckAllResult": {
             "type": "object",
             "required": [
@@ -9219,6 +9851,15 @@ const docTemplate = `{
                 "note": {
                     "type": "string",
                     "x-nullable": true
+                },
+                "seen": {
+                    "description": "Seen is the follow-up the caller had on the screen. Left out = save over any other.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/alert.SeenCheck"
+                        }
+                    ],
+                    "x-nullable": true
                 }
             }
         },
@@ -9237,7 +9878,11 @@ const docTemplate = `{
                 "device_source",
                 "driver_id",
                 "driver_name",
+                "ended_at",
                 "event_key",
+                "event_name",
+                "followed_up",
+                "gforce",
                 "id",
                 "lat",
                 "license_plate",
@@ -9245,15 +9890,19 @@ const docTemplate = `{
                 "limit_value",
                 "lon",
                 "media_url",
+                "name",
                 "name_en",
                 "note",
                 "occurred_at",
                 "severity",
                 "source",
+                "speed_kmh",
+                "started_at",
                 "vehicle_id"
             ],
             "properties": {
                 "actual_value": {
+                    "description": "ActualValue of an SOP event is minutes. It grows until the event ends when\nthe company sets its SOP from TMS.",
                     "type": "number",
                     "x-nullable": true
                 },
@@ -9309,9 +9958,27 @@ const docTemplate = `{
                     "type": "string",
                     "x-nullable": true
                 },
+                "ended_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
                 "event_key": {
                     "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
                     "type": "string",
+                    "x-nullable": true
+                },
+                "event_name": {
+                    "description": "EventName is the name of event_key on the screen; nil without a key.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "followed_up": {
+                    "description": "FollowedUp is false for an alert that was only marked as read.",
+                    "type": "boolean"
+                },
+                "gforce": {
+                    "description": "Gforce is the peak of a harsh driving event in g. Nil when the device sent\nnone, for an archived alert, and in an answer about one alert.",
+                    "type": "number",
                     "x-nullable": true
                 },
                 "id": {
@@ -9342,6 +10009,10 @@ const docTemplate = `{
                     "type": "string",
                     "x-nullable": true
                 },
+                "name": {
+                    "description": "Name is alert_name in Indonesian; alert_name itself when the code is unknown.",
+                    "type": "string"
+                },
                 "name_en": {
                     "type": "string"
                 },
@@ -9358,6 +10029,16 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "source": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "speed_kmh": {
+                    "description": "SpeedKmh is the highest speed of an SOP overspeed so far, from one reading\na minute. Nil for an alert from before this was stored.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "started_at": {
+                    "description": "StartedAt and EndedAt are the period of an SOP event. While the event goes\non, EndedAt is the last reading that shows it. Nil for an alert without a\nlength and for one from before the start was stored.",
                     "type": "string",
                     "x-nullable": true
                 },
@@ -9456,6 +10137,84 @@ const docTemplate = `{
                 }
             }
         },
+        "alert.OpenAlert": {
+            "type": "object",
+            "required": [
+                "event_key",
+                "id",
+                "occurred_at"
+            ],
+            "properties": {
+                "event_key": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "occurred_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "alert.OpenResult": {
+            "type": "object",
+            "required": [
+                "vehicles"
+            ],
+            "properties": {
+                "vehicles": {
+                    "description": "only vehicles with an open alert, by vehicle id",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/alert.OpenVehicle"
+                    }
+                }
+            }
+        },
+        "alert.OpenVehicle": {
+            "type": "object",
+            "required": [
+                "alerts",
+                "license_plate",
+                "master_data_id",
+                "vehicle_id"
+            ],
+            "properties": {
+                "alerts": {
+                    "description": "newest first",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/alert.OpenAlert"
+                    }
+                },
+                "license_plate": {
+                    "type": "string"
+                },
+                "master_data_id": {
+                    "description": "the truck id in master data",
+                    "type": "string"
+                },
+                "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "alert.SearchPeriod": {
+            "type": "object",
+            "required": [
+                "from"
+            ],
+            "properties": {
+                "from": {
+                    "description": "RFC3339",
+                    "type": "string"
+                },
+                "to": {
+                    "description": "RFC3339, after from; left out = still running",
+                    "type": "string"
+                }
+            }
+        },
         "alert.SearchRequest": {
             "type": "object",
             "required": [
@@ -9476,6 +10235,11 @@ const docTemplate = `{
                 },
                 "offset": {
                     "type": "integer"
+                },
+                "on_order": {
+                    "description": "true = only alerts inside order_periods, false = only the others; left out = all",
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "vehicles": {
                     "description": "1-1000, each vehicle once",
@@ -9522,16 +10286,31 @@ const docTemplate = `{
         "alert.SearchVehicle": {
             "type": "object",
             "required": [
-                "from",
                 "vehicle_id"
             ],
             "properties": {
                 "from": {
-                    "description": "RFC3339",
+                    "description": "RFC3339; left out = 00:00 WIB today",
                     "type": "string"
+                },
+                "order_periods": {
+                    "description": "OrderPeriods is when the vehicle was on an order or Empty Order. Only on_order reads it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/alert.SearchPeriod"
+                    }
                 },
                 "vehicle_id": {
                     "type": "integer"
+                }
+            }
+        },
+        "alert.SeenCheck": {
+            "type": "object",
+            "properties": {
+                "checked_at": {
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -10711,21 +11490,28 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "id": {
+                    "description": "ID is unique within one kind.",
                     "type": "integer"
                 },
                 "kind": {
+                    "description": "Kind: voice is a recorded message.",
                     "type": "string",
                     "enum": [
                         "text",
-                        "intercom"
+                        "intercom",
+                        "voice"
                     ]
                 },
                 "outcome": {
+                    "description": "Outcome: ok means that the camera platform accepted the command. Nothing\nreports that the sound was played or heard. waiting, expired and unknown\nare for a voice only: it expires when the camera stays offline, and it is\nunknown while the telemetry service, which knows if it still waits, does\nnot answer.",
                     "type": "string",
                     "enum": [
                         "ok",
                         "offline",
-                        "failed"
+                        "failed",
+                        "waiting",
+                        "expired",
+                        "unknown"
                     ]
                 },
                 "speak": {
@@ -10735,6 +11521,29 @@ const docTemplate = `{
                 "text": {
                     "type": "string",
                     "x-nullable": true
+                }
+            }
+        },
+        "dashcam.CommandList": {
+            "type": "object",
+            "required": [
+                "commands_known",
+                "items",
+                "total"
+            ],
+            "properties": {
+                "commands_known": {
+                    "description": "CommandsKnown is false when the telemetry service did not answer: the\ntexts and calls are then missing from items.",
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashcam.CommandDTO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -10749,6 +11558,7 @@ const docTemplate = `{
                 "is_demo",
                 "license_plate",
                 "online",
+                "online_known",
                 "vehicle_id",
                 "vehicle_type",
                 "vss_device_id"
@@ -10781,6 +11591,10 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "online": {
+                    "type": "boolean"
+                },
+                "online_known": {
+                    "description": "OnlineKnown is false when the camera platform did not answer: ` + "`" + `online` + "`" + ` is\nthen false, but the camera may be on.",
                     "type": "boolean"
                 },
                 "vehicle_id": {
@@ -11336,6 +12150,7 @@ const docTemplate = `{
                 "count",
                 "group",
                 "key",
+                "name",
                 "points",
                 "scored",
                 "weight"
@@ -11358,6 +12173,9 @@ const docTemplate = `{
                 "key": {
                     "type": "string"
                 },
+                "name": {
+                    "type": "string"
+                },
                 "points": {
                     "type": "number"
                 },
@@ -11369,6 +12187,271 @@ const docTemplate = `{
                 }
             }
         },
+        "drivingscore.Group": {
+            "type": "object",
+            "required": [
+                "count",
+                "key",
+                "points"
+            ],
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "key": {
+                    "type": "string",
+                    "enum": [
+                        "driving",
+                        "dashcam"
+                    ]
+                },
+                "points": {
+                    "type": "number"
+                }
+            }
+        },
+        "drivingscore.Incident": {
+            "type": "object",
+            "required": [
+                "actual_value",
+                "address",
+                "alarm_id",
+                "alert_code",
+                "alert_name",
+                "check_status",
+                "checked_at",
+                "checked_by",
+                "checked_by_name",
+                "device_source",
+                "driver_id",
+                "driver_name",
+                "ended_at",
+                "event_key",
+                "event_name",
+                "followed_up",
+                "gforce",
+                "id",
+                "lat",
+                "license_plate",
+                "limit_kmh",
+                "limit_value",
+                "lon",
+                "media_url",
+                "name",
+                "name_en",
+                "note",
+                "occurred_at",
+                "points",
+                "severity",
+                "source",
+                "speed_kmh",
+                "started_at",
+                "vehicle_id"
+            ],
+            "properties": {
+                "actual_value": {
+                    "description": "ActualValue of an SOP event is minutes. It grows until the event ends when\nthe company sets its SOP from TMS.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "address": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "alarm_id": {
+                    "description": "AlarmID is the camera alarm behind the alert; its clips carry the same id.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "alert_code": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "alert_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "check_status": {
+                    "type": "string",
+                    "enum": [
+                        "unchecked",
+                        "followed_up",
+                        "checked",
+                        "false_alert"
+                    ]
+                },
+                "checked_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "checked_by": {
+                    "description": "Who last changed check_status: the FMS user id, nil for a TMS user, who has none.",
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "checked_by_name": {
+                    "description": "CheckedByName is their name when they did it; nil when it was not known then.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "device_source": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "driver_id": {
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "driver_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "ended_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "event_key": {
+                    "description": "EventKey is the SOP event type of alert_code; nil for a code that has none.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "event_name": {
+                    "description": "EventName is the name of event_key on the screen; nil without a key.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "followed_up": {
+                    "description": "FollowedUp is false for an alert that was only marked as read.",
+                    "type": "boolean"
+                },
+                "gforce": {
+                    "description": "Gforce is the peak of a harsh driving event in g. Nil when the device sent\nnone, for an archived alert, and in an answer about one alert.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "lat": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "license_plate": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "limit_kmh": {
+                    "description": "LimitKmh is the speed limit in force when an SOP overspeed was raised\n(its limit_value holds minutes).",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "limit_value": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "lon": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "media_url": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "name": {
+                    "description": "Name is alert_name in Indonesian; alert_name itself when the code is unknown.",
+                    "type": "string"
+                },
+                "name_en": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "occurred_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "points": {
+                    "type": "number"
+                },
+                "severity": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "source": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "speed_kmh": {
+                    "description": "SpeedKmh is the highest speed of an SOP overspeed so far, from one reading\na minute. Nil for an alert from before this was stored.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "started_at": {
+                    "description": "StartedAt and EndedAt are the period of an SOP event. While the event goes\non, EndedAt is the last reading that shows it. Nil for an alert without a\nlength and for one from before the start was stored.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "vehicle_id": {
+                    "type": "integer",
+                    "x-nullable": true
+                }
+            }
+        },
+        "drivingscore.Order": {
+            "type": "object",
+            "required": [
+                "driver_master_data_id",
+                "from",
+                "vehicle_id"
+            ],
+            "properties": {
+                "driver_master_data_id": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "to": {
+                    "description": "To is left out while the order runs.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "drivingscore.Request": {
+            "type": "object",
+            "required": [
+                "vehicle_id"
+            ],
+            "properties": {
+                "days": {
+                    "type": "integer",
+                    "enum": [
+                        7,
+                        30
+                    ]
+                },
+                "driver_master_data_id": {
+                    "description": "Driver is the master data id of the driver to score; left out = the truck's current driver.",
+                    "type": "string"
+                },
+                "orders": {
+                    "description": "Orders say who drove which truck for an order, at most 5000. A truck can be\nsent many times; of two orders at one time the later start counts.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/drivingscore.Order"
+                    }
+                },
+                "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
         "drivingscore.Score": {
             "type": "object",
             "required": [
@@ -11377,6 +12460,7 @@ const docTemplate = `{
                 "driver",
                 "events",
                 "from",
+                "groups",
                 "license_plate",
                 "period",
                 "score",
@@ -11405,7 +12489,7 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "driver": {
-                    "description": "Driver is nil when the truck has none; there is no score then.",
+                    "description": "Driver is nil when the truck has none and none was asked for; there is no score then.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/drivingscore.Driver"
@@ -11422,6 +12506,20 @@ const docTemplate = `{
                 },
                 "from": {
                     "type": "string"
+                },
+                "groups": {
+                    "description": "Groups are the totals of the events, always driving and then dashcam.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/drivingscore.Group"
+                    }
+                },
+                "incidents": {
+                    "description": "Incidents are the driver's alerts in the period, newest first. Only in the POST answer.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/drivingscore.Incident"
+                    }
                 },
                 "license_plate": {
                     "type": "string"
@@ -11441,8 +12539,77 @@ const docTemplate = `{
                 "to": {
                     "type": "string"
                 },
+                "trend": {
+                    "description": "Trend sums up Daily; left out unless days is sent, and without a driver.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/drivingscore.Trend"
+                        }
+                    ]
+                },
                 "vehicle_id": {
                     "type": "integer"
+                },
+                "vehicle_ids": {
+                    "description": "VehicleIDs are the trucks with an alert saved with this driver in the time\nread, also when another driver drove for an order. Only in the POST answer.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "drivingscore.Trend": {
+            "type": "object",
+            "required": [
+                "average",
+                "change",
+                "dashcam",
+                "driving",
+                "highest",
+                "lowest"
+            ],
+            "properties": {
+                "average": {
+                    "description": "Average is rounded to one decimal.",
+                    "type": "number"
+                },
+                "change": {
+                    "description": "Change is the average of the second half of the days minus the average of\nthe first half, rounded to one decimal. Of 7 days the first 3 are the first half.",
+                    "type": "number"
+                },
+                "dashcam": {
+                    "type": "integer"
+                },
+                "driving": {
+                    "type": "integer"
+                },
+                "highest": {
+                    "$ref": "#/definitions/drivingscore.TrendDay"
+                },
+                "lowest": {
+                    "$ref": "#/definitions/drivingscore.TrendDay"
+                }
+            }
+        },
+        "drivingscore.TrendDay": {
+            "type": "object",
+            "required": [
+                "date",
+                "days",
+                "score"
+            ],
+            "properties": {
+                "date": {
+                    "description": "Date is the last day with this score.",
+                    "type": "string"
+                },
+                "days": {
+                    "description": "Days is how many days have this score.",
+                    "type": "integer"
+                },
+                "score": {
+                    "type": "number"
                 }
             }
         },
@@ -11930,24 +13097,6 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dashcam.ClipDTO"
-                    }
-                },
-                "total": {
-                    "type": "integer"
-                }
-            }
-        },
-        "github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO": {
-            "type": "object",
-            "required": [
-                "items",
-                "total"
-            ],
-            "properties": {
-                "items": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dashcam.CommandDTO"
                     }
                 },
                 "total": {
@@ -12969,6 +14118,7 @@ const docTemplate = `{
                 "idle_threshold_min",
                 "license_plate",
                 "overspeed_limit",
+                "stood_still",
                 "stops",
                 "summary"
             ],
@@ -12988,6 +14138,13 @@ const docTemplate = `{
                     "type": "number",
                     "x-nullable": true
                 },
+                "gps_gaps": {
+                    "description": "GPSGaps are the times without a GPS point for over 10 minutes, except\nwhere the truck stood at one place. Left out for a period over 7 days,\nwhose points are sampled.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.GPSGap"
+                    }
+                },
                 "hull_no": {
                     "description": "HullNo is the truck's hull number (nomor lambung) as set on the vehicle. Null when none is set.",
                     "type": "string",
@@ -13002,6 +14159,10 @@ const docTemplate = `{
                 },
                 "overspeed_limit": {
                     "type": "number"
+                },
+                "stood_still": {
+                    "description": "StoodStill is true when all GPS points of the period are one stop, however\nshort. Drift of the GPS around a parked truck does not count as moving:\ndistance_km is then 0, unless distance_source is \"rollup\".",
+                    "type": "boolean"
                 },
                 "stops": {
                     "type": "array",
@@ -13042,7 +14203,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "distance_source": {
-                    "description": "How much of the track these figures were actually derived from.\n\nThe panel offers windows up to \"custom\", and the track is capped at\n5,000 points however long the window is. Over a day that is 17-second\nresolution and everything below is exact; over 52 days it is one point\nevery 15 minutes, and walking THAT recovers about a quarter of the real\ndistance while counting almost no harsh events — silently, with the\nsame confident tiles. These fields are what let the answer say so.\n\nDistanceSource is \"rollup\" when distance and max speed came from the\ntelemetry service's per-sample daily aggregate instead of the sampled\ntrack, which is the only way those two can be right over a long window.",
+                    "description": "How much of the track these figures were actually derived from.\n\nUp to 7 days every GPS point is read and everything below is exact. A\nlonger window is capped at 5,000 points; over 52 days that is one point\nevery 15 minutes, and walking THAT recovers about a quarter of the real\ndistance while counting almost no harsh events — silently, with the\nsame confident tiles. These fields are what let the answer say so.\n\nDistanceSource is \"rollup\" when distance and max speed came from the\ntelemetry service's per-sample daily aggregate instead of the sampled\ntrack, which is the only way those two can be right over a long window.",
                     "type": "string"
                 },
                 "events_sampled": {
@@ -13115,6 +14276,7 @@ const docTemplate = `{
                 "idle_threshold_min",
                 "license_plate",
                 "overspeed_limit",
+                "stood_still",
                 "stops",
                 "summary"
             ],
@@ -13138,6 +14300,13 @@ const docTemplate = `{
                     "type": "number",
                     "x-nullable": true
                 },
+                "gps_gaps": {
+                    "description": "GPSGaps are the times without a GPS point for over 10 minutes, except\nwhere the truck stood at one place. Left out for a period over 7 days,\nwhose points are sampled.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.GPSGap"
+                    }
+                },
                 "hull_no": {
                     "description": "HullNo is the truck's hull number (nomor lambung) as set on the vehicle. Null when none is set.",
                     "type": "string",
@@ -13152,6 +14321,10 @@ const docTemplate = `{
                 },
                 "overspeed_limit": {
                     "type": "number"
+                },
+                "stood_still": {
+                    "description": "StoodStill is true when all GPS points of the period are one stop, however\nshort. Drift of the GPS around a parked truck does not count as moving:\ndistance_km is then 0, unless distance_source is \"rollup\".",
+                    "type": "boolean"
                 },
                 "stops": {
                     "type": "array",
@@ -13571,6 +14744,68 @@ const docTemplate = `{
                 }
             }
         },
+        "liveview.FuelEvents": {
+            "type": "object",
+            "required": [
+                "checked_at",
+                "counted_since",
+                "from",
+                "refuel_cost_rp",
+                "refuel_liters",
+                "refuels",
+                "theft_cost_rp",
+                "theft_liters",
+                "thefts",
+                "to"
+            ],
+            "properties": {
+                "checked_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "counted_since": {
+                    "description": "CountedSince is where the list of this vehicle starts, CheckedAt when its\nGPS was last read. Both null: not read yet, or it has no fuel sensor.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "from": {
+                    "type": "string"
+                },
+                "refuel_cost_rp": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "refuel_liters": {
+                    "description": "Null without a tank size.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "refuels": {
+                    "description": "Newest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.RefuelEvent"
+                    }
+                },
+                "theft_cost_rp": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "theft_liters": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "thefts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.TheftEvent"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
         "liveview.FuelTrip": {
             "type": "object",
             "required": [
@@ -13579,20 +14814,25 @@ const docTemplate = `{
                 "cost_rp",
                 "distance_km",
                 "engine_hours",
+                "estimated_cost_rp",
+                "estimated_liters",
                 "fuel_end_pct",
                 "fuel_ratio_kmpl",
                 "fuel_readings",
                 "fuel_start_pct",
+                "idle_cost_rp",
                 "idle_hours",
                 "kmpl_actual",
                 "kmpl_configured",
                 "moving_hours",
                 "points",
+                "refuel_cost_rp",
                 "refuel_events",
                 "refuel_liters",
                 "refuel_pct",
                 "refuels",
                 "tank_liters",
+                "theft_liters",
                 "thefts",
                 "used_liters",
                 "used_pct"
@@ -13625,6 +14865,15 @@ const docTemplate = `{
                     "type": "number",
                     "x-nullable": true
                 },
+                "estimated_cost_rp": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "estimated_liters": {
+                    "description": "What the distance would take at the set km/L, for a vehicle that sent no\nfuel reading in the period. An estimate: idling is not in it.",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "fuel_end_pct": {
                     "type": "number",
                     "x-nullable": true
@@ -13639,6 +14888,11 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "fuel_start_pct": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "idle_cost_rp": {
+                    "description": "Idle time at the idle litres per hour of the SOP. Null when no GPS point\nsays whether the engine was on, and for a period over 7 days, which is\nworked out from only some of its GPS points. 0 when the truck did not idle.",
                     "type": "number",
                     "x-nullable": true
                 },
@@ -13668,6 +14922,11 @@ const docTemplate = `{
                 "points": {
                     "type": "integer"
                 },
+                "refuel_cost_rp": {
+                    "description": "all refuels together",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "refuel_events": {
                     "type": "integer"
                 },
@@ -13691,6 +14950,11 @@ const docTemplate = `{
                     "type": "number",
                     "x-nullable": true
                 },
+                "theft_liters": {
+                    "description": "Null without a tank size, or when the gauge could not be read.",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "thefts": {
                     "description": "Suspected fuel thefts (large fast drops). Always surfaced on the history —\nno toggle — because a theft is not something to opt into seeing.",
                     "type": "array",
@@ -13710,6 +14974,54 @@ const docTemplate = `{
                 }
             }
         },
+        "liveview.GPSGap": {
+            "type": "object",
+            "required": [
+                "end_time",
+                "start_time"
+            ],
+            "properties": {
+                "after": {
+                    "$ref": "#/definitions/liveview.GapPlace"
+                },
+                "before": {
+                    "description": "Before and After are the last place seen before the gap and the first one\nafter it. Left out at the start and the end of the period.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/liveview.GapPlace"
+                        }
+                    ]
+                },
+                "end_time": {
+                    "type": "string"
+                },
+                "maybe_parked": {
+                    "description": "MaybeParked is true for a gap at the start or end of the period when the\nengine was off, or not known, at the GPS point next to it and no point\noutside the period says where the truck was.",
+                    "type": "boolean"
+                },
+                "start_time": {
+                    "type": "string"
+                }
+            }
+        },
+        "liveview.GapPlace": {
+            "type": "object",
+            "required": [
+                "lat",
+                "lon"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "lat": {
+                    "type": "number"
+                },
+                "lon": {
+                    "type": "number"
+                }
+            }
+        },
         "liveview.IdleStop": {
             "type": "object",
             "required": [
@@ -13721,6 +15033,17 @@ const docTemplate = `{
                 "start_time"
             ],
             "properties": {
+                "address": {
+                    "description": "Address is the street and district most GPS points of the stop carry.\nLeft out when none carries one.",
+                    "type": "string"
+                },
+                "cut_end": {
+                    "type": "boolean"
+                },
+                "cut_start": {
+                    "description": "CutStart and CutEnd say that the truck already stood there at the first\nGPS point of the period, or still at the last one. StartTime, EndTime and\nDwellMin stay inside the period.",
+                    "type": "boolean"
+                },
                 "dwell_min": {
                     "description": "DwellMin is how long the vehicle stood there, in minutes.",
                     "type": "number"
@@ -13739,6 +15062,13 @@ const docTemplate = `{
                 },
                 "place": {
                     "description": "Place is the geofence's name for a loading stop.",
+                    "type": "string"
+                },
+                "real_end_time": {
+                    "type": "string"
+                },
+                "real_start_time": {
+                    "description": "RealStart and RealEnd are when a cut stop really began and ended. Only\nwith stop_edges, and left out when that is not known.",
                     "type": "string"
                 },
                 "reason": {
@@ -13826,6 +15156,8 @@ const docTemplate = `{
                 "address",
                 "cost_rp",
                 "lat",
+                "level_after_pct",
+                "level_before_pct",
                 "liters",
                 "lon",
                 "pct",
@@ -13845,6 +15177,13 @@ const docTemplate = `{
                     "type": "number",
                     "x-nullable": true
                 },
+                "level_after_pct": {
+                    "type": "number"
+                },
+                "level_before_pct": {
+                    "description": "The tank level just before and just after the refuel.",
+                    "type": "number"
+                },
                 "liters": {
                     "description": "tank × pct",
                     "type": "number"
@@ -13858,7 +15197,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "price_rp": {
-                    "description": "Rp/L applied (regional)",
+                    "description": "Rp/L applied (the company's)",
                     "type": "number"
                 },
                 "province": {
@@ -13922,6 +15261,69 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "vehicle_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "liveview.SpeedLine": {
+            "type": "object",
+            "required": [
+                "addresses",
+                "coordinates",
+                "speeds",
+                "times",
+                "total_points"
+            ],
+            "properties": {
+                "addresses": {
+                    "description": "Addresses has an entry only where the address changes.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.SpeedLineAddress"
+                    }
+                },
+                "coordinates": {
+                    "description": "Coordinates are [lon, lat].",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "number"
+                        }
+                    }
+                },
+                "speeds": {
+                    "description": "Speeds are km/h, null when the point has no speed.",
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "times": {
+                    "description": "Times are Unix seconds.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "total_points": {
+                    "description": "TotalPoints is the number of GPS points before thinning.",
+                    "type": "integer"
+                }
+            }
+        },
+        "liveview.SpeedLineAddress": {
+            "type": "object",
+            "required": [
+                "address",
+                "from"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "from": {
+                    "description": "From is the index of the first point with this address. It holds until\nthe next entry.",
                     "type": "integer"
                 }
             }
@@ -14081,6 +15483,10 @@ const docTemplate = `{
                     "description": "liters × price (value lost)",
                     "type": "number"
                 },
+                "end_time": {
+                    "description": "EndTime is when the last fall of it was read; the same as time for a\nsingle fall.",
+                    "type": "string"
+                },
                 "is_mock": {
                     "description": "demo/sample event, not real telemetry",
                     "type": "boolean"
@@ -14117,6 +15523,176 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "imei": {
+                    "type": "string"
+                }
+            }
+        },
+        "liveview.Trip": {
+            "type": "object",
+            "required": [
+                "flags",
+                "from",
+                "gps_off_longest_s",
+                "gps_off_total_s",
+                "idle_lph",
+                "line",
+                "overspeed",
+                "piece_starts",
+                "speed_line",
+                "stops",
+                "to"
+            ],
+            "properties": {
+                "distance_km": {
+                    "description": "DistanceKm is measured along roads and includes GPSOffKm. Left out with\nfewer than two GPS points, and with the flag partialMatch.",
+                    "type": "number"
+                },
+                "flags": {
+                    "description": "Flags says why a figure is missing. partialMatch: the roads were matched\nonly partly or not at all, so there is no distance and no km per litre.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "fuel_basis": {
+                    "description": "FuelBasis says where FuelUsedLiters comes from: the tank level, the fuel\nrate of the engine, or an estimate from the distance and the km per litre\nset on the vehicle. An estimate has no KmPerLiter.",
+                    "type": "string",
+                    "enum": [
+                        "sensor",
+                        "obd_rate",
+                        "estimate"
+                    ]
+                },
+                "fuel_used_liters": {
+                    "description": "FuelUsedLiters is left out without a tank size (a tank level sensor needs\nit), when the tank balance is below zero, and for a vehicle without a fuel\nsensor that has no km per litre set.",
+                    "type": "number"
+                },
+                "gps_off_km": {
+                    "description": "GPSOffKm is the road across the GPS silences over 10 minutes.",
+                    "type": "number"
+                },
+                "gps_off_longest_s": {
+                    "type": "integer"
+                },
+                "gps_off_total_s": {
+                    "description": "GPSOffTotalS and GPSOffLongestS count every silence over 10 minutes, the\nstart and the end of the period included.",
+                    "type": "integer"
+                },
+                "idle_lph": {
+                    "description": "IdleLph is the fuel an idling engine burns in litres per hour, from the\ncompany's SOP.",
+                    "type": "number"
+                },
+                "idle_s": {
+                    "description": "IdleS is engine on and standing still, MovingS engine on and driving.\nLeft out when no GPS point says whether the engine is on.",
+                    "type": "integer"
+                },
+                "km_per_liter": {
+                    "type": "number"
+                },
+                "line": {
+                    "description": "Line is the path on the roads as [lon, lat], or the GPS points when the\nroads could not be matched.",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "number"
+                        }
+                    }
+                },
+                "moving_s": {
+                    "type": "integer"
+                },
+                "overspeed": {
+                    "description": "Overspeed has one entry for each GPS point above the speed limit of the\ncompany's SOP.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.BehaviorEvent"
+                    }
+                },
+                "piece_starts": {
+                    "description": "PieceStarts are the indexes in Line where a new piece starts: the line\nfrom the point before it was not seen.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "refuels": {
+                    "description": "Refuels and Thefts are left out when the tank level could not be read.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.TripFuelEvent"
+                    }
+                },
+                "speed_line": {
+                    "description": "SpeedLine is the path through the GPS points themselves, with the time,\nspeed and address of each point. It does not follow the roads.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/liveview.SpeedLine"
+                        }
+                    ]
+                },
+                "stops": {
+                    "description": "Stops are at least as long as the stop limit of the company's SOP.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.IdleStop"
+                    }
+                },
+                "thefts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/liveview.TripFuelEvent"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "liveview.TripFuelEvent": {
+            "type": "object",
+            "required": [
+                "address",
+                "lat",
+                "lon",
+                "pct",
+                "time"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "end_time": {
+                    "description": "EndTime is when the last fall of a theft was read. A refuel does not have it.",
+                    "type": "string"
+                },
+                "lat": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "level_after_pct": {
+                    "type": "number"
+                },
+                "level_before_pct": {
+                    "description": "LevelBeforePct and LevelAfterPct are the tank level around a refuel. A\ntheft does not have them.",
+                    "type": "number"
+                },
+                "liters": {
+                    "description": "Liters is left out when the vehicle has no tank size.",
+                    "type": "number"
+                },
+                "lon": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "pct": {
+                    "description": "Pct is how much the tank level rose (refuel) or fell (theft).",
+                    "type": "number"
+                },
+                "time": {
                     "type": "string"
                 }
             }
@@ -16275,6 +17851,7 @@ const docTemplate = `{
                 "active",
                 "group",
                 "key",
+                "name",
                 "recording_s",
                 "scope",
                 "scored",
@@ -16290,6 +17867,10 @@ const docTemplate = `{
                 },
                 "key": {
                     "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "readOnly": true
                 },
                 "recording_s": {
                     "description": "RecordingS is the evidence clip's length; nil for a driving event.",
@@ -16317,6 +17898,10 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is accepted because the GET returns it, and not stored.",
                     "type": "string"
                 },
                 "recording_s": {

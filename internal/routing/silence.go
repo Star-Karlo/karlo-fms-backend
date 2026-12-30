@@ -16,43 +16,52 @@ type FilledTrace struct {
 	SilenceLongest   time.Duration
 }
 
-type silence struct {
-	from, to      time.Time
-	before, after *TracePoint
+// Silence is a time with no GPS point for longer than valhallaTraceGapBreak.
+// Before is nil at the start of the period, After at its end.
+type Silence struct {
+	From, To      time.Time
+	Before, After *TracePoint
 }
 
-func silences(points []TracePoint, from, to time.Time) []silence {
-	var out []silence
+func Silences(points []TracePoint, from, to time.Time) []Silence {
+	var out []Silence
 	prevAt := from
 	var prev *TracePoint
 	for i := range points {
 		p := &points[i]
 		if p.At.Sub(prevAt) > valhallaTraceGapBreak {
-			out = append(out, silence{from: prevAt, to: p.At, before: prev, after: p})
+			out = append(out, Silence{From: prevAt, To: p.At, Before: prev, After: p})
 		}
 		prevAt, prev = p.At, p
 	}
 	if to.Sub(prevAt) > valhallaTraceGapBreak {
-		out = append(out, silence{from: prevAt, to: to, before: prev})
+		out = append(out, Silence{From: prevAt, To: to, Before: prev})
 	}
 	return out
+}
+
+// GPSOff is the total and the longest GPS silence of [from, to], its two edges
+// included.
+func GPSOff(points []TracePoint, from, to time.Time) (total, longest time.Duration) {
+	for _, s := range Silences(points, from, to) {
+		d := s.To.Sub(s.From)
+		total += d
+		longest = max(longest, d)
+	}
+	return total, longest
 }
 
 type routeFunc func(ctx context.Context, from, to Point) (*Route, error)
 
 func fill(ctx context.Context, route routeFunc, m MatchedTrace, points []TracePoint, from, to time.Time) *FilledTrace {
 	out := &FilledTrace{MatchedTrace: m}
+	out.SilenceTotal, out.SilenceLongest = GPSOff(points, from, to)
 	unrouted := false
-	for _, s := range silences(points, from, to) {
-		d := s.to.Sub(s.from)
-		out.SilenceTotal += d
-		if d > out.SilenceLongest {
-			out.SilenceLongest = d
-		}
-		if s.before == nil || s.after == nil {
+	for _, s := range Silences(points, from, to) {
+		if s.Before == nil || s.After == nil {
 			continue
 		}
-		r, err := route(ctx, Point{Lat: s.before.Lat, Lon: s.before.Lon}, Point{Lat: s.after.Lat, Lon: s.after.Lon})
+		r, err := route(ctx, Point{Lat: s.Before.Lat, Lon: s.Before.Lon}, Point{Lat: s.After.Lat, Lon: s.After.Lon})
 		if err != nil {
 			unrouted = true
 			continue

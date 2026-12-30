@@ -150,6 +150,11 @@ type bulkParams struct {
 	fields []string
 }
 
+// hotStart is the oldest time telemetry's hot tier holds, as its coldBoundary.
+func hotStart(now time.Time, hotDays int) time.Time {
+	return telemetry.HotStart(now, hotDays)
+}
+
 // parseBulkParams validates the query of the bulk behaviour endpoint. now and
 // hotDays fix telemetry's hot-tier boundary, mirroring its coldBoundary.
 func parseBulkParams(q url.Values, now time.Time, hotDays int) (bulkParams, error) {
@@ -164,7 +169,7 @@ func parseBulkParams(q url.Values, now time.Time, hotDays int) (bulkParams, erro
 	if to.Sub(from) > maxBulkWindow {
 		return p, errors.New("the window must be 7 days or less")
 	}
-	hot := now.UTC().AddDate(0, 0, -hotDays).Truncate(24 * time.Hour)
+	hot := hotStart(now, hotDays)
 	if from.Before(hot) {
 		return p, errors.New("from must be on or after " + hot.Format(time.RFC3339) +
 			"; older history is archived and too costly to read for a whole fleet")

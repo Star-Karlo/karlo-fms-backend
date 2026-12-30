@@ -158,7 +158,7 @@ func TestRecordedVoiceIntegration(t *testing.T) {
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"job_id":"cj_1","status":"pending"}` {
 		t.Fatalf("60 s: %d %s", w.Code, w.Body)
 	}
-	want := map[string]any{"kind": "voice_issue", "actor": "fms:Rina Planner (rina)", "device_ids": []any{a.device}, "expires_in_minutes": 60.0, "voice_package_no": f.p.packages[0]}
+	want := map[string]any{"kind": "voice_issue", "actor": fmt.Sprintf("fms:Rina Planner (company %d, rina)", a.tenant), "device_ids": []any{a.device}, "expires_in_minutes": 60.0, "voice_package_no": f.p.packages[0]}
 	if !reflect.DeepEqual(f.p.jobs[0], want) {
 		t.Errorf("delivery job %v, want %v", f.p.jobs[0], want)
 	}
@@ -324,7 +324,7 @@ func TestLinkingSendsTheRecordingLengthIntegration(t *testing.T) {
 		return attachAs(h, a.tenant, role, truck, cam, demo).Code
 	}
 	jobs := func() int {
-		return dbCount(t, pool, a.tenant, `SELECT COALESCE(sum(cardinality(recording_job_ids)), 0) FROM company_sop_settings`)
+		return dbCount(t, pool, a.tenant, fmt.Sprintf(`SELECT COALESCE(sum(cardinality(recording_job_ids)), 0) FROM company_sop_settings WHERE tenant_id = %d`, a.tenant))
 	}
 
 	if code := link(auth.RoleManager, fresh, false); code != http.StatusCreated || !reflect.DeepEqual(sent, []string{fresh}) || jobs() != 1 {

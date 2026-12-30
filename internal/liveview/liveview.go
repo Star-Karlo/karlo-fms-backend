@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -94,7 +95,6 @@ func (s *Service) List(ctx context.Context, tenantID int64, fleetGroupID *int64)
 	// local DB query that only needs the vehicle IDs, so run it CONCURRENTLY with
 	// the telemetry fetch below instead of after it — the two independent round
 	// trips overlap, so the response returns in max(telemetry, state) not the sum.
-	type telState struct{ mv, gsm, odo, svcKm *float64 }
 	type localRows struct {
 		states     map[int64]telState
 		dispatches map[int64]*DispatchTarget
@@ -106,27 +106,8 @@ func (s *Service) List(ctx context.Context, tenantID int64, fleetGroupID *int64)
 			dispatches: map[int64]*DispatchTarget{},
 		}
 		if err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-			rs, err := tx.Query(ctx, `
-				SELECT s.vehicle_id, s.last_voltage_mv::float8, s.last_gsm_signal::float8,
-				       s.last_odometer_km::float8, sv.last_service_km
-				FROM vehicle_telemetry_state s
-				LEFT JOIN (
-					SELECT vehicle_id, max(last_odometer)::float8 AS last_service_km
-					FROM service_schedules WHERE last_odometer IS NOT NULL GROUP BY vehicle_id
-				) sv ON sv.vehicle_id = s.vehicle_id`)
-			if err != nil {
-				return err
-			}
-			defer rs.Close()
-			for rs.Next() {
-				var vid int64
-				var st telState
-				if err := rs.Scan(&vid, &st.mv, &st.gsm, &st.odo, &st.svcKm); err != nil {
-					return err
-				}
-				local.states[vid] = st
-			}
-			if err := rs.Err(); err != nil {
+			var err error
+			if local.states, err = telStates(ctx, tx, nil); err != nil {
 				return err
 			}
 
@@ -247,22 +228,54 @@ func (s *Service) List(ctx context.Context, tenantID int64, fleetGroupID *int64)
 	for i := range out {
 		// Where it is headed for service, when it is headed anywhere.
 		out[i].Dispatch = local.dispatches[out[i].VehicleID]
-		if st, ok := local.states[out[i].VehicleID]; ok {
-			if st.mv != nil {
-				v := math.Round(*st.mv/100) / 10
-				out[i].BatteryV = &v
-			}
-			out[i].GsmSignal = st.gsm
-			if st.svcKm != nil {
-				out[i].HasServiceRecord = true
-				if st.odo != nil && *st.odo > *st.svcKm {
-					d := math.Round((*st.odo - *st.svcKm))
-					out[i].KmSinceService = &d
-				}
-			}
-		}
+		local.states[out[i].VehicleID].attach(&out[i])
 	}
 	return out, nil
+}
+
+// telState is what the telemetry collector last stored for one vehicle.
+type telState struct{ mv, gsm, odo, svcKm *float64 }
+
+// telStates reads the stored state of one vehicle, or of all when vehicleID is nil.
+func telStates(ctx context.Context, tx pgx.Tx, vehicleID *int64) (map[int64]telState, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT s.vehicle_id, s.last_voltage_mv::float8, s.last_gsm_signal::float8,
+		       s.last_odometer_km::float8, sv.last_service_km
+		FROM vehicle_telemetry_state s
+		LEFT JOIN (
+			SELECT vehicle_id, max(last_odometer)::float8 AS last_service_km
+			FROM service_schedules WHERE last_odometer IS NOT NULL GROUP BY vehicle_id
+		) sv ON sv.vehicle_id = s.vehicle_id
+		WHERE $1::bigint IS NULL OR s.vehicle_id = $1`, vehicleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	states := map[int64]telState{}
+	for rows.Next() {
+		var id int64
+		var st telState
+		if err := rows.Scan(&id, &st.mv, &st.gsm, &st.odo, &st.svcKm); err != nil {
+			return nil, err
+		}
+		states[id] = st
+	}
+	return states, rows.Err()
+}
+
+func (st telState) attach(v *VehicleLive) {
+	if st.mv != nil {
+		volts := math.Round(*st.mv/100) / 10
+		v.BatteryV = &volts
+	}
+	v.GsmSignal = st.gsm
+	if st.svcKm != nil {
+		v.HasServiceRecord = true
+		if st.odo != nil && *st.odo > *st.svcKm {
+			d := math.Round((*st.odo - *st.svcKm))
+			v.KmSinceService = &d
+		}
+	}
 }
 
 // One returns a single vehicle enriched with its live fix.
@@ -315,6 +328,7 @@ func (s *Service) ListAcross(ctx context.Context, only *int64) ([]VehicleLive, e
 func (s *Service) One(ctx context.Context, tenantID, vehicleID int64) (*VehicleLive, error) {
 	var row store.GetLiveViewVehicleRow
 	var dispatch *DispatchTarget
+	var states map[int64]telState
 	err := db.Tx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var err error
 		row, err = store.New(tx).GetLiveViewVehicle(ctx, vehicleID)
@@ -345,7 +359,8 @@ func (s *Service) One(ctx context.Context, tenantID, vehicleID int64) (*VehicleL
 			// where it was sent, so the panel still opens.
 			log.Printf("liveview: dispatch lookup failed for vehicle %d: %v", vehicleID, qerr)
 		}
-		return nil
+		states, err = telStates(ctx, tx, &vehicleID)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -369,6 +384,7 @@ func (s *Service) One(ctx context.Context, tenantID, vehicleID int64) (*VehicleL
 		DriveState:     StateOffline,
 		Dispatch:       dispatch,
 	}
+	states[vehicleID].attach(&v)
 	now := time.Now()
 	var pos *telemetry.Position
 	if imei != "" {
@@ -435,6 +451,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/analytics/fleet", h.fleetAnalytics)
 	r.Get("/v1/vehicles/{vehicle_id}/behavior", h.behavior)
 	r.Get("/v1/vehicles/{vehicle_id}/fuel-trip", h.fuelTrip)
+	r.Get("/v1/vehicles/{vehicle_id}/fuel-events", h.fuelEvents)
 	r.Get("/v1/vehicles/{vehicle_id}/driving-events", h.drivingEvents)
 	r.Get("/v1/coverage", h.coverage)
 }
@@ -657,9 +674,8 @@ type BehaviorSummary struct {
 
 	// How much of the track these figures were actually derived from.
 	//
-	// The panel offers windows up to "custom", and the track is capped at
-	// 5,000 points however long the window is. Over a day that is 17-second
-	// resolution and everything below is exact; over 52 days it is one point
+	// Up to 7 days every GPS point is read and everything below is exact. A
+	// longer window is capped at 5,000 points; over 52 days that is one point
 	// every 15 minutes, and walking THAT recovers about a quarter of the real
 	// distance while counting almost no harsh events — silently, with the
 	// same confident tiles. These fields are what let the answer say so.
@@ -698,6 +714,18 @@ type IdleStop struct {
 	Reason string `json:"reason"`
 	// Place is the geofence's name for a loading stop.
 	Place string `json:"place,omitempty" validate:"optional"`
+	// Address is the street and district most GPS points of the stop carry.
+	// Left out when none carries one.
+	Address string `json:"address,omitempty" validate:"optional"`
+	// CutStart and CutEnd say that the truck already stood there at the first
+	// GPS point of the period, or still at the last one. StartTime, EndTime and
+	// DwellMin stay inside the period.
+	CutStart bool `json:"cut_start,omitempty" validate:"optional"`
+	CutEnd   bool `json:"cut_end,omitempty" validate:"optional"`
+	// RealStart and RealEnd are when a cut stop really began and ended. Only
+	// with stop_edges, and left out when that is not known.
+	RealStart *time.Time `json:"real_start_time,omitempty" validate:"optional"`
+	RealEnd   *time.Time `json:"real_end_time,omitempty" validate:"optional"`
 }
 
 // classifyStop decides why a stop happened, from what the data can say:
@@ -767,6 +795,14 @@ type BehaviorResult struct {
 	Summary        BehaviorSummary `json:"summary"`
 	Events         []BehaviorEvent `json:"events"`
 	Stops          []IdleStop      `json:"stops"`
+	// StoodStill is true when all GPS points of the period are one stop, however
+	// short. Drift of the GPS around a parked truck does not count as moving:
+	// distance_km is then 0, unless distance_source is "rollup".
+	StoodStill bool `json:"stood_still"`
+	// GPSGaps are the times without a GPS point for over 10 minutes, except
+	// where the truck stood at one place. Left out for a period over 7 days,
+	// whose points are sampled.
+	GPSGaps []GPSGap `json:"gps_gaps,omitzero" validate:"optional"`
 	// Vehicle fuel config, echoed so the client can turn distance into an
 	// estimated litres consumed for this trip. Null when the vehicle has no
 	// figures set — the estimate is then simply not shown.
@@ -822,6 +858,10 @@ type stopCluster struct {
 	DwellMin         float64
 }
 
+func oneStop(clusters []stopCluster) bool {
+	return len(clusters) == 1 && clusters[0].EndIdx > clusters[0].StartIdx
+}
+
 // stopClusters groups consecutive fixes that stay within stopRadiusM of the
 // cluster anchor. Points without a fix are skipped (never in a cluster).
 func stopClusters(pts []TripPoint) []stopCluster {
@@ -848,6 +888,19 @@ func stopClusters(pts []TripPoint) []stopCluster {
 		i = j + 1
 	}
 	return out
+}
+
+func stopAddress(pts []TripPoint) string {
+	best, seen := "", map[string]int{}
+	for _, p := range pts {
+		if p.Address == "" {
+			continue
+		}
+		if seen[p.Address]++; seen[p.Address] > seen[best] {
+			best = p.Address
+		}
+	}
+	return best
 }
 
 func joinStop(out []stopCluster, c stopCluster) []stopCluster {
@@ -879,7 +932,10 @@ func joinStop(out []stopCluster, c stopCluster) []stopCluster {
 //	@Param		to			query		string	true	"RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read as WIB"
 //	@Param		limit			query	number	false	"overspeed limit km/h (default 60)"
 //	@Param		idle_threshold	query	number	false	"minutes a stop must exceed to count as idle (default 120)"
+//	@Param		stop_edges		query	bool	false	"also look up to 12 hours outside the period: when a stop cut by it really began and ended, and whether a GPS gap at its start or end was only parking; costs at most 2 short GPS reads and never reads the archive"
 //	@Success	200	{object}	liveview.BehaviorResult
+//	@Failure	502	{object}	map[string]string	"the tracking service did not answer"
+//	@Failure	504	{object}	map[string]string	"the GPS read took longer than 55 seconds, as an old period can"
 //	@Router		/v1/vehicles/{vehicle_id}/behavior [get]
 func (h *Handler) behavior(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "vehicle_id"), 10, 64)
@@ -887,12 +943,12 @@ func (h *Handler) behavior(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid vehicle_id")
 		return
 	}
-	h.behaviorFor(w, r, id)
+	h.behaviorFor(w, r, id, http.StatusGatewayTimeout)
 }
 
 // behaviorFor is the body of the behaviour endpoint, shared with the by-plate
 // route so the two cannot drift apart in their parameters or their output.
-func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) {
+func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64, slow int) {
 	q := r.URL.Query()
 	from, to, err := httpx.ParseRange(q)
 	if err != nil {
@@ -901,12 +957,28 @@ func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) 
 	}
 	limit, idleThreshold := behaviorThresholds(q)
 
-	res, err := h.svc.Behavior(r.Context(), auth.EffectiveTenant(r), id, from, to, limit, idleThreshold)
+	var res *BehaviorResult
+	err = h.inPeriodSlot(r.Context(), from, to, func() (err error) {
+		res, err = h.svc.Behavior(r.Context(), auth.EffectiveTenant(r), id, from, to, limit, idleThreshold)
+		return err
+	})
 	if err != nil {
-		httpx.Error(w, http.StatusBadGateway, "history unavailable: "+err.Error())
+		httpx.Error(w, historyStatus(err, slow), "history unavailable: "+err.Error())
 		return
 	}
+	if q.Get("stop_edges") == "true" {
+		h.svc.findStopEdges(r.Context(), auth.EffectiveTenant(r), id, res, from, to, time.Now(), h.hotDays)
+	}
 	httpx.JSON(w, http.StatusOK, res)
+}
+
+// historyStatus tells a read that ran out of time, usually one of the archive,
+// from a tracking service that is down. The routes for API keys pass 502 as slow.
+func historyStatus(err error, slow int) int {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return slow
+	}
+	return http.StatusBadGateway
 }
 
 // behaviorThresholds reads the overspeed limit (km/h, default 60) and the idle
@@ -934,11 +1006,28 @@ func (s *Service) Behavior(ctx context.Context, tenantID, vehicleID int64, from,
 // Without the address fields, events carry no address and a short stop on a
 // road is never traffic.
 func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from, to time.Time, limit, idleThreshold float64, fields []string) (*BehaviorResult, error) {
-	pts, err := s.historyFrom(ctx, tenantID, vehicleID, from, to, 5000, SourceAuto, fields)
+	pts, err := s.historyFrom(ctx, tenantID, vehicleID, from, to, periodPoints(from, to), SourceAuto, fields)
 	if err != nil {
 		return nil, err
 	}
 
+	res := behaviorFromPoints(pts, limit, idleThreshold, func(lat, lon float64) string {
+		return s.geofenceAt(ctx, tenantID, lat, lon)
+	})
+	cfg := s.behaviorConfig(ctx, tenantID, vehicleID)
+	markCutStops(res.Stops, pts, from, to)
+	if periodPoints(from, to) == 0 {
+		res.GPSGaps = gpsGaps(pts, from, to, time.Now())
+	}
+	res.HullNo, res.LicensePlate = cfg.HullNo, cfg.LicensePlate
+	res.FuelRatioKmpl, res.FuelTankLiters = cfg.FuelRatioKmpl, cfg.FuelTankLiters
+	s.trueUpFromRollup(ctx, tenantID, vehicleID, from, to, pts, &res)
+	return &res, nil
+}
+
+// behaviorFromPoints works out the events and stops of a track. It reads
+// nothing itself; geofenceAt names the geofence at a place, or "".
+func behaviorFromPoints(pts []TripPoint, limit, idleThreshold float64, geofenceAt func(lat, lon float64) string) BehaviorResult {
 	// Harsh thresholds (km/h per second). Only trusted when samples are close in
 	// time — GPS history is downsampled, so far-apart points are skipped.
 	const harshAccel, harshBrake, maxGapSec = 10.0, -12.0, 30.0
@@ -977,25 +1066,26 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 				}
 			}
 		}
-		if i > 0 && p.Lat != nil && p.Lon != nil && pts[i-1].Lat != nil && pts[i-1].Lon != nil {
-			res.Summary.DistanceKm += haversine(*pts[i-1].Lat, *pts[i-1].Lon, *p.Lat, *p.Lon)
-		}
 	}
 	if movingN > 0 {
 		res.Summary.AvgMovingSpeed = movingSum / float64(movingN)
 	}
-	res.Summary.DistanceKm = math.Round(res.Summary.DistanceKm*10) / 10
 
 	// Idle stops: clusters that sat longer than the threshold, each with a reason.
 	res.Summary.IdleByReason = map[string]float64{}
-	for _, c := range stopClusters(pts) {
+	clusters := stopClusters(pts)
+	res.StoodStill = oneStop(clusters)
+	if !res.StoodStill {
+		res.Summary.DistanceKm = trackKm(pts)
+	}
+	for _, c := range clusters {
 		if c.EndIdx <= c.StartIdx || c.DwellMin < idleThreshold {
 			continue
 		}
 		dwell := math.Round(c.DwellMin*10) / 10
 		lat, lon := c.Lat, c.Lon
-		reason, place := classifyStop(c, pts, s.geofenceAt(ctx, tenantID, lat, lon))
-		res.Stops = append(res.Stops, IdleStop{Lat: &lat, Lon: &lon, Start: c.Start, End: c.End, DwellMin: dwell, Reason: reason, Place: place})
+		reason, place := classifyStop(c, pts, geofenceAt(lat, lon))
+		res.Stops = append(res.Stops, IdleStop{Lat: &lat, Lon: &lon, Start: c.Start, End: c.End, DwellMin: dwell, Reason: reason, Place: place, Address: stopAddress(pts[c.StartIdx : c.EndIdx+1])})
 		res.Summary.IdleByReason[reason] = math.Round((res.Summary.IdleByReason[reason]+dwell)*10) / 10
 		res.Summary.IdleCount++
 		res.Summary.TotalIdleMin += dwell
@@ -1004,15 +1094,55 @@ func (s *Service) behavior(ctx context.Context, tenantID, vehicleID int64, from,
 		}
 	}
 	res.Summary.TotalIdleMin = math.Round(res.Summary.TotalIdleMin*10) / 10
+	return res
+}
 
-	cfg := s.behaviorConfig(ctx, tenantID, vehicleID)
-	res.HullNo, res.LicensePlate = cfg.HullNo, cfg.LicensePlate
-	res.FuelRatioKmpl, res.FuelTankLiters = cfg.FuelRatioKmpl, cfg.FuelTankLiters
-	s.trueUpFromRollup(ctx, tenantID, vehicleID, from, to, pts, &res)
-	return &res, nil
+// exactPeriod is the longest period whose figures use every GPS point. A longer
+// one is sampled, and its km comes from the daily totals when it is whole days.
+const exactPeriod = 7 * 24 * time.Hour
+
+// periodPoints is how many points to ask for; 0 asks for all of them.
+func periodPoints(from, to time.Time) int {
+	if to.Sub(from) <= exactPeriod {
+		return 0
+	}
+	return 5000
+}
+
+// inPeriodSlot runs read in one of the slots of the trip routes when it reads
+// every GPS point. A period from the archive takes no slot: such a read can last
+// a minute and would hold up the trips.
+func (h *Handler) inPeriodSlot(ctx context.Context, from, to time.Time, read func() error) error {
+	if periodPoints(from, to) == 0 && !from.Before(hotStart(time.Now(), h.hotDays)) {
+		release, err := h.tripSlot(ctx)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+	return read()
+}
+
+// trackKm is the distance of a period: straight lines from each GPS point to
+// the next, a GPS silence included.
+func trackKm(pts []TripPoint) float64 {
+	var km float64
+	var last *TripPoint
+	for i := range pts {
+		p := &pts[i]
+		if p.Lat == nil || p.Lon == nil {
+			continue
+		}
+		if last != nil {
+			km += haversine(*last.Lat, *last.Lon, *p.Lat, *p.Lon)
+		}
+		last = p
+	}
+	return math.Round(km*10) / 10
 }
 
 // trueUpFromRollup replaces the two figures a sampled track cannot measure.
+// A period of up to exactPeriod is not sampled and keeps its own.
 //
 // Distance walked over a downsampled track is a straight line between points
 // that were minutes apart, so it cuts every corner and every detour: measured
@@ -1038,11 +1168,7 @@ func (s *Service) trueUpFromRollup(ctx context.Context, tenantID, vehicleID int6
 	// beyond that the counts are a floor, not a measurement.
 	res.Summary.EventsSampled = res.Summary.SampleGapS > 30
 
-	if s.tel == nil {
-		return
-	}
-	first, last, ok := rollupDays(from, to, time.Now())
-	if !ok {
+	if s.tel == nil || periodPoints(from, to) == 0 {
 		return
 	}
 	var imei string
@@ -1056,11 +1182,28 @@ func (s *Service) trueUpFromRollup(ctx context.Context, tenantID, vehicleID int6
 	if imei == "" {
 		return
 	}
-	days, err := s.dailyStats(ctx, first, last)
-	if err != nil {
+	km, maxSpeed, ok := s.dailyTotals(ctx, imei, from, to)
+	if !ok {
 		return
 	}
-	var km, maxSpeed float64
+	res.Summary.DistanceKm = km
+	if maxSpeed > res.Summary.MaxSpeed {
+		res.Summary.MaxSpeed = maxSpeed
+	}
+	res.Summary.DistanceSource = "rollup"
+}
+
+// dailyTotals adds up the daily totals of a tracker, or ok=false when the period
+// is not whole days or has none.
+func (s *Service) dailyTotals(ctx context.Context, imei string, from, to time.Time) (km, maxSpeed float64, ok bool) {
+	first, last, ok := rollupDays(from, to, time.Now())
+	if !ok {
+		return 0, 0, false
+	}
+	days, err := s.dailyStats(ctx, first, last)
+	if err != nil {
+		return 0, 0, false
+	}
 	var found bool
 	for _, d := range days {
 		if d.IMEI != imei {
@@ -1072,14 +1215,7 @@ func (s *Service) trueUpFromRollup(ctx context.Context, tenantID, vehicleID int6
 			maxSpeed = *d.MaxSpeed
 		}
 	}
-	if !found {
-		return
-	}
-	res.Summary.DistanceKm = math.Round(km*10) / 10
-	if maxSpeed > res.Summary.MaxSpeed {
-		res.Summary.MaxSpeed = maxSpeed
-	}
-	res.Summary.DistanceSource = "rollup"
+	return math.Round(km*10) / 10, maxSpeed, found
 }
 
 // rollupDays returns the local dates whose rollup rows exactly cover
@@ -1312,10 +1448,32 @@ func (s *Service) historyFrom(ctx context.Context, tenantID, vehicleID int64, fr
 // trackerHistory is the tracker half of History, so "both" can call it beside
 // cameraHistory.
 func (s *Service) trackerHistory(ctx context.Context, imei string, from, to time.Time, maxPoints int, fields []string) ([]TripPoint, error) {
-	ps, err := s.tel.History(ctx, imei, from, to, fields, maxPoints)
+	ps, err := s.positions(ctx, imei, from, from, to, fields, maxPoints)
 	if err != nil {
 		return nil, err
 	}
+	return trackerPoints(ps), nil
+}
+
+// sharedFields are the fields of historyFields and fuelTripFields together.
+var sharedFields = append(slices.Clone(historyFields), "metadata")
+
+// positions reads the GPS points of a period from start, which is before from
+// when a caller needs the hours before it. Every point of an archived period is
+// read once for all routes: from fuelLookback before it, with sharedFields.
+func (s *Service) positions(ctx context.Context, imei string, start, from, to time.Time, fields []string, maxPoints int) ([]telemetry.Position, error) {
+	if maxPoints > 0 || to.Sub(from) > exactPeriod || !s.tel.Archived(from) {
+		return s.tel.History(ctx, imei, start, to, fields, maxPoints)
+	}
+	ps, err := s.tel.HistoryShared(ctx, imei, from.Add(-fuelLookback), to, sharedFields)
+	if err != nil {
+		return nil, err
+	}
+	start = start.Truncate(time.Second)
+	return ps[sort.Search(len(ps), func(i int) bool { return !ps[i].Time.Before(start) }):], nil
+}
+
+func trackerPoints(ps []telemetry.Position) []TripPoint {
 	// GPS quality filter: drop physically impossible fixes before any analysis.
 	ps = telemetry.FilterTeleports(ps)
 	out := make([]TripPoint, 0, len(ps))
@@ -1331,7 +1489,7 @@ func (s *Service) trackerHistory(ctx context.Context, imei string, from, to time
 		}
 		out = append(out, TripPoint{Source: "tracker", Lat: p.Lat, Lon: p.Lon, Speed: p.Speed, Bearing: p.Bearing, Ignition: p.Ignition, Time: p.Time, Address: addr})
 	}
-	return out, nil
+	return out
 }
 
 // cameraHistory builds a trip track from a dashcam's own GPS, for a vehicle with
@@ -1369,6 +1527,8 @@ func (s *Service) cameraHistory(ctx context.Context, deviceID string, from, to t
 //	@Param		limit		query		number	false	"overspeed limit km/h for the over_limit flag (default 60)"
 //	@Param		source		query		string	false	"tracker | camera | both (default: tracker if fitted, else camera)"
 //	@Success	200	{object}	httpx.List[liveview.TripPoint]
+//	@Failure	502	{object}	map[string]string	"the tracking service did not answer"
+//	@Failure	504	{object}	map[string]string	"the GPS read took longer than 55 seconds, as an old period can"
 //	@Router		/v1/vehicles/{vehicle_id}/history [get]
 func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "vehicle_id"), 10, 64)
@@ -1376,12 +1536,12 @@ func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid vehicle_id")
 		return
 	}
-	h.historyFor(w, r, id)
+	h.historyFor(w, r, id, http.StatusGatewayTimeout)
 }
 
 // historyFor is the body of the history endpoint, shared with the by-plate
 // route so the two cannot drift apart in their parameters or their output.
-func (h *Handler) historyFor(w http.ResponseWriter, r *http.Request, id int64) {
+func (h *Handler) historyFor(w http.ResponseWriter, r *http.Request, id int64, slow int) {
 	q := r.URL.Query()
 	from, to, err := httpx.ParseRange(q)
 	if err != nil {
@@ -1412,7 +1572,7 @@ func (h *Handler) historyFor(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	points, err := h.svc.HistoryFrom(r.Context(), auth.EffectiveTenant(r), id, from, to, maxPoints, src)
 	if err != nil {
-		httpx.Error(w, http.StatusBadGateway, "history unavailable: "+err.Error())
+		httpx.Error(w, historyStatus(err, slow), "history unavailable: "+err.Error())
 		return
 	}
 	// Annotate each point with an overspeed flag and its stop dwell.

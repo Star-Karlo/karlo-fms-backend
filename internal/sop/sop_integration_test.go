@@ -55,7 +55,7 @@ func (f fixture) fmsAdmin() *auth.Claims {
 // tms is a TMS user with the given keys and no FMS role of their own.
 func (f fixture) tms(perms ...string) *auth.Claims {
 	return &auth.Claims{TenantID: f.tenant, Role: auth.RoleOperator, FallbackRank: true, PlatformUserID: "rina",
-		TMS: &authctx.ProductAccess{Permissions: perms, Features: []string{"dispatch"}}}
+		TMS: &authctx.ProductAccess{Permissions: perms, Features: []string{"dispatch", "order"}}}
 }
 
 func (f fixture) do(c *auth.Claims, method, body string, header ...string) *httptest.ResponseRecorder {
@@ -171,6 +171,22 @@ func TestPermissionsIntegration(t *testing.T) {
 		f.refused(f.do(c.who, http.MethodPut, c.body), http.StatusForbidden, "SOP_FORBIDDEN", "")
 	}
 
+	// The fuel price has the permission of the price in TMS. Saving it changes
+	// nothing else, the SOP stays off, and another company keeps its price.
+	price, other := f.tms(permFuelPrice), newFixture(t)
+	before, version, _ := f.get()
+	after := f.save(price, `{"custom_fuel_price":9100}`, "If-Match", version)
+	if after.FuelPricePerLitre != 9100 || after.SopEnabled != before.SopEnabled || after.SpeedLimitKmh != before.SpeedLimitKmh || f.tmsRules() {
+		t.Errorf("after a fuel price save: %+v", after)
+	}
+	if s, _, _ := other.get(); s.CustomFuelPrice != nil {
+		t.Errorf("another company got the price %v", *s.CustomFuelPrice)
+	}
+	for _, body := range []string{`{}`, theft, `{"custom_fuel_price":9100,"fuel_type":"dexlite"}`, `{"custom_fuel_price":9100,"idle_min":10}`} {
+		f.refused(f.do(price, http.MethodPut, body), http.StatusForbidden, "SOP_FORBIDDEN", "")
+	}
+	f.refused(f.do(driving, http.MethodPut, `{"custom_fuel_price":9100}`), http.StatusForbidden, "SOP_FORBIDDEN", "")
+
 	// An empty save would switch the SOP on, so it needs a right too.
 	_, tag, _ := f.get()
 	f.refused(f.do(f.tms(), http.MethodPut, `{}`, "If-Match", tag), http.StatusForbidden, "SOP_FORBIDDEN", "")
@@ -241,7 +257,10 @@ func TestFirstTMSSaveIntegration(t *testing.T) {
 					t.Fatal("a console save must not switch the TMS rules on")
 				}
 			}
-			_, tag, _ := f.get()
+			start, tag, _ := f.get()
+			if start.OverspeedMin != 30 {
+				t.Fatalf("a company that only uses FMS starts at %d minutes, want 30", start.OverspeedMin)
+			}
 			s := f.save(c.who(f), c.body, "If-Match", tag)
 			if !s.SopEnabled || !f.tmsRules() || s.OverspeedMin != 1 {
 				t.Fatalf("not switched on: %+v", s)

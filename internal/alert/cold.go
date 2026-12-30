@@ -43,6 +43,7 @@ type coldAlert struct {
 
 func (c *coldAlert) toDTO() DTO {
 	p := readPayload(c.Payload)
+	start, end := p.period(c.ActualValue)
 	return DTO{
 		ID: c.ID, VehicleID: c.VehicleID, DriverID: c.DriverID,
 		Source: c.Source, DeviceSource: c.DeviceSource,
@@ -50,7 +51,8 @@ func (c *coldAlert) toDTO() DTO {
 		OccurredAt: c.OccurredAt, ActualValue: c.ActualValue, LimitValue: c.LimitValue,
 		Lat: c.Lat, Lon: c.Lon, MediaURL: c.MediaURL, Address: c.Address,
 		CheckStatus: c.CheckStatus, Note: c.Note, CheckedAt: c.CheckedAt,
-		CheckedByName: c.CheckedByName, EventKey: sop.EventKey(c.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
+		CheckedByName: c.CheckedByName, EventKey: sop.EventKey(c.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
+		StartedAt: start, EndedAt: end,
 	}
 }
 
@@ -157,7 +159,8 @@ func (h *Handler) coldAlerts(ctx context.Context, tid int64, from time.Time, to 
 		out = append(out, d)
 	}
 	sort.Slice(out, func(i, j int) bool {
-		return occ(out[i].OccurredAt).After(occ(out[j].OccurredAt))
+		a, b := occ(out[i].OccurredAt), occ(out[j].OccurredAt)
+		return a.After(b) || a.Equal(b) && out[i].ID > out[j].ID
 	})
 	return out, nil
 }

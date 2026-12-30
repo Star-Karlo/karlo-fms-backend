@@ -175,3 +175,50 @@ func TestAlarmAlertKeepsSpeedAndAlarmIDIntegration(t *testing.T) {
 		t.Fatalf("alerts %+v", got)
 	}
 }
+
+func TestCameraStateIsUnknownWithoutThePlatformIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a := newFleet(t, pool, "camera state")
+	for name, c := range map[string]struct {
+		answer        http.HandlerFunc
+		online, known bool
+	}{
+		"online": {func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `[{"device_id":%q,"online":true}]`, a.device)
+		}, true, true},
+		"offline": {func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `[{"device_id":%q,"online":false}]`, a.device)
+		}, false, true},
+		"an error": {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }, false, false},
+		"slow":     {func(http.ResponseWriter, *http.Request) { time.Sleep(300 * time.Millisecond) }, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tel := httptest.NewServer(c.answer)
+			defer tel.Close()
+			w := request(t, &Handler{pool: pool, tel: telemetry.NewClient(tel.URL, "", 100*time.Millisecond)}, a.tenant, http.MethodGet, "/v1/dashcams")
+			var l struct{ Items []DTO }
+			if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || w.Code != http.StatusOK || len(l.Items) != 1 {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+			if got := l.Items[0]; got.Online != c.online || got.OnlineKnown != c.known {
+				t.Errorf("online %v known %v, want %v %v", got.Online, got.OnlineKnown, c.online, c.known)
+			}
+		})
+	}
+}
+
+func TestDownloadStatusIsOfTheOwnCompanyIntegration(t *testing.T) {
+	pool := dbtest.Open(t)
+	a, b := newFleet(t, pool, "download A"), newFleet(t, pool, "download B")
+	id := a.clip(t, pool, nil, 1, "2026-12-01 08:00:00", "pending", nil, 1)
+	job := fmt.Sprintf("job-%d", id)
+	dbtest.Exec(t, pool, a.tenant, `UPDATE video_clips SET job_id = $1 WHERE id = $2`, job, id)
+	tel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"status":"pending"}`)) }))
+	defer tel.Close()
+	h := &Handler{pool: pool, tel: telemetry.NewClient(tel.URL, "", 5*time.Second)}
+	for tenant, want := range map[int64]int{a.tenant: http.StatusOK, b.tenant: http.StatusNotFound} {
+		if w := request(t, h, tenant, http.MethodGet, "/v1/dashcams/downloads/"+job); w.Code != want {
+			t.Errorf("got %d %s, want %d", w.Code, w.Body, want)
+		}
+	}
+}

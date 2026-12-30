@@ -51,6 +51,9 @@ type DTO struct {
 	// IsDemo: a copy of another account's camera, shown here for a demo.
 	IsDemo bool `json:"is_demo"`
 	Online bool `json:"online"`
+	// OnlineKnown is false when the camera platform did not answer: `online` is
+	// then false, but the camera may be on.
+	OnlineKnown bool `json:"online_known"`
 }
 
 // AttachRequest links a device to a vehicle.
@@ -182,12 +185,13 @@ func (h *Handler) Routes(r chi.Router) {
 
 // list godoc
 //
-//	@Summary	Dashcams linked to this tenant's vehicles
-//	@Tags		dashcams
-//	@Security	BearerAuth
-//	@Produce	json
-//	@Success	200	{object}	httpx.List[dashcam.DTO]
-//	@Router		/v1/dashcams [get]
+//	@Summary		Dashcams linked to this tenant's vehicles
+//	@Description	Answers also when the camera platform does not: `online_known` is then false for every camera, and channels are the ones stored at linking.
+//	@Tags			dashcams
+//	@Security		BearerAuth
+//	@Produce		json
+//	@Success		200	{object}	httpx.List[dashcam.DTO]
+//	@Router			/v1/dashcams [get]
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	var items []DTO
 	err := db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
@@ -218,7 +222,7 @@ ORDER BY v.license_plate NULLS LAST, d.vss_device_id`)
 		return
 	}
 	// Overlay live device metadata from the telemetry service (best-effort): a
-	// failure leaves the linked snapshot in place and everything "offline"
+	// failure leaves the linked snapshot in place, with online_known false,
 	// rather than failing the whole list.
 	//
 	// VSS is the source of truth for channel count and names, so trust its live
@@ -231,6 +235,7 @@ ORDER BY v.license_plate NULLS LAST, d.vss_device_id`)
 			byID[d.DeviceID] = d
 		}
 		for i := range items {
+			items[i].OnlineKnown = true
 			d, ok := byID[items[i].VSSDeviceID]
 			if !ok {
 				continue // device not currently visible to VSS — keep the snapshot
@@ -819,6 +824,19 @@ type DownloadStatus struct {
 //	@Router			/v1/dashcams/downloads/{jobId} [get]
 func (h *Handler) downloadStatus(w http.ResponseWriter, r *http.Request) {
 	jobID := chi.URLParam(r, "jobId")
+	if c, found := auth.FromContext(r.Context()); !found || c.Role != auth.RolePlatformAdmin {
+		var own bool
+		if err := db.Tx(r.Context(), h.pool, auth.EffectiveTenant(r), func(tx pgx.Tx) error {
+			return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM video_clips WHERE job_id = $1)`, jobID).Scan(&own)
+		}); err != nil {
+			internalError(w, err)
+			return
+		}
+		if !own {
+			httpx.Error(w, http.StatusNotFound, "download not found")
+			return
+		}
+	}
 	st, err := h.tel.DashcamDownloadStatus(r.Context(), jobID)
 	if err != nil {
 		h.gatewayError(w, err)

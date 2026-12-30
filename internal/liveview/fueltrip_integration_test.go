@@ -5,6 +5,7 @@ package liveview
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,7 +64,7 @@ func TestFuelTripIntegration(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"points": points})
 	}))
 	defer tel.Close()
-	h := NewHandler(NewService(pool, telemetry.NewClient(tel.URL, "", 5*time.Second)))
+	h := NewHandler(NewService(pool, telemetry.NewClient(tel.URL, "", 5*time.Second).WithHotDays(10000)))
 	r := chi.NewRouter()
 	h.Routes(r)
 	h.IntegrationRoutes(r)
@@ -123,6 +124,46 @@ func TestFuelTripIntegration(t *testing.T) {
 			t.Errorf("%s: switches hid thefts %+v or refuels %+v", route, f.Thefts, f.Refuels)
 		}
 	})
+
+	// 38 L go in and 8 L are lost, at the price of the company.
+	dbtest.Exec(t, pool, other, `INSERT INTO company_sop_settings (tenant_id, fuel_price_per_litre) VALUES ($1, 9000)`, other)
+	t.Cleanup(func() { dbtest.Exec(t, pool, tid, `DELETE FROM fuel_prices WHERE fuel_type = 'liveview-test'`) })
+	dbtest.Exec(t, pool, tid, `INSERT INTO fuel_prices (fuel_type, price, effective_from) VALUES
+		('liveview-test', 7000, CURRENT_DATE - 1), ('liveview-test', 8000, CURRENT_DATE + 1)`)
+	for _, c := range []struct {
+		name, fuelType string
+		own            any
+		price          float64
+	}{
+		{"national price", "biosolar", nil, 6800},
+		{"another national price", "liveview-test", nil, 7000},
+		{"own price", "biosolar", 10000, 10000},
+	} {
+		dbtest.Exec(t, pool, tid, `UPDATE company_sop_settings SET fuel_type = $2, fuel_price_per_litre = $3 WHERE tenant_id = $1`, tid, c.fuelType, c.own)
+		both(tracked, 1, window, func(route string, w *httptest.ResponseRecorder) {
+			f := ok(route, w)
+			if r := f.Refuels[0]; r.PriceRp != c.price || r.CostRp != 38*c.price || f.Thefts[0].CostRp != 8*c.price {
+				t.Errorf("%s, %s: refuel %v at %v, theft %v, want price %v", route, c.name, r.CostRp, r.PriceRp, f.Thefts[0].CostRp, c.price)
+			}
+			// 5 minutes at the pump with the engine on, at 2.5 litres per hour.
+			if idle := math.Round(300 * 2.5 / 3600 * c.price); f.TheftLiters == nil || *f.TheftLiters != 8 || f.IdleCostRp == nil || *f.IdleCostRp != idle {
+				t.Errorf("%s, %s: want 8 litres stolen and idle cost %v, got %s", route, c.name, idle, w.Body)
+			}
+		})
+	}
+
+	for _, c := range []struct {
+		days  int
+		known bool
+	}{{7, true}, {8, false}} {
+		period := "?from=" + fuelStart.Format("2006-01-02T15:04:05Z") + "&to=" + fuelStart.AddDate(0, 0, c.days).Format("2006-01-02T15:04:05Z")
+		both(tracked, 1, period, func(route string, w *httptest.ResponseRecorder) {
+			f := ok(route, w)
+			if f.IdleHours == nil || (f.IdleCostRp != nil) != c.known {
+				t.Errorf("%s, %d days: idle hours and idle cost known = %v are wanted, got %s", route, c.days, c.known, w.Body)
+			}
+		})
+	}
 
 	before := calls.Load()
 	both(bare, 2, window, func(route string, w *httptest.ResponseRecorder) {

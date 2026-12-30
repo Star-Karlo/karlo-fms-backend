@@ -133,3 +133,65 @@ func confirmThefts(ts []TheftEvent, tr []fuelPt) []TheftEvent {
 	}
 	return out
 }
+
+// wholeThefts gives the falls of one standstill their full size as one theft.
+//
+// A theft of several falls is found only in part: a fall below the smallest
+// theft, or one just as the engine stops, is not a theft on its own. The size
+// is what the believed readings before and after lost, and never more than the
+// raw level fell while the truck stood there.
+func wholeThefts(ts []TheftEvent, raw, tr []fuelPt, stops []stopRun) []TheftEvent {
+	out := []TheftEvent{}
+	for i := 0; i < len(ts); {
+		t := ts[i]
+		s := sort.Search(len(stops), func(k int) bool { return !stops[k].finish.Before(t.Time) })
+		if s == len(stops) || stops[s].begin.After(t.Time) {
+			out = append(out, t)
+			i++
+			continue
+		}
+		biggest := t.Pct
+		for i++; i < len(ts) && !ts[i].Time.After(stops[s].finish) && ts[i].Time.Sub(t.EndTime) < samePlaceWindow; i++ {
+			t.EndTime, biggest = ts[i].Time, max(biggest, ts[i].Pct)
+		}
+		first := sort.Search(len(tr), func(k int) bool { return !tr[k].p.Time.Before(t.Time) })
+		last := sort.Search(len(tr), func(k int) bool { return !tr[k].p.Time.Before(t.EndTime) })
+		believed := tr[first-1].lvl - tr[last].lvl
+
+		// From the reading the truck arrived with to the lowest one at the stop.
+		from := sort.Search(len(raw), func(k int) bool { return !raw[k].p.Time.Before(stops[s].begin) })
+		from = max(from-1, 0)
+		high, low := raw[from].lvl, raw[from].lvl
+		for k := from; k < len(raw) && !raw[k].p.Time.After(stops[s].finish); k++ {
+			if raw[k].p.Time.Before(t.Time) {
+				high, low = max(high, raw[k].lvl), raw[k].lvl
+			} else {
+				low = min(low, raw[k].lvl)
+			}
+		}
+		t.Pct = round1(max(biggest, min(believed, high-low)))
+		out = append(out, t)
+	}
+	return out
+}
+
+// theftsOfAFill keeps the thefts that can explain why a climb is gone again:
+// the level stood for riseHoldMin before the first fall, so there was fuel to
+// take. A slosh comes back down sooner.
+func theftsOfAFill(ts []TheftEvent, raw []fuelPt) []TheftEvent {
+	var out []TheftEvent
+	for _, t := range ts {
+		k := sort.Search(len(raw), func(i int) bool { return !raw[i].p.Time.Before(t.Time) }) - 1
+		if k < 0 {
+			continue
+		}
+		stood := k
+		for stood > 0 && raw[stood-1].lvl >= raw[k].lvl-riseNoisePct {
+			stood--
+		}
+		if raw[k].p.Time.Sub(raw[stood].p.Time).Minutes() >= riseHoldMin {
+			out = append(out, t)
+		}
+	}
+	return out
+}

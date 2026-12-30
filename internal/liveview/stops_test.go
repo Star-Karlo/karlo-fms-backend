@@ -51,3 +51,29 @@ func TestStopClusters(t *testing.T) {
 		}
 	}
 }
+
+func TestStoodStill(t *testing.T) {
+	cases := []struct {
+		name string
+		pts  []TripPoint
+		want bool
+	}{
+		{"no points", nil, false},
+		{"one point", []TripPoint{at(0, 0)}, false},
+		{"parked, GPS drifts", []TripPoint{at(0, 0), at(10, 8), at(20, -6), at(30, 12)}, true},
+		{"parked, one point far off", []TripPoint{at(0, 0), at(10, 5), at(12, 300), at(14, 0), at(30, 5)}, true},
+		{"drives off at the end", []TripPoint{at(0, 0), at(30, 5), at(31, 700)}, false},
+		{"arrives after the start", []TripPoint{at(0, 900), at(1, 0), at(30, 5)}, false},
+		{"two places", []TripPoint{at(0, 0), at(30, 0), at(32, 800), at(60, 800)}, false},
+		{"driving", []TripPoint{at(0, 0), at(1, 700), at(2, 1400)}, false},
+	}
+	for _, c := range cases {
+		res := behaviorFromPoints(c.pts, 80, 120, func(float64, float64) string { return "" })
+		if res.StoodStill != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, res.StoodStill, c.want)
+		}
+		if len(res.Stops) != 0 {
+			t.Errorf("%s: a stop under the limit is listed", c.name)
+		}
+	}
+}

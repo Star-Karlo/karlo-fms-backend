@@ -245,6 +245,21 @@ definitions:
     - key
     - label
     type: object
+  alert.ChangedError:
+    properties:
+      alert:
+        $ref: '#/definitions/alert.DTO'
+      code:
+        enum:
+        - ALERT_CHANGED
+        type: string
+      error:
+        type: string
+    required:
+    - alert
+    - code
+    - error
+    type: object
   alert.CheckAllResult:
     properties:
       checked:
@@ -265,12 +280,21 @@ definitions:
       note:
         type: string
         x-nullable: true
+      seen:
+        allOf:
+        - $ref: '#/definitions/alert.SeenCheck'
+        description: Seen is the follow-up the caller had on the screen. Left out
+          = save over any other.
+        x-nullable: true
     required:
     - check_status
     type: object
   alert.DTO:
     properties:
       actual_value:
+        description: |-
+          ActualValue of an SOP event is minutes. It grows until the event ends when
+          the company sets its SOP from TMS.
         type: number
         x-nullable: true
       address:
@@ -316,10 +340,27 @@ definitions:
       driver_name:
         type: string
         x-nullable: true
+      ended_at:
+        type: string
+        x-nullable: true
       event_key:
         description: EventKey is the SOP event type of alert_code; nil for a code
           that has none.
         type: string
+        x-nullable: true
+      event_name:
+        description: EventName is the name of event_key on the screen; nil without
+          a key.
+        type: string
+        x-nullable: true
+      followed_up:
+        description: FollowedUp is false for an alert that was only marked as read.
+        type: boolean
+      gforce:
+        description: |-
+          Gforce is the peak of a harsh driving event in g. Nil when the device sent
+          none, for an archived alert, and in an answer about one alert.
+        type: number
         x-nullable: true
       id:
         type: integer
@@ -344,6 +385,10 @@ definitions:
       media_url:
         type: string
         x-nullable: true
+      name:
+        description: Name is alert_name in Indonesian; alert_name itself when the
+          code is unknown.
+        type: string
       name_en:
         type: string
       note:
@@ -356,6 +401,19 @@ definitions:
         type: string
         x-nullable: true
       source:
+        type: string
+        x-nullable: true
+      speed_kmh:
+        description: |-
+          SpeedKmh is the highest speed of an SOP overspeed so far, from one reading
+          a minute. Nil for an alert from before this was stored.
+        type: number
+        x-nullable: true
+      started_at:
+        description: |-
+          StartedAt and EndedAt are the period of an SOP event. While the event goes
+          on, EndedAt is the last reading that shows it. Nil for an alert without a
+          length and for one from before the start was stored.
         type: string
         x-nullable: true
       vehicle_id:
@@ -374,7 +432,11 @@ definitions:
     - device_source
     - driver_id
     - driver_name
+    - ended_at
     - event_key
+    - event_name
+    - followed_up
+    - gforce
     - id
     - lat
     - license_plate
@@ -382,11 +444,14 @@ definitions:
     - limit_value
     - lon
     - media_url
+    - name
     - name_en
     - note
     - occurred_at
     - severity
     - source
+    - speed_kmh
+    - started_at
     - vehicle_id
     type: object
   alert.DayCount:
@@ -452,6 +517,60 @@ definitions:
     - count
     - hour
     type: object
+  alert.OpenAlert:
+    properties:
+      event_key:
+        type: string
+      id:
+        type: integer
+      occurred_at:
+        type: string
+    required:
+    - event_key
+    - id
+    - occurred_at
+    type: object
+  alert.OpenResult:
+    properties:
+      vehicles:
+        description: only vehicles with an open alert, by vehicle id
+        items:
+          $ref: '#/definitions/alert.OpenVehicle'
+        type: array
+    required:
+    - vehicles
+    type: object
+  alert.OpenVehicle:
+    properties:
+      alerts:
+        description: newest first
+        items:
+          $ref: '#/definitions/alert.OpenAlert'
+        type: array
+      license_plate:
+        type: string
+      master_data_id:
+        description: the truck id in master data
+        type: string
+      vehicle_id:
+        type: integer
+    required:
+    - alerts
+    - license_plate
+    - master_data_id
+    - vehicle_id
+    type: object
+  alert.SearchPeriod:
+    properties:
+      from:
+        description: RFC3339
+        type: string
+      to:
+        description: RFC3339, after from; left out = still running
+        type: string
+    required:
+    - from
+    type: object
   alert.SearchRequest:
     properties:
       event_keys:
@@ -465,6 +584,11 @@ definitions:
         x-nullable: true
       offset:
         type: integer
+      on_order:
+        description: true = only alerts inside order_periods, false = only the others;
+          left out = all
+        type: boolean
+        x-nullable: true
       vehicles:
         description: 1-1000, each vehicle once
         items:
@@ -499,13 +623,24 @@ definitions:
   alert.SearchVehicle:
     properties:
       from:
-        description: RFC3339
+        description: RFC3339; left out = 00:00 WIB today
         type: string
+      order_periods:
+        description: OrderPeriods is when the vehicle was on an order or Empty Order.
+          Only on_order reads it.
+        items:
+          $ref: '#/definitions/alert.SearchPeriod'
+        type: array
       vehicle_id:
         type: integer
     required:
-    - from
     - vehicle_id
+    type: object
+  alert.SeenCheck:
+    properties:
+      checked_at:
+        type: string
+        x-nullable: true
     type: object
   alert.VehCount:
     properties:
@@ -1379,17 +1514,29 @@ definitions:
         type: string
         x-nullable: true
       id:
+        description: ID is unique within one kind.
         type: integer
       kind:
+        description: 'Kind: voice is a recorded message.'
         enum:
         - text
         - intercom
+        - voice
         type: string
       outcome:
+        description: |-
+          Outcome: ok means that the camera platform accepted the command. Nothing
+          reports that the sound was played or heard. waiting, expired and unknown
+          are for a voice only: it expires when the camera stays offline, and it is
+          unknown while the telemetry service, which knows if it still waits, does
+          not answer.
         enum:
         - ok
         - offline
         - failed
+        - waiting
+        - expired
+        - unknown
         type: string
       speak:
         type: boolean
@@ -1406,6 +1553,24 @@ definitions:
     - outcome
     - speak
     - text
+    type: object
+  dashcam.CommandList:
+    properties:
+      commands_known:
+        description: |-
+          CommandsKnown is false when the telemetry service did not answer: the
+          texts and calls are then missing from items.
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/dashcam.CommandDTO'
+        type: array
+      total:
+        type: integer
+    required:
+    - commands_known
+    - items
+    - total
     type: object
   dashcam.DTO:
     properties:
@@ -1431,6 +1596,11 @@ definitions:
         x-nullable: true
       online:
         type: boolean
+      online_known:
+        description: |-
+          OnlineKnown is false when the camera platform did not answer: `online` is
+          then false, but the camera may be on.
+        type: boolean
       vehicle_id:
         type: integer
         x-nullable: true
@@ -1448,6 +1618,7 @@ definitions:
     - is_demo
     - license_plate
     - online
+    - online_known
     - vehicle_id
     - vehicle_type
     - vss_device_id
@@ -1858,6 +2029,8 @@ definitions:
         type: string
       key:
         type: string
+      name:
+        type: string
       points:
         type: number
       scored:
@@ -1869,9 +2042,234 @@ definitions:
     - count
     - group
     - key
+    - name
     - points
     - scored
     - weight
+    type: object
+  drivingscore.Group:
+    properties:
+      count:
+        type: integer
+      key:
+        enum:
+        - driving
+        - dashcam
+        type: string
+      points:
+        type: number
+    required:
+    - count
+    - key
+    - points
+    type: object
+  drivingscore.Incident:
+    properties:
+      actual_value:
+        description: |-
+          ActualValue of an SOP event is minutes. It grows until the event ends when
+          the company sets its SOP from TMS.
+        type: number
+        x-nullable: true
+      address:
+        type: string
+        x-nullable: true
+      alarm_id:
+        description: AlarmID is the camera alarm behind the alert; its clips carry
+          the same id.
+        type: string
+        x-nullable: true
+      alert_code:
+        type: string
+        x-nullable: true
+      alert_name:
+        type: string
+        x-nullable: true
+      check_status:
+        enum:
+        - unchecked
+        - followed_up
+        - checked
+        - false_alert
+        type: string
+      checked_at:
+        type: string
+        x-nullable: true
+      checked_by:
+        description: 'Who last changed check_status: the FMS user id, nil for a TMS
+          user, who has none.'
+        type: integer
+        x-nullable: true
+      checked_by_name:
+        description: CheckedByName is their name when they did it; nil when it was
+          not known then.
+        type: string
+        x-nullable: true
+      device_source:
+        type: string
+        x-nullable: true
+      driver_id:
+        type: integer
+        x-nullable: true
+      driver_name:
+        type: string
+        x-nullable: true
+      ended_at:
+        type: string
+        x-nullable: true
+      event_key:
+        description: EventKey is the SOP event type of alert_code; nil for a code
+          that has none.
+        type: string
+        x-nullable: true
+      event_name:
+        description: EventName is the name of event_key on the screen; nil without
+          a key.
+        type: string
+        x-nullable: true
+      followed_up:
+        description: FollowedUp is false for an alert that was only marked as read.
+        type: boolean
+      gforce:
+        description: |-
+          Gforce is the peak of a harsh driving event in g. Nil when the device sent
+          none, for an archived alert, and in an answer about one alert.
+        type: number
+        x-nullable: true
+      id:
+        type: integer
+      lat:
+        type: number
+        x-nullable: true
+      license_plate:
+        type: string
+        x-nullable: true
+      limit_kmh:
+        description: |-
+          LimitKmh is the speed limit in force when an SOP overspeed was raised
+          (its limit_value holds minutes).
+        type: number
+        x-nullable: true
+      limit_value:
+        type: number
+        x-nullable: true
+      lon:
+        type: number
+        x-nullable: true
+      media_url:
+        type: string
+        x-nullable: true
+      name:
+        description: Name is alert_name in Indonesian; alert_name itself when the
+          code is unknown.
+        type: string
+      name_en:
+        type: string
+      note:
+        type: string
+        x-nullable: true
+      occurred_at:
+        type: string
+        x-nullable: true
+      points:
+        type: number
+      severity:
+        type: string
+        x-nullable: true
+      source:
+        type: string
+        x-nullable: true
+      speed_kmh:
+        description: |-
+          SpeedKmh is the highest speed of an SOP overspeed so far, from one reading
+          a minute. Nil for an alert from before this was stored.
+        type: number
+        x-nullable: true
+      started_at:
+        description: |-
+          StartedAt and EndedAt are the period of an SOP event. While the event goes
+          on, EndedAt is the last reading that shows it. Nil for an alert without a
+          length and for one from before the start was stored.
+        type: string
+        x-nullable: true
+      vehicle_id:
+        type: integer
+        x-nullable: true
+    required:
+    - actual_value
+    - address
+    - alarm_id
+    - alert_code
+    - alert_name
+    - check_status
+    - checked_at
+    - checked_by
+    - checked_by_name
+    - device_source
+    - driver_id
+    - driver_name
+    - ended_at
+    - event_key
+    - event_name
+    - followed_up
+    - gforce
+    - id
+    - lat
+    - license_plate
+    - limit_kmh
+    - limit_value
+    - lon
+    - media_url
+    - name
+    - name_en
+    - note
+    - occurred_at
+    - points
+    - severity
+    - source
+    - speed_kmh
+    - started_at
+    - vehicle_id
+    type: object
+  drivingscore.Order:
+    properties:
+      driver_master_data_id:
+        type: string
+      from:
+        type: string
+      to:
+        description: To is left out while the order runs.
+        type: string
+        x-nullable: true
+      vehicle_id:
+        type: integer
+    required:
+    - driver_master_data_id
+    - from
+    - vehicle_id
+    type: object
+  drivingscore.Request:
+    properties:
+      days:
+        enum:
+        - 7
+        - 30
+        type: integer
+      driver_master_data_id:
+        description: Driver is the master data id of the driver to score; left out
+          = the truck's current driver.
+        type: string
+      orders:
+        description: |-
+          Orders say who drove which truck for an order, at most 5000. A truck can be
+          sent many times; of two orders at one time the later start counts.
+        items:
+          $ref: '#/definitions/drivingscore.Order'
+        type: array
+      vehicle_id:
+        type: integer
+    required:
+    - vehicle_id
     type: object
   drivingscore.Score:
     properties:
@@ -1893,7 +2291,8 @@ definitions:
       driver:
         allOf:
         - $ref: '#/definitions/drivingscore.Driver'
-        description: Driver is nil when the truck has none; there is no score then.
+        description: Driver is nil when the truck has none and none was asked for;
+          there is no score then.
         x-nullable: true
       events:
         description: Events always holds the ten event types, in a fixed order.
@@ -1902,6 +2301,18 @@ definitions:
         type: array
       from:
         type: string
+      groups:
+        description: Groups are the totals of the events, always driving and then
+          dashcam.
+        items:
+          $ref: '#/definitions/drivingscore.Group'
+        type: array
+      incidents:
+        description: Incidents are the driver's alerts in the period, newest first.
+          Only in the POST answer.
+        items:
+          $ref: '#/definitions/drivingscore.Incident'
+        type: array
       license_plate:
         type: string
       period:
@@ -1915,19 +2326,73 @@ definitions:
         x-nullable: true
       to:
         type: string
+      trend:
+        allOf:
+        - $ref: '#/definitions/drivingscore.Trend'
+        description: Trend sums up Daily; left out unless days is sent, and without
+          a driver.
       vehicle_id:
         type: integer
+      vehicle_ids:
+        description: |-
+          VehicleIDs are the trucks with an alert saved with this driver in the time
+          read, also when another driver drove for an order. Only in the POST answer.
+        items:
+          type: integer
+        type: array
     required:
     - band
     - deduction
     - driver
     - events
     - from
+    - groups
     - license_plate
     - period
     - score
     - to
     - vehicle_id
+    type: object
+  drivingscore.Trend:
+    properties:
+      average:
+        description: Average is rounded to one decimal.
+        type: number
+      change:
+        description: |-
+          Change is the average of the second half of the days minus the average of
+          the first half, rounded to one decimal. Of 7 days the first 3 are the first half.
+        type: number
+      dashcam:
+        type: integer
+      driving:
+        type: integer
+      highest:
+        $ref: '#/definitions/drivingscore.TrendDay'
+      lowest:
+        $ref: '#/definitions/drivingscore.TrendDay'
+    required:
+    - average
+    - change
+    - dashcam
+    - driving
+    - highest
+    - lowest
+    type: object
+  drivingscore.TrendDay:
+    properties:
+      date:
+        description: Date is the last day with this score.
+        type: string
+      days:
+        description: Days is how many days have this score.
+        type: integer
+      score:
+        type: number
+    required:
+    - date
+    - days
+    - score
     type: object
   features.Def:
     properties:
@@ -2284,18 +2749,6 @@ definitions:
       items:
         items:
           $ref: '#/definitions/dashcam.ClipDTO'
-        type: array
-      total:
-        type: integer
-    required:
-    - items
-    - total
-    type: object
-  github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO:
-    properties:
-      items:
-        items:
-          $ref: '#/definitions/dashcam.CommandDTO'
         type: array
       total:
         type: integer
@@ -3071,6 +3524,14 @@ definitions:
       fuel_tank_liters:
         type: number
         x-nullable: true
+      gps_gaps:
+        description: |-
+          GPSGaps are the times without a GPS point for over 10 minutes, except
+          where the truck stood at one place. Left out for a period over 7 days,
+          whose points are sampled.
+        items:
+          $ref: '#/definitions/liveview.GPSGap'
+        type: array
       hull_no:
         description: HullNo is the truck's hull number (nomor lambung) as set on the
           vehicle. Null when none is set.
@@ -3085,6 +3546,12 @@ definitions:
         type: string
       overspeed_limit:
         type: number
+      stood_still:
+        description: |-
+          StoodStill is true when all GPS points of the period are one stop, however
+          short. Drift of the GPS around a parked truck does not count as moving:
+          distance_km is then 0, unless distance_source is "rollup".
+        type: boolean
       stops:
         items:
           $ref: '#/definitions/liveview.IdleStop'
@@ -3099,6 +3566,7 @@ definitions:
     - idle_threshold_min
     - license_plate
     - overspeed_limit
+    - stood_still
     - stops
     - summary
     type: object
@@ -3117,9 +3585,8 @@ definitions:
         description: |-
           How much of the track these figures were actually derived from.
 
-          The panel offers windows up to "custom", and the track is capped at
-          5,000 points however long the window is. Over a day that is 17-second
-          resolution and everything below is exact; over 52 days it is one point
+          Up to 7 days every GPS point is read and everything below is exact. A
+          longer window is capped at 5,000 points; over 52 days that is one point
           every 15 minutes, and walking THAT recovers about a quarter of the real
           distance while counting almost no harsh events — silently, with the
           same confident tiles. These fields are what let the answer say so.
@@ -3223,6 +3690,14 @@ definitions:
       fuel_tank_liters:
         type: number
         x-nullable: true
+      gps_gaps:
+        description: |-
+          GPSGaps are the times without a GPS point for over 10 minutes, except
+          where the truck stood at one place. Left out for a period over 7 days,
+          whose points are sampled.
+        items:
+          $ref: '#/definitions/liveview.GPSGap'
+        type: array
       hull_no:
         description: HullNo is the truck's hull number (nomor lambung) as set on the
           vehicle. Null when none is set.
@@ -3237,6 +3712,12 @@ definitions:
         type: string
       overspeed_limit:
         type: number
+      stood_still:
+        description: |-
+          StoodStill is true when all GPS points of the period are one stop, however
+          short. Drift of the GPS around a parked truck does not count as moving:
+          distance_km is then 0, unless distance_source is "rollup".
+        type: boolean
       stops:
         items:
           $ref: '#/definitions/liveview.IdleStop'
@@ -3251,6 +3732,7 @@ definitions:
     - idle_threshold_min
     - license_plate
     - overspeed_limit
+    - stood_still
     - stops
     - summary
     type: object
@@ -3614,6 +4096,55 @@ definitions:
     - to
     - vehicles
     type: object
+  liveview.FuelEvents:
+    properties:
+      checked_at:
+        type: string
+        x-nullable: true
+      counted_since:
+        description: |-
+          CountedSince is where the list of this vehicle starts, CheckedAt when its
+          GPS was last read. Both null: not read yet, or it has no fuel sensor.
+        type: string
+        x-nullable: true
+      from:
+        type: string
+      refuel_cost_rp:
+        type: number
+        x-nullable: true
+      refuel_liters:
+        description: Null without a tank size.
+        type: number
+        x-nullable: true
+      refuels:
+        description: Newest first.
+        items:
+          $ref: '#/definitions/liveview.RefuelEvent'
+        type: array
+      theft_cost_rp:
+        type: number
+        x-nullable: true
+      theft_liters:
+        type: number
+        x-nullable: true
+      thefts:
+        items:
+          $ref: '#/definitions/liveview.TheftEvent'
+        type: array
+      to:
+        type: string
+    required:
+    - checked_at
+    - counted_since
+    - from
+    - refuel_cost_rp
+    - refuel_liters
+    - refuels
+    - theft_cost_rp
+    - theft_liters
+    - thefts
+    - to
+    type: object
   liveview.FuelTrip:
     properties:
       cost_basis:
@@ -3640,6 +4171,15 @@ definitions:
         description: Operating time over the window, from ignition + speed per fix.
         type: number
         x-nullable: true
+      estimated_cost_rp:
+        type: number
+        x-nullable: true
+      estimated_liters:
+        description: |-
+          What the distance would take at the set km/L, for a vehicle that sent no
+          fuel reading in the period. An estimate: idling is not in it.
+        type: number
+        x-nullable: true
       fuel_end_pct:
         type: number
         x-nullable: true
@@ -3651,6 +4191,13 @@ definitions:
         description: points that carried a fuel level
         type: integer
       fuel_start_pct:
+        type: number
+        x-nullable: true
+      idle_cost_rp:
+        description: |-
+          Idle time at the idle litres per hour of the SOP. Null when no GPS point
+          says whether the engine was on, and for a period over 7 days, which is
+          worked out from only some of its GPS points. 0 when the truck did not idle.
         type: number
         x-nullable: true
       idle_hours:
@@ -3673,6 +4220,10 @@ definitions:
         type: string
       points:
         type: integer
+      refuel_cost_rp:
+        description: all refuels together
+        type: number
+        x-nullable: true
       refuel_events:
         type: integer
       refuel_liters:
@@ -3688,6 +4239,10 @@ definitions:
         type: array
       tank_liters:
         description: from the vehicle record
+        type: number
+        x-nullable: true
+      theft_liters:
+        description: Null without a tank size, or when the gauge could not be read.
         type: number
         x-nullable: true
       thefts:
@@ -3711,26 +4266,80 @@ definitions:
     - cost_rp
     - distance_km
     - engine_hours
+    - estimated_cost_rp
+    - estimated_liters
     - fuel_end_pct
     - fuel_ratio_kmpl
     - fuel_readings
     - fuel_start_pct
+    - idle_cost_rp
     - idle_hours
     - kmpl_actual
     - kmpl_configured
     - moving_hours
     - points
+    - refuel_cost_rp
     - refuel_events
     - refuel_liters
     - refuel_pct
     - refuels
     - tank_liters
+    - theft_liters
     - thefts
     - used_liters
     - used_pct
     type: object
+  liveview.GPSGap:
+    properties:
+      after:
+        $ref: '#/definitions/liveview.GapPlace'
+      before:
+        allOf:
+        - $ref: '#/definitions/liveview.GapPlace'
+        description: |-
+          Before and After are the last place seen before the gap and the first one
+          after it. Left out at the start and the end of the period.
+      end_time:
+        type: string
+      maybe_parked:
+        description: |-
+          MaybeParked is true for a gap at the start or end of the period when the
+          engine was off, or not known, at the GPS point next to it and no point
+          outside the period says where the truck was.
+        type: boolean
+      start_time:
+        type: string
+    required:
+    - end_time
+    - start_time
+    type: object
+  liveview.GapPlace:
+    properties:
+      address:
+        type: string
+      lat:
+        type: number
+      lon:
+        type: number
+    required:
+    - lat
+    - lon
+    type: object
   liveview.IdleStop:
     properties:
+      address:
+        description: |-
+          Address is the street and district most GPS points of the stop carry.
+          Left out when none carries one.
+        type: string
+      cut_end:
+        type: boolean
+      cut_start:
+        description: |-
+          CutStart and CutEnd say that the truck already stood there at the first
+          GPS point of the period, or still at the last one. StartTime, EndTime and
+          DwellMin stay inside the period.
+        type: boolean
       dwell_min:
         description: DwellMin is how long the vehicle stood there, in minutes.
         type: number
@@ -3745,6 +4354,13 @@ definitions:
         x-nullable: true
       place:
         description: Place is the geofence's name for a loading stop.
+        type: string
+      real_end_time:
+        type: string
+      real_start_time:
+        description: |-
+          RealStart and RealEnd are when a cut stop really began and ended. Only
+          with stop_edges, and left out when that is not known.
         type: string
       reason:
         description: |-
@@ -3844,6 +4460,11 @@ definitions:
       lat:
         type: number
         x-nullable: true
+      level_after_pct:
+        type: number
+      level_before_pct:
+        description: The tank level just before and just after the refuel.
+        type: number
       liters:
         description: tank × pct
         type: number
@@ -3854,7 +4475,7 @@ definitions:
         description: level rise
         type: number
       price_rp:
-        description: Rp/L applied (regional)
+        description: Rp/L applied (the company's)
         type: number
       province:
         type: string
@@ -3864,6 +4485,8 @@ definitions:
     - address
     - cost_rp
     - lat
+    - level_after_pct
+    - level_before_pct
     - liters
     - lon
     - pct
@@ -3949,6 +4572,53 @@ definitions:
     - points_in
     - provider
     - straight_line_km
+    type: object
+  liveview.SpeedLine:
+    properties:
+      addresses:
+        description: Addresses has an entry only where the address changes.
+        items:
+          $ref: '#/definitions/liveview.SpeedLineAddress'
+        type: array
+      coordinates:
+        description: Coordinates are [lon, lat].
+        items:
+          items:
+            type: number
+          type: array
+        type: array
+      speeds:
+        description: Speeds are km/h, null when the point has no speed.
+        items:
+          type: number
+        type: array
+      times:
+        description: Times are Unix seconds.
+        items:
+          type: integer
+        type: array
+      total_points:
+        description: TotalPoints is the number of GPS points before thinning.
+        type: integer
+    required:
+    - addresses
+    - coordinates
+    - speeds
+    - times
+    - total_points
+    type: object
+  liveview.SpeedLineAddress:
+    properties:
+      address:
+        type: string
+      from:
+        description: |-
+          From is the index of the first point with this address. It holds until
+          the next entry.
+        type: integer
+    required:
+    - address
+    - from
     type: object
   liveview.SummaryRequest:
     properties:
@@ -4086,6 +4756,11 @@ definitions:
       cost_rp:
         description: liters × price (value lost)
         type: number
+      end_time:
+        description: |-
+          EndTime is when the last fall of it was read; the same as time for a
+          single fall.
+        type: string
       is_mock:
         description: demo/sample event, not real telemetry
         type: boolean
@@ -4122,6 +4797,158 @@ definitions:
     required:
     - id
     - imei
+    type: object
+  liveview.Trip:
+    properties:
+      distance_km:
+        description: |-
+          DistanceKm is measured along roads and includes GPSOffKm. Left out with
+          fewer than two GPS points, and with the flag partialMatch.
+        type: number
+      flags:
+        description: |-
+          Flags says why a figure is missing. partialMatch: the roads were matched
+          only partly or not at all, so there is no distance and no km per litre.
+        items:
+          type: string
+        type: array
+      from:
+        type: string
+      fuel_basis:
+        description: |-
+          FuelBasis says where FuelUsedLiters comes from: the tank level, the fuel
+          rate of the engine, or an estimate from the distance and the km per litre
+          set on the vehicle. An estimate has no KmPerLiter.
+        enum:
+        - sensor
+        - obd_rate
+        - estimate
+        type: string
+      fuel_used_liters:
+        description: |-
+          FuelUsedLiters is left out without a tank size (a tank level sensor needs
+          it), when the tank balance is below zero, and for a vehicle without a fuel
+          sensor that has no km per litre set.
+        type: number
+      gps_off_km:
+        description: GPSOffKm is the road across the GPS silences over 10 minutes.
+        type: number
+      gps_off_longest_s:
+        type: integer
+      gps_off_total_s:
+        description: |-
+          GPSOffTotalS and GPSOffLongestS count every silence over 10 minutes, the
+          start and the end of the period included.
+        type: integer
+      idle_lph:
+        description: |-
+          IdleLph is the fuel an idling engine burns in litres per hour, from the
+          company's SOP.
+        type: number
+      idle_s:
+        description: |-
+          IdleS is engine on and standing still, MovingS engine on and driving.
+          Left out when no GPS point says whether the engine is on.
+        type: integer
+      km_per_liter:
+        type: number
+      line:
+        description: |-
+          Line is the path on the roads as [lon, lat], or the GPS points when the
+          roads could not be matched.
+        items:
+          items:
+            type: number
+          type: array
+        type: array
+      moving_s:
+        type: integer
+      overspeed:
+        description: |-
+          Overspeed has one entry for each GPS point above the speed limit of the
+          company's SOP.
+        items:
+          $ref: '#/definitions/liveview.BehaviorEvent'
+        type: array
+      piece_starts:
+        description: |-
+          PieceStarts are the indexes in Line where a new piece starts: the line
+          from the point before it was not seen.
+        items:
+          type: integer
+        type: array
+      refuels:
+        description: Refuels and Thefts are left out when the tank level could not
+          be read.
+        items:
+          $ref: '#/definitions/liveview.TripFuelEvent'
+        type: array
+      speed_line:
+        allOf:
+        - $ref: '#/definitions/liveview.SpeedLine'
+        description: |-
+          SpeedLine is the path through the GPS points themselves, with the time,
+          speed and address of each point. It does not follow the roads.
+      stops:
+        description: Stops are at least as long as the stop limit of the company's
+          SOP.
+        items:
+          $ref: '#/definitions/liveview.IdleStop'
+        type: array
+      thefts:
+        items:
+          $ref: '#/definitions/liveview.TripFuelEvent'
+        type: array
+      to:
+        type: string
+    required:
+    - flags
+    - from
+    - gps_off_longest_s
+    - gps_off_total_s
+    - idle_lph
+    - line
+    - overspeed
+    - piece_starts
+    - speed_line
+    - stops
+    - to
+    type: object
+  liveview.TripFuelEvent:
+    properties:
+      address:
+        type: string
+      end_time:
+        description: EndTime is when the last fall of a theft was read. A refuel does
+          not have it.
+        type: string
+      lat:
+        type: number
+        x-nullable: true
+      level_after_pct:
+        type: number
+      level_before_pct:
+        description: |-
+          LevelBeforePct and LevelAfterPct are the tank level around a refuel. A
+          theft does not have them.
+        type: number
+      liters:
+        description: Liters is left out when the vehicle has no tank size.
+        type: number
+      lon:
+        type: number
+        x-nullable: true
+      pct:
+        description: Pct is how much the tank level rose (refuel) or fell (theft).
+        type: number
+      time:
+        type: string
+    required:
+    - address
+    - lat
+    - lon
+    - pct
+    - time
     type: object
   liveview.TripPoint:
     properties:
@@ -5801,6 +6628,9 @@ definitions:
         type: string
       key:
         type: string
+      name:
+        readOnly: true
+        type: string
       recording_s:
         description: RecordingS is the evidence clip's length; nil for a driving event.
         type: integer
@@ -5815,6 +6645,7 @@ definitions:
     - active
     - group
     - key
+    - name
     - recording_s
     - scope
     - scored
@@ -5825,6 +6656,9 @@ definitions:
       active:
         type: boolean
       key:
+        type: string
+      name:
+        description: Name is accepted because the GET returns it, and not stored.
         type: string
       recording_s:
         description: Recording may be null only for a driving event; a dashcam event
@@ -7608,8 +8442,10 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Stores who did it and when, and answers with the whole alert. Needs
-        an FMS operator, or the TMS permission `dispatch.incident.followUp`.
+      description: 'Stores who did it and when, and answers with the whole alert.
+        With `seen`, a follow-up that another person saved since then is kept: 409
+        ALERT_CHANGED with the alert as it is now. Needs an FMS operator, or the TMS
+        permission `dispatch.incident.followUp`.'
       parameters:
       - description: alert id
         in: path
@@ -7647,6 +8483,10 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/alert.ChangedError'
         "500":
           description: Internal Server Error
           schema:
@@ -7684,6 +8524,112 @@ paths:
       summary: Alert analytics for the Safety dashboard
       tags:
       - alerts
+  /v1/alerts/open:
+    get:
+      description: 'For matching alerts with orders: only id, event type and time,
+        and no pages. Leaves out what `followed_up` marks as true, what the company''s
+        SOP does not count, alerts of a vehicle that is not in master data, and archived
+        alerts.'
+      parameters:
+      - description: RFC3339, included
+        in: query
+        name: since
+        required: true
+        type: string
+      - collectionFormat: multi
+        description: SOP event types; left out = all of them
+        in: query
+        items:
+          type: string
+        name: event_key
+        type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/alert.OpenResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: All alerts nobody followed up, per vehicle
+      tags:
+      - alerts
+  /v1/alerts/open/details:
+    get:
+      description: Newest first. An alert that is not the company's, or that was followed
+        up, is left out.
+      parameters:
+      - collectionFormat: multi
+        description: 1 to 100 alert ids
+        in: query
+        items:
+          type: integer
+        name: id
+        required: true
+        type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/alert.DTO'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: The full form of some open alerts
+      tags:
+      - alerts
   /v1/alerts/search:
     post:
       consumes:
@@ -7692,8 +8638,12 @@ paths:
         a query string. `items` is one page, newest first; `total`, `by_event_key`
         and `by_vehicle` cover all pages. The company''s SOP always applies: an event
         type that is switched off, or whose scope leaves the vehicle out, is neither
-        listed nor counted. A vehicle that isn''t the company''s is ignored. Covers
-        alerts still in the database, not archived ones.'
+        listed nor counted. An alert counts from the `from` of its vehicle on, or
+        from 00:00 WIB today without one, also when nobody followed it up. `on_order`
+        keeps only the alerts that happened inside `order_periods`, or only the others,
+        in the list and in every count; a period that starts before `from` does not
+        bring in earlier alerts. A vehicle that isn''t the company''s is ignored.
+        Covers alerts still in the database, not archived ones.'
       parameters:
       - description: vehicles, event types and page
         in: body
@@ -8227,13 +9177,14 @@ paths:
       description: 'Saves only the fields sent and answers with the full settings.
         Needs an FMS admin, or the TMS permission for each part sent: `sop.sensor.update`
         for `sensors`, `fuel_theft_min_l`, `door_min_min` and `temp_max_c`; `sop.driving.update`
-        for the driving limits, `events` and `score_period`. The other fields are
-        for FMS admins only. A save carries the version it was loaded with, in `If-Match`
-        or else in the body''s `updated_at`; when someone saved in between it answers
-        412 and nothing is saved. The first save with `If-Match` switches the SOP
-        on. A save with `events` also sends the recording lengths to the dashcams:
-        to all of them when a dashcam event''s `recording_s`, `active` or `scope`
-        changed, otherwise only to those `recording-status` lists in `not_received`.
+        for the driving limits, `events` and `score_period`. `order.allowance.configure`
+        for `custom_fuel_price`. The other fields are for FMS admins only. A save
+        carries the version it was loaded with, in `If-Match` or else in the body''s
+        `updated_at`; when someone saved in between it answers 412 and nothing is
+        saved. The first save with `If-Match` switches the SOP on, except one with
+        only `custom_fuel_price`. A save with `events` also sends the recording lengths
+        to the dashcams: to all of them when a dashcam event''s `recording_s`, `active`
+        or `scope` changed, otherwise only to those `recording-status` lists in `not_received`.
         The save succeeds when the dashcam service cannot be reached.'
       parameters:
       - description: ETag from the last read
@@ -8403,6 +9354,8 @@ paths:
       - dashboard
   /v1/dashcam-voice-templates:
     get:
+      description: Needs an FMS operator, or the TMS permission `dispatch.incident.read`
+        or `dispatch.incident.followUp`.
       produces:
       - application/json
       responses:
@@ -8410,6 +9363,12 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_VoiceTemplate'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: Internal Server Error
           schema:
@@ -8506,6 +9465,8 @@ paths:
       - dashcams
   /v1/dashcams:
     get:
+      description: 'Answers also when the camera platform does not: `online_known`
+        is then false for every camera, and channels are the ones stored at linking.'
       produces:
       - application/json
       responses:
@@ -8611,9 +9572,13 @@ paths:
       - dashcams
   /v1/dashcams/{id}/commands:
     get:
-      description: Newest first, taken from the camera's last 200 commands of any
-        kind. `outcome` is ok when the camera accepted it. `actor_name` is null for
-        a command that was not sent from FMS or TMS.
+      description: 'Newest first. Recorded messages (`voice`) of the last 30 days;
+        texts and calls from the camera''s last 200 commands of any kind. Only those
+        of the caller''s company: a command whose company is not known is left out.
+        `outcome` is ok when the camera accepted it. `actor_name` is null when the
+        name was not known. When the telemetry service does not answer, `commands_known`
+        is false and only the recorded messages are listed. Needs an FMS operator,
+        or the TMS permission `dispatch.incident.read` or `dispatch.incident.followUp`.'
       parameters:
       - description: dashcam id
         in: path
@@ -8630,7 +9595,13 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-dashcam_CommandDTO'
+            $ref: '#/definitions/dashcam.CommandList'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "404":
           description: Not Found
           schema:
@@ -8639,12 +9610,6 @@ paths:
             type: object
         "500":
           description: Internal Server Error
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "502":
-          description: Bad Gateway
           schema:
             additionalProperties:
               type: string
@@ -9453,6 +10418,51 @@ paths:
       security:
       - BearerAuth: []
       summary: Driving score of a truck's current driver
+      tags:
+      - drivers
+    post:
+      consumes:
+      - application/json
+      description: Reads only; a POST because the list of orders is too long for a
+        query string. Scores as the GET does, but from the start to the end of an
+        order an alert on its truck belongs to the driver of that order, not to the
+        driver paired with the truck. Every other alert keeps the driver it was saved
+        with. Saved alerts do not change.
+      parameters:
+      - description: truck, driver and who drove for which order
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/drivingscore.Request'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/drivingscore.Score'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Driving score of the driver of an order
       tags:
       - drivers
   /v1/features/registry:
@@ -10384,6 +11394,170 @@ paths:
               type: string
             type: object
       summary: External vehicle analytics by IMEI (history + calculations)
+      tags:
+      - integration
+  /v1/integration/vehicles/{imei}/trip:
+    get:
+      description: Distance on roads with GPS silences filled, engine idle and moving
+        time, fuel used, the line, stops, overspeed points, refuels and suspected
+        fuel thefts of the tracker IMEI, all from the same GPS points. The IMEI is
+        looked up in the caller's account only. The period is at most 7 days and must
+        lie in telemetry's hot history (from midnight UTC, 7 days ago by default);
+        an older one answers 400 PERIOD_TOO_OLD. A figure that could not be measured
+        is left out, never 0. Stops and overspeed use the limits of the company's
+        SOP. Accepts a per-tenant API token or a user login.
+      parameters:
+      - description: tracker IMEI
+        in: path
+        name: imei
+        required: true
+        type: string
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/liveview.Trip'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: The figures and map points of a trip, from one GPS read
+      tags:
+      - integration
+    post:
+      consumes:
+      - application/json
+      description: The same answer as GET on this path, worked out from the points
+        in the body. Reads no GPS and stores nothing, so the period may be older than
+        the hot history and up to 30 days long. The body is a gzip JSON array of points
+        as telemetry's /v1/history returns them, in time order, from at most 12 hours
+        before the period (the fuel rules use those) to its end. At most 8 MB compressed,
+        64 MB of JSON, 400,000 points and 16 KB of metadata in one point; more is
+        a 413. The IMEI must be a tracker of the caller's account, fitted or not,
+        and not a demo copy. Without a vehicle or a tank size there are no litres.
+        Accepts a per-tenant API token or a user login.
+      parameters:
+      - description: tracker IMEI
+        in: path
+        name: imei
+        required: true
+        type: string
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC3339, e.g. 2026-11-01T00:00:00+07:00; no timezone is read
+          as WIB
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: gzip
+        enum:
+        - gzip
+        in: header
+        name: Content-Encoding
+        required: true
+        type: string
+      - description: 'GPS points in time order, as the tracking service returns them:
+          time, lat, lon, speed, ignition, jalan, kecamatan, kota, provinsi, metadata'
+        in: body
+        name: points
+        required: true
+        schema:
+          items:
+            type: object
+          type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/liveview.Trip'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "415":
+          description: Unsupported Media Type
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: The figures and map points of a trip, from GPS points the caller sends
       tags:
       - integration
   /v1/live-view:
@@ -12102,6 +13276,12 @@ paths:
         in: query
         name: idle_threshold
         type: number
+      - description: 'also look up to 12 hours outside the period: when a stop cut
+          by it really began and ended, and whether a GPS gap at its start or end
+          was only parking; costs at most 2 short GPS reads and never reads the archive'
+        in: query
+        name: stop_edges
+        type: boolean
       produces:
       - application/json
       responses:
@@ -12109,6 +13289,19 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/liveview.BehaviorResult'
+        "502":
+          description: the tracking service did not answer
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: the GPS read took longer than 55 seconds, as an old period
+            can
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Per-vehicle driving behavior (overspeed + harsh accel/brake) from GPS
@@ -12148,6 +13341,52 @@ paths:
       summary: Harsh-driving events for a trip (accelerometer)
       tags:
       - live-view
+  /v1/vehicles/{vehicle_id}/fuel-events:
+    get:
+      description: Read from the database, no GPS is read. A background job saves
+        them about every 6 hours, so the newest can be missing until checked_at moves.
+        The list starts at counted_since, also when more days are asked. Costs use
+        the fuel price in force for the company today.
+      parameters:
+      - description: vehicle id
+        in: path
+        name: vehicle_id
+        required: true
+        type: integer
+      - description: 1 to 35, default 30
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/liveview.FuelEvents'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Refuels and suspected fuel thefts of the last days
+      tags:
+      - live-view
   /v1/vehicles/{vehicle_id}/fuel-trip:
     get:
       description: 'Distance travelled (GPS) + fuel-level sensor drops → litres used,
@@ -12155,7 +13394,9 @@ paths:
         once the truck drives is a sensor fault: it is neither a theft nor, on the
         way up, a refuel. A suspected theft is therefore listed only after the truck
         has driven again. Falls back to a note when the vehicle has no fuel sensor
-        or the level did not move.'
+        or the level did not move. Every cost uses the fuel price in force for the
+        company today (its own SOP price, or the national one), also for an older
+        period.'
       parameters:
       - description: vehicle id
         in: path
@@ -12201,6 +13442,12 @@ paths:
             type: object
         "502":
           description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: Gateway Timeout
           schema:
             additionalProperties:
               type: string
@@ -12251,6 +13498,19 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_TripPoint'
+        "502":
+          description: the tracking service did not answer
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: the GPS read took longer than 55 seconds, as an old period
+            can
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Vehicle historical track (trip history)
@@ -12301,8 +13561,20 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "503":
           description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: Gateway Timeout
           schema:
             additionalProperties:
               type: string
@@ -12625,6 +13897,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Driving behaviour for a window, addressed by nomor polisi
@@ -12777,6 +14055,12 @@ paths:
             $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_TripPoint'
         "404":
           description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
           schema:
             additionalProperties:
               type: string

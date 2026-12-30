@@ -3,6 +3,8 @@ package liveview
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/karlo/fms-backend/internal/sop"
 )
 
 // Telemetry stores "Fuel Level (CAN)": null when the gauge cannot be believed.
@@ -36,5 +38,10 @@ func TestASloshBetweenNullsIsNotARefuel(t *testing.T) {
 	tank := 300.0
 	for _, r := range refuelsFromRises(ps, levelSeries(ps, &tank), &tank) {
 		t.Errorf("booked %v points at %s", r.Pct, r.Time)
+	}
+	out := &FuelTrip{TankLiters: &tank}
+	fuelFromPoints(out, "IMEI", ps, ps[0].Time, ps[len(ps)-1].Time, sop.Settings{FuelTheftMinL: 5}, sensorOnly)
+	if len(out.Refuels) != 0 {
+		t.Errorf("the fall back was taken for a theft of a fill: %+v", out.Refuels)
 	}
 }

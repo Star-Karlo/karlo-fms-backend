@@ -7,8 +7,15 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/karlo/fms-backend/internal/platform/db"
+	"github.com/karlo/fms-backend/internal/platform/httpx"
+	"github.com/karlo/fms-backend/internal/store"
 )
 
 const (
@@ -22,7 +29,11 @@ func (f fixture) search(starts map[int64]time.Time, rest string) SearchResult {
 	f.t.Helper()
 	var vs []SearchVehicle
 	for id, from := range starts {
-		vs = append(vs, SearchVehicle{VehicleID: id, From: from.Format(time.RFC3339Nano)})
+		v := SearchVehicle{VehicleID: id}
+		if !from.IsZero() {
+			v.From = from.Format(time.RFC3339Nano)
+		}
+		vs = append(vs, v)
 	}
 	list, _ := json.Marshal(vs)
 	w := f.do(f.tms(), http.MethodPost, "/v1/alerts/search", `{"vehicles":`+string(list)+rest+`}`)
@@ -139,6 +150,93 @@ func TestSearchIgnoresAnotherCompanysTruck(t *testing.T) {
 		w := f.do(c, http.MethodPost, target, body)
 		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || res.Total != want {
 			t.Fatalf("%s asking for another account: %d %s, want %d", role, w.Code, w.Body, want)
+		}
+	}
+}
+
+func TestSearchWithoutAStartCountsFromMidnight(t *testing.T) {
+	f := newFixture(t)
+	a, midnight := f.truck("B 3 C", "", "", nil), httpx.Midnight(time.Now())
+	f.alert(a, "SOP_OVERSPEED", midnight.Add(-time.Second))
+	first := f.alert(a, "SOP_OVERSPEED", midnight)
+	if res := f.search(map[int64]time.Time{a: {}}, ""); ids(res.Items) != ids([]DTO{{ID: first}}) || res.Total != 1 {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestListPagesOfEventsAtTheSameSecond(t *testing.T) {
+	f := newFixture(t)
+	a, at := f.truck("B 4 D", "", "", nil), time.Now().Truncate(time.Second)
+	for range 1200 {
+		f.alert(a, "SOP_OVERSPEED", at)
+	}
+	seen := map[int64]bool{}
+	err := db.Tx(t.Context(), f.pool, f.tenant, func(tx pgx.Tx) error {
+		for off := int32(0); off < 1200; off += 500 {
+			rows, err := store.New(tx).ListAlerts(t.Context(), store.ListAlertsParams{Lim: 500, Off: off})
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				seen[r.ID] = true
+			}
+		}
+		return nil
+	})
+	if err != nil || len(seen) != 1200 {
+		t.Fatalf("%d different events, %v", len(seen), err)
+	}
+}
+
+func TestSearchLeavesOutOpenAlertsBeforeTheStart(t *testing.T) {
+	f := newFixture(t)
+	a, start := f.truck("B 4 D", "", "", nil), httpx.Midnight(time.Now()).Add(10*time.Hour)
+	f.alert(a, "SOP_OVERSPEED", start.Add(-2*time.Hour)) // open, of the order before this one on the same day
+	open := f.alert(a, "SOP_OVERSPEED", start)
+	handled := f.alert(a, "SOP_OVERSPEED", start.Add(time.Hour))
+	f.id(`UPDATE alerts SET check_status = 'followed_up', note = 'Driver ditelepon' WHERE tenant_id = $1 AND id = $2 RETURNING id`, handled)
+
+	early := start.Add(-3 * time.Hour).Format(time.RFC3339)
+	for name, rest := range map[string]string{
+		"no period":                   `}]`,
+		"a period that starts before": fmt.Sprintf(`,"order_periods":[{"from":%q}]}]`, early),
+		"only on that order":          fmt.Sprintf(`,"order_periods":[{"from":%q}]}],"on_order":true`, early),
+	} {
+		w := f.do(f.tms(), http.MethodPost, "/v1/alerts/search", fmt.Sprintf(`{"vehicles":[{"vehicle_id":%d,"from":%q%s}`, a, start.Format(time.RFC3339), rest))
+		var res SearchResult
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		if ids(res.Items) != ids([]DTO{{ID: handled}, {ID: open}}) || res.Total != 2 || res.ByEventKey["overspeed"] != 2 {
+			t.Errorf("%s: got %d %s, want %d and %d", name, w.Code, w.Body, handled, open)
+		}
+	}
+}
+
+func TestSearchTellsAlertsOnAnOrderApart(t *testing.T) {
+	f := newFixture(t)
+	a, b, midnight := f.truck("B 5 E", "", "", nil), f.truck("B 6 F", "", "", nil), httpx.Midnight(time.Now())
+	at := func(h int) time.Time { return midnight.Add(time.Duration(h) * time.Hour) }
+	yesterday := at(-4).Format(time.RFC3339)
+	first := f.alert(a, "SOP_OVERSPEED", at(-4))
+	atTheEnd := f.alert(a, "SOP_OVERSPEED", at(2))
+	between := f.alert(a, "SOP_LONG_STOP", at(3))
+	second := f.alert(a, "SOP_LONG_STOP", at(5))
+	free := f.alert(b, "SOP_LONG_STOP", at(1))
+
+	for want, ids := range map[string][]int64{
+		``:                  {second, between, atTheEnd, free, first},
+		`,"on_order":true`:  {second, first},
+		`,"on_order":false`: {between, atTheEnd, free},
+	} {
+		w := f.do(f.tms(), http.MethodPost, "/v1/alerts/search", fmt.Sprintf(`{"vehicles":[{"vehicle_id":%d,"from":%q,"order_periods":[{"from":%q,"to":%q},{"from":%q}]},{"vehicle_id":%d}]%s}`,
+			a, yesterday, yesterday, at(2).Format(time.RFC3339), at(4).Format(time.RFC3339), b, want))
+		var res SearchResult
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		got := []int64{}
+		for _, i := range res.Items {
+			got = append(got, i.ID)
+		}
+		if !slices.Equal(got, ids) || res.Total != int64(len(ids)) {
+			t.Errorf("%q: got %v (total %d), want %v", want, got, res.Total, ids)
 		}
 	}
 }

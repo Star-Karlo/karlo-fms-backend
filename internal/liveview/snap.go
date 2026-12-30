@@ -100,7 +100,9 @@ type SnappedHistory struct {
 //	@Param			to			query		string	true	"RFC3339 end; no timezone is read as WIB"
 //	@Success		200			{object}	liveview.SnappedHistory
 //	@Failure		400			{object}	map[string]string
+//	@Failure		502			{object}	map[string]string
 //	@Failure		503			{object}	map[string]string
+//	@Failure		504			{object}	map[string]string
 //	@Router			/v1/vehicles/{vehicle_id}/history/snapped [get]
 func (h *Handler) snapHistory(w http.ResponseWriter, r *http.Request) {
 	if h.matcher == nil {
@@ -130,7 +132,7 @@ func (h *Handler) snapHistory(w http.ResponseWriter, r *http.Request) {
 	// matcher splits the trace into consecutive chunks instead.
 	points, err := h.svc.History(r.Context(), auth.EffectiveTenant(r), vehicleID, from, to, 0)
 	if err != nil {
-		httpx.Error(w, http.StatusBadGateway, err.Error())
+		httpx.Error(w, historyStatus(err, http.StatusGatewayTimeout), err.Error())
 		return
 	}
 
@@ -200,12 +202,12 @@ func (h *Handler) snapDeviceHistory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "to must be after from")
 		return
 	}
-	points, err := h.svc.trackerHistory(r.Context(), imei, from, to, 0, historyFields)
+	positions, err := h.svc.tel.History(r.Context(), imei, from, to, historyFields, 0)
 	if err != nil {
 		httpx.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	m, err := v.MatchFillingSilences(r.Context(), tracePoints(points), from, to)
+	m, err := v.MatchFillingSilences(r.Context(), tracePoints(trackerPoints(positions)), from, to)
 	if err != nil {
 		httpx.Error(w, http.StatusBadGateway, err.Error())
 		return

@@ -29,7 +29,7 @@ func FilterTeleports(pos []Position) []Position {
 		if lastLat != nil {
 			dt := p.Time.Sub(lastT).Hours()
 			if dt > 0 {
-				if distKm(*lastLat, *lastLon, *p.Lat, *p.Lon)/dt > maxPlausibleKmh {
+				if DistKm(*lastLat, *lastLon, *p.Lat, *p.Lon)/dt > maxPlausibleKmh {
 					continue // teleport — drop the fix
 				}
 			}
@@ -40,7 +40,7 @@ func FilterTeleports(pos []Position) []Position {
 	return out
 }
 
-func distKm(lat1, lon1, lat2, lon2 float64) float64 {
+func DistKm(lat1, lon1, lat2, lon2 float64) float64 {
 	const R = 6371.0
 	dLat := (lat2 - lat1) * math.Pi / 180
 	dLon := (lon2 - lon1) * math.Pi / 180

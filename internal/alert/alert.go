@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -24,44 +25,73 @@ import (
 
 // DTO is the JSON shape of an alert (with joined plate/driver + taxonomy label).
 type DTO struct {
-	ID           int64      `json:"id"`
-	VehicleID    *int64     `json:"vehicle_id" extensions:"x-nullable"`
-	LicensePlate *string    `json:"license_plate" extensions:"x-nullable"`
-	DriverID     *int64     `json:"driver_id" extensions:"x-nullable"`
-	DriverName   *string    `json:"driver_name" extensions:"x-nullable"`
-	Source       *string    `json:"source" extensions:"x-nullable"`
-	DeviceSource *string    `json:"device_source" extensions:"x-nullable"`
-	AlertCode    *string    `json:"alert_code" extensions:"x-nullable"`
-	AlertName    *string    `json:"alert_name" extensions:"x-nullable"`
-	NameEN       string     `json:"name_en"`
-	Severity     *string    `json:"severity" extensions:"x-nullable"`
-	OccurredAt   *time.Time `json:"occurred_at" extensions:"x-nullable"`
-	ActualValue  *float64   `json:"actual_value" extensions:"x-nullable"`
-	LimitValue   *float64   `json:"limit_value" extensions:"x-nullable"`
-	Lat          *float64   `json:"lat" extensions:"x-nullable"`
-	Lon          *float64   `json:"lon" extensions:"x-nullable"`
-	MediaURL     *string    `json:"media_url" extensions:"x-nullable"`
-	Address      *string    `json:"address" extensions:"x-nullable"`
-	CheckStatus  string     `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
-	Note         *string    `json:"note" extensions:"x-nullable"`
-	CheckedAt    *time.Time `json:"checked_at" extensions:"x-nullable"`
+	ID           int64   `json:"id"`
+	VehicleID    *int64  `json:"vehicle_id" extensions:"x-nullable"`
+	LicensePlate *string `json:"license_plate" extensions:"x-nullable"`
+	DriverID     *int64  `json:"driver_id" extensions:"x-nullable"`
+	DriverName   *string `json:"driver_name" extensions:"x-nullable"`
+	Source       *string `json:"source" extensions:"x-nullable"`
+	DeviceSource *string `json:"device_source" extensions:"x-nullable"`
+	AlertCode    *string `json:"alert_code" extensions:"x-nullable"`
+	AlertName    *string `json:"alert_name" extensions:"x-nullable"`
+	NameEN       string  `json:"name_en"`
+	// Name is alert_name in Indonesian; alert_name itself when the code is unknown.
+	Name       string     `json:"name"`
+	Severity   *string    `json:"severity" extensions:"x-nullable"`
+	OccurredAt *time.Time `json:"occurred_at" extensions:"x-nullable"`
+	// ActualValue of an SOP event is minutes. It grows until the event ends when
+	// the company sets its SOP from TMS.
+	ActualValue *float64 `json:"actual_value" extensions:"x-nullable"`
+	LimitValue  *float64 `json:"limit_value" extensions:"x-nullable"`
+	Lat         *float64 `json:"lat" extensions:"x-nullable"`
+	Lon         *float64 `json:"lon" extensions:"x-nullable"`
+	MediaURL    *string  `json:"media_url" extensions:"x-nullable"`
+	Address     *string  `json:"address" extensions:"x-nullable"`
+	CheckStatus string   `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"`
+	Note        *string  `json:"note" extensions:"x-nullable"`
+	// FollowedUp is false for an alert that was only marked as read.
+	FollowedUp bool       `json:"followed_up"`
+	CheckedAt  *time.Time `json:"checked_at" extensions:"x-nullable"`
 	// Who last changed check_status: the FMS user id, nil for a TMS user, who has none.
 	CheckedBy *int64 `json:"checked_by" extensions:"x-nullable"`
 	// CheckedByName is their name when they did it; nil when it was not known then.
 	CheckedByName *string `json:"checked_by_name" extensions:"x-nullable"`
 	// EventKey is the SOP event type of alert_code; nil for a code that has none.
 	EventKey *string `json:"event_key" extensions:"x-nullable"`
+	// EventName is the name of event_key on the screen; nil without a key.
+	EventName *string `json:"event_name" extensions:"x-nullable"`
 	// AlarmID is the camera alarm behind the alert; its clips carry the same id.
 	AlarmID *string `json:"alarm_id" extensions:"x-nullable"`
 	// LimitKmh is the speed limit in force when an SOP overspeed was raised
 	// (its limit_value holds minutes).
 	LimitKmh *float64 `json:"limit_kmh" extensions:"x-nullable"`
+	// SpeedKmh is the highest speed of an SOP overspeed so far, from one reading
+	// a minute. Nil for an alert from before this was stored.
+	SpeedKmh *float64 `json:"speed_kmh" extensions:"x-nullable"`
+	// StartedAt and EndedAt are the period of an SOP event. While the event goes
+	// on, EndedAt is the last reading that shows it. Nil for an alert without a
+	// length and for one from before the start was stored.
+	StartedAt *time.Time `json:"started_at" extensions:"x-nullable"`
+	EndedAt   *time.Time `json:"ended_at" extensions:"x-nullable"`
+	// Gforce is the peak of a harsh driving event in g. Nil when the device sent
+	// none, for an archived alert, and in an answer about one alert.
+	Gforce *float64 `json:"gforce" extensions:"x-nullable"`
 }
 
 // Payload is what an alert stores beside its columns.
 type Payload struct {
-	AlarmID  *string  `json:"alarm_id,omitempty" validate:"optional"`
-	LimitKmh *float64 `json:"limit_kmh,omitempty" validate:"optional"`
+	AlarmID   *string    `json:"alarm_id,omitempty" validate:"optional"`
+	LimitKmh  *float64   `json:"limit_kmh,omitempty" validate:"optional"`
+	SpeedKmh  *float64   `json:"speed_kmh,omitempty" validate:"optional"`
+	StartedAt *time.Time `json:"started_at,omitempty" validate:"optional"`
+}
+
+func (p Payload) period(minutes *float64) (start, end *time.Time) {
+	if p.StartedAt == nil || minutes == nil {
+		return nil, nil
+	}
+	to := p.StartedAt.Add(time.Duration(*minutes * float64(time.Minute)))
+	return p.StartedAt, &to
 }
 
 // JSON is the stored form.
@@ -102,6 +132,58 @@ type Detail struct {
 type CheckRequest struct {
 	CheckStatus string  `json:"check_status" enums:"unchecked,followed_up,checked,false_alert"` // unchecked (open) | followed_up | checked (resolved) | false_alert
 	Note        *string `json:"note" validate:"optional" extensions:"x-nullable"`
+	// Seen is the follow-up the caller had on the screen. Left out = save over any other.
+	Seen *SeenCheck `json:"seen" validate:"optional" extensions:"x-nullable"`
+}
+
+// SeenCheck names a follow-up by its time, nil for none.
+type SeenCheck struct {
+	CheckedAt *time.Time `json:"checked_at" validate:"optional" extensions:"x-nullable"`
+}
+
+// ChangedError refuses a follow-up because another one was saved first.
+type ChangedError struct {
+	Error string `json:"error"`
+	Code  string `json:"code" enums:"ALERT_CHANGED"`
+	Alert DTO    `json:"alert"`
+}
+
+func eventName(code *string) *string {
+	key := sop.EventKey(code)
+	if key == nil {
+		return nil
+	}
+	name := sop.EventName(*key)
+	return &name
+}
+
+// nameID keeps what follows the type in the stored name, such as "(0.55 g)".
+func nameID(code, stored *string) string {
+	s := ""
+	if stored != nil {
+		s = *stored
+	}
+	if code == nil {
+		return s
+	}
+	t, ok := Lookup(*code)
+	if !ok {
+		return s
+	}
+	if value, ok := strings.CutPrefix(s, t.NameEN); ok {
+		return t.Name + value
+	}
+	return t.Name
+}
+
+func followedUp(status string, note *string) bool {
+	switch status {
+	case "unchecked":
+		return false
+	case "checked":
+		return note != nil && strings.TrimSpace(*note) != ""
+	}
+	return true
 }
 
 func nameEN(code *string) string {
@@ -114,29 +196,34 @@ func nameEN(code *string) string {
 	return ""
 }
 
-func fromList(a store.ListAlertsRow) DTO {
+// FromList is the JSON form of a row with its plate and driver name.
+func FromList(a store.ListAlertsRow) DTO {
 	p := readPayload(a.Payload)
+	start, end := p.period(conv.NumF(a.ActualValue))
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
 		DriverID: a.DriverID, DriverName: a.DriverName, Source: a.Source, DeviceSource: a.DeviceSource,
-		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Severity: a.Severity,
+		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Name: nameID(a.AlertCode, a.AlertName), Severity: a.Severity,
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
-		CheckStatus: a.CheckStatus, Note: a.Note, CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
-		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
+		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
+		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
+		StartedAt: start, EndedAt: end,
 	}
 }
 
 func fromGet(a store.GetAlertRow) DTO {
 	p := readPayload(a.Payload)
+	start, end := p.period(conv.NumF(a.ActualValue))
 	return DTO{
 		ID: a.ID, VehicleID: a.VehicleID, LicensePlate: a.LicensePlate,
 		DriverID: a.DriverID, DriverName: a.DriverName, Source: a.Source, DeviceSource: a.DeviceSource,
-		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Severity: a.Severity,
+		AlertCode: a.AlertCode, AlertName: a.AlertName, NameEN: nameEN(a.AlertCode), Name: nameID(a.AlertCode, a.AlertName), Severity: a.Severity,
 		OccurredAt: conv.Time(a.OccurredAt), ActualValue: conv.NumF(a.ActualValue), LimitValue: conv.NumF(a.LimitValue),
 		Lat: a.Lat, Lon: a.Lon, MediaURL: a.MediaUrl, Address: a.Address,
-		CheckStatus: a.CheckStatus, Note: a.Note, CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
-		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh,
+		CheckStatus: a.CheckStatus, Note: a.Note, FollowedUp: followedUp(a.CheckStatus, a.Note), CheckedAt: conv.Time(a.CheckedAt), CheckedBy: a.CheckedBy,
+		CheckedByName: a.CheckedByName, EventKey: sop.EventKey(a.AlertCode), EventName: eventName(a.AlertCode), AlarmID: p.AlarmID, LimitKmh: p.LimitKmh, SpeedKmh: p.SpeedKmh,
+		StartedAt: start, EndedAt: end,
 	}
 }
 
@@ -170,6 +257,8 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/alerts/summary", h.summary)
 	r.Get("/v1/alerts", h.list)
 	r.Post("/v1/alerts/search", h.search)
+	r.Get("/v1/alerts/open", h.open)
+	r.Get("/v1/alerts/open/details", h.openDetails)
 	r.Get("/v1/alerts/{id}", h.get)
 	r.Patch("/v1/alerts/{id}/check", h.check)
 	r.Group(func(mr chi.Router) {
@@ -458,7 +547,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			}
 			items = make([]DTO, 0, len(rows))
 			for _, a := range rows {
-				items = append(items, fromList(a))
+				items = append(items, FromList(a))
+			}
+			if err := addGforce(r.Context(), tx, items); err != nil {
+				return err
 			}
 			total, err = st.CountAlerts(r.Context(), countParams)
 			return err
@@ -508,9 +600,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 				return e
 			}
 			for _, a := range rows {
-				items = append(items, fromList(a))
+				items = append(items, FromList(a))
 			}
-			return nil
+			return addGforce(r.Context(), tx, items)
 		}); err != nil {
 			httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
 			return
@@ -613,7 +705,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 // check godoc
 //
 //	@Summary		Set an alert's lifecycle status (unchecked=open / followed_up / checked=resolved / false_alert)
-//	@Description	Stores who did it and when, and answers with the whole alert. Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.
+//	@Description	Stores who did it and when, and answers with the whole alert. With `seen`, a follow-up that another person saved since then is kept: 409 ALERT_CHANGED with the alert as it is now. Needs an FMS operator, or the TMS permission `dispatch.incident.followUp`.
 //	@Tags			alerts
 //	@Security		BearerAuth
 //	@Accept			json
@@ -624,6 +716,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 //	@Failure		400		{object}	map[string]string
 //	@Failure		403		{object}	map[string]string
 //	@Failure		404		{object}	map[string]string
+//	@Failure		409		{object}	alert.ChangedError
 //	@Failure		500		{object}	map[string]string
 //	@Router			/v1/alerts/{id}/check [patch]
 func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
@@ -648,14 +741,22 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	by, byName := h.caller(r.Context())
+	p := store.UpdateAlertCheckParams{ID: id, CheckStatus: req.CheckStatus, Note: req.Note, CheckedBy: by, CheckedByName: byName}
+	if req.Seen != nil {
+		p.OnlySeen = true
+		if req.Seen.CheckedAt != nil {
+			p.SeenAt = pgtype.Timestamptz{Time: *req.Seen.CheckedAt, Valid: true}
+		}
+	}
 	var dto DTO
+	changed := false
 	err = db.Tx(r.Context(), h.pool, auth.TenantID(r.Context()), func(tx pgx.Tx) error {
 		q := store.New(tx)
-		if _, err := q.UpdateAlertCheck(r.Context(), store.UpdateAlertCheckParams{
-			ID: id, CheckStatus: req.CheckStatus, Note: req.Note, CheckedBy: by, CheckedByName: byName,
-		}); err != nil {
+		n, err := q.UpdateAlertCheck(r.Context(), p)
+		if err != nil {
 			return err
 		}
+		changed = n == 0
 		a, err := q.GetAlert(r.Context(), id)
 		dto = fromGet(a)
 		return err
@@ -666,6 +767,10 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", err.Error())
+		return
+	}
+	if changed {
+		httpx.JSON(w, http.StatusConflict, ChangedError{"another person followed up this alert", "ALERT_CHANGED", dto})
 		return
 	}
 	httpx.JSON(w, http.StatusOK, dto)
