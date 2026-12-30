@@ -105,13 +105,14 @@ func (h *Handler) resolvePlate(w http.ResponseWriter, r *http.Request) (int64, b
 //	@Param			source		query		string	false	"tracker | camera | both"
 //	@Success		200	{object}	httpx.List[liveview.TripPoint]
 //	@Failure		404	{object}	map[string]string
+//	@Failure		502	{object}	map[string]string
 //	@Router			/v1/vehicles/by-plate/{plate}/history [get]
 func (h *Handler) historyByPlate(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.resolvePlate(w, r)
 	if !ok {
 		return
 	}
-	h.historyFor(w, r, id)
+	h.historyFor(w, r, id, http.StatusBadGateway)
 }
 
 // liveByPlate godoc
@@ -151,13 +152,14 @@ func (h *Handler) liveByPlate(w http.ResponseWriter, r *http.Request) {
 //	@Param			idle_threshold	query		number	false	"minutes a stop must exceed to count as idle (default 120)"
 //	@Success		200	{object}	liveview.BehaviorResult
 //	@Failure		404	{object}	map[string]string
+//	@Failure		502	{object}	map[string]string
 //	@Router			/v1/vehicles/by-plate/{plate}/behavior [get]
 func (h *Handler) behaviorByPlate(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.resolvePlate(w, r)
 	if !ok {
 		return
 	}
-	h.behaviorFor(w, r, id)
+	h.behaviorFor(w, r, id, http.StatusBadGateway)
 }
 
 // fuelTripByPlate godoc
@@ -181,7 +183,7 @@ func (h *Handler) fuelTripByPlate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.fuelTripFor(w, r, id)
+	h.fuelTripFor(w, r, id, http.StatusBadGateway)
 }
 
 // drivingEventsByPlate godoc

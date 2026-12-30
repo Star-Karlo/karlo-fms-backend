@@ -943,12 +943,12 @@ func (h *Handler) behavior(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid vehicle_id")
 		return
 	}
-	h.behaviorFor(w, r, id)
+	h.behaviorFor(w, r, id, http.StatusGatewayTimeout)
 }
 
 // behaviorFor is the body of the behaviour endpoint, shared with the by-plate
 // route so the two cannot drift apart in their parameters or their output.
-func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) {
+func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64, slow int) {
 	q := r.URL.Query()
 	from, to, err := httpx.ParseRange(q)
 	if err != nil {
@@ -963,7 +963,7 @@ func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) 
 		return err
 	})
 	if err != nil {
-		httpx.Error(w, historyStatus(err), "history unavailable: "+err.Error())
+		httpx.Error(w, historyStatus(err, slow), "history unavailable: "+err.Error())
 		return
 	}
 	if q.Get("stop_edges") == "true" {
@@ -973,10 +973,10 @@ func (h *Handler) behaviorFor(w http.ResponseWriter, r *http.Request, id int64) 
 }
 
 // historyStatus tells a read that ran out of time, usually one of the archive,
-// from a tracking service that is down.
-func historyStatus(err error) int {
+// from a tracking service that is down. The routes for API keys pass 502 as slow.
+func historyStatus(err error, slow int) int {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return http.StatusGatewayTimeout
+		return slow
 	}
 	return http.StatusBadGateway
 }
@@ -1527,6 +1527,8 @@ func (s *Service) cameraHistory(ctx context.Context, deviceID string, from, to t
 //	@Param		limit		query		number	false	"overspeed limit km/h for the over_limit flag (default 60)"
 //	@Param		source		query		string	false	"tracker | camera | both (default: tracker if fitted, else camera)"
 //	@Success	200	{object}	httpx.List[liveview.TripPoint]
+//	@Failure	502	{object}	map[string]string	"the tracking service did not answer"
+//	@Failure	504	{object}	map[string]string	"the GPS read took longer than 55 seconds, as an old period can"
 //	@Router		/v1/vehicles/{vehicle_id}/history [get]
 func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "vehicle_id"), 10, 64)
@@ -1534,12 +1536,12 @@ func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid vehicle_id")
 		return
 	}
-	h.historyFor(w, r, id)
+	h.historyFor(w, r, id, http.StatusGatewayTimeout)
 }
 
 // historyFor is the body of the history endpoint, shared with the by-plate
 // route so the two cannot drift apart in their parameters or their output.
-func (h *Handler) historyFor(w http.ResponseWriter, r *http.Request, id int64) {
+func (h *Handler) historyFor(w http.ResponseWriter, r *http.Request, id int64, slow int) {
 	q := r.URL.Query()
 	from, to, err := httpx.ParseRange(q)
 	if err != nil {
@@ -1570,7 +1572,7 @@ func (h *Handler) historyFor(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	points, err := h.svc.HistoryFrom(r.Context(), auth.EffectiveTenant(r), id, from, to, maxPoints, src)
 	if err != nil {
-		httpx.Error(w, historyStatus(err), "history unavailable: "+err.Error())
+		httpx.Error(w, historyStatus(err, slow), "history unavailable: "+err.Error())
 		return
 	}
 	// Annotate each point with an overspeed flag and its stop dwell.

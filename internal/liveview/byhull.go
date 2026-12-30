@@ -126,5 +126,5 @@ func (h *Handler) behaviorByHull(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.behaviorFor(w, r, id)
+	h.behaviorFor(w, r, id, http.StatusBadGateway)
 }

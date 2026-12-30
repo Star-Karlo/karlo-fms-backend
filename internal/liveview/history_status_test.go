@@ -19,13 +19,13 @@ func TestHistoryStatus(t *testing.T) {
 		}
 		return err
 	}
-	if got := historyStatus(read(slow.URL)); got != http.StatusGatewayTimeout {
+	if got := historyStatus(read(slow.URL), http.StatusGatewayTimeout); got != http.StatusGatewayTimeout {
 		t.Errorf("a read that ran out of time: %d, want 504", got)
 	}
-	if got := historyStatus(read("http://127.0.0.1:1")); got != http.StatusBadGateway {
+	if got := historyStatus(read("http://127.0.0.1:1"), http.StatusGatewayTimeout); got != http.StatusBadGateway {
 		t.Errorf("a service that is down: %d, want 502", got)
 	}
-	if got := historyStatus(context.Canceled); got != http.StatusBadGateway {
+	if got := historyStatus(context.Canceled, http.StatusGatewayTimeout); got != http.StatusBadGateway {
 		t.Errorf("another error: %d, want 502", got)
 	}
 }

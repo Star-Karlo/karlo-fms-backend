@@ -13507,6 +13507,19 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_TripPoint'
+        "502":
+          description: the tracking service did not answer
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: the GPS read took longer than 55 seconds, as an old period
+            can
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Vehicle historical track (trip history)
@@ -13553,6 +13566,12 @@ paths:
             $ref: '#/definitions/liveview.SnappedHistory'
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
           schema:
             additionalProperties:
               type: string
@@ -13887,6 +13906,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       security:
       - BearerAuth: []
       summary: Driving behaviour for a window, addressed by nomor polisi
@@ -14039,6 +14064,12 @@ paths:
             $ref: '#/definitions/github_com_karlo_fms-backend_internal_platform_httpx.List-liveview_TripPoint'
         "404":
           description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "502":
+          description: Bad Gateway
           schema:
             additionalProperties:
               type: string

@@ -621,12 +621,13 @@ func (h *Handler) fuelTrip(w http.ResponseWriter, r *http.Request) {
 		httpx.InvalidQuery(w, &httpx.ParamError{Param: "vehicle_id", Msg: "invalid vehicle_id"})
 		return
 	}
-	h.fuelTripFor(w, r, id)
+	h.fuelTripFor(w, r, id, http.StatusGatewayTimeout)
 }
 
 // fuelTripFor is the body of the endpoint, shared with the by-plate route so the
-// two cannot drift apart in their parameters or their output.
-func (h *Handler) fuelTripFor(w http.ResponseWriter, r *http.Request, id int64) {
+// two cannot drift apart in their parameters or their output. slow is the status
+// of a read that ran out of time.
+func (h *Handler) fuelTripFor(w http.ResponseWriter, r *http.Request, id int64, slow int) {
 	q := r.URL.Query()
 	from, to, err := httpx.ParseRange(q)
 	if err != nil {
@@ -644,7 +645,7 @@ func (h *Handler) fuelTripFor(w http.ResponseWriter, r *http.Request, id int64) 
 	case errors.Is(err, errVehicleNotFound):
 		httpx.ErrorCode(w, http.StatusNotFound, "VEHICLE_NOT_FOUND", "", err.Error())
 	case errors.Is(err, errTelemetry):
-		httpx.ErrorCode(w, historyStatus(err), "TELEMETRY_UNAVAILABLE", "", "fuel trip unavailable: "+err.Error())
+		httpx.ErrorCode(w, historyStatus(err, slow), "TELEMETRY_UNAVAILABLE", "", "fuel trip unavailable: "+err.Error())
 	default:
 		httpx.ErrorCode(w, http.StatusInternalServerError, "INTERNAL_ERROR", "", "fuel trip failed: "+err.Error())
 	}
