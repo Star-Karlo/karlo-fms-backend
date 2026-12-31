@@ -41,6 +41,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -245,6 +246,10 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			incoming = append(incoming, v.ID)
 		}
 	}
+	gone, err := s.gone(ctx, c, incoming)
+	if err != nil {
+		return r, err
+	}
 
 	err = db.Tx(ctx, s.pool, c.ID, func(tx pgx.Tx) error {
 		// Serialise against telemetrysync, which writes the same rows in an
@@ -272,9 +277,18 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 		// and this would double the table.
 		//
 		// Clearing the id lets the plate adopt the row again, which is what
-		// should have happened. A vehicle genuinely removed upstream keeps its
-		// pairing here — it is simply absent from `incoming` and gets archived
-		// by the sweep, which is the intended path.
+		// should have happened. A row in `gone` that no plate adopts again was
+		// removed upstream, and step 4 archives it.
+		goneRows, err := tx.Query(ctx, `
+			SELECT id FROM vehicles WHERE tenant_id = $1 AND master_data_id = ANY($2::text[])`,
+			c.ID, gone)
+		if err != nil {
+			return err
+		}
+		removed, err := pgx.CollectRows(goneRows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
 		relCt, err := tx.Exec(ctx, `
 			UPDATE vehicles SET master_data_id = NULL
 			 WHERE tenant_id = $1
@@ -292,6 +306,7 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 		r.Released = int(relCt.RowsAffected())
 
 		live := make([]string, 0, len(vehicles))
+		skipped := []string{}
 
 		saveTruck := func(tx pgx.Tx, v mdclient.Vehicle, plate string) error {
 			// 1. Adopt by normalised plate, ONCE. Every vehicle the migration
@@ -601,6 +616,7 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 			if db.IsDataError(err) {
 				r = before
 				r.Skipped++
+				skipped = append(skipped, plate)
 				log.Printf("vehiclesync: %s (tenant %d): truck %s skipped: %v", c.Name, c.ID, v.ID, err)
 				continue
 			}
@@ -612,17 +628,22 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 		// 4. Anything this company has here, already paired with master data,
 		//    that master data no longer lists as live. Archived, never deleted.
 		//
-		//    Restricted to rows carrying a master_data_id on purpose: a vehicle
+		//    A removed row counts too, unless a truck with its plate was skipped
+		//    above: then the row may be that truck's.
+		//
+		//    Any other row needs a master_data_id on purpose: a vehicle
 		//    that has never been paired might simply not have been reached by
 		//    step 1 yet, and archiving those would take out the whole fleet on
 		//    the first run against a company whose plates do not match.
 		ct, err := tx.Exec(ctx, `
 			UPDATE vehicles SET status = 'archive', updated_at = now()
 			 WHERE tenant_id = $1
-			   AND master_data_id IS NOT NULL
-			   AND NOT (master_data_id = ANY($2::text[]))
-			   AND status <> 'archive'`,
-			c.ID, live)
+			   AND status <> 'archive'
+			   AND ((master_data_id IS NOT NULL AND NOT (master_data_id = ANY($2::text[])))
+			     OR (id = ANY($3::bigint[]) AND master_data_id IS NULL
+			         AND upper(regexp_replace(license_plate, '[^A-Za-z0-9]', '', 'g')) NOT IN (
+			             SELECT upper(regexp_replace(p, '[^A-Za-z0-9]', '', 'g')) FROM unnest($4::text[]) p)))`,
+			c.ID, live, removed, skipped)
 		if err != nil {
 			return err
 		}
@@ -630,4 +651,32 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 		return nil
 	})
 	return r, err
+}
+
+// gone returns the linked ids master data no longer has. An id missing from the
+// list is checked against a second read: the first is paged, and a truck can be
+// linked or another one deleted while it runs.
+func (s *Syncer) gone(ctx context.Context, c tenantdir.Tenant, incoming []string) ([]string, error) {
+	var missing []string
+	err := db.Tx(ctx, s.pool, c.ID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT master_data_id FROM vehicles
+			 WHERE tenant_id = $1 AND master_data_id IS NOT NULL AND NOT (master_data_id = ANY($2::text[]))`,
+			c.ID, incoming)
+		if err != nil {
+			return err
+		}
+		missing, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if err != nil || len(missing) == 0 {
+		return nil, err
+	}
+	again, err := s.md.ListVehicles(ctx, c.CompanyID)
+	if err != nil || len(again) == 0 {
+		return nil, err
+	}
+	return slices.DeleteFunc(missing, func(id string) bool {
+		return slices.ContainsFunc(again, func(v mdclient.Vehicle) bool { return v.ID == id && !v.Deleted })
+	}), nil
 }

@@ -37,10 +37,17 @@ type fakeMasterData struct {
 	mdv1.UnimplementedMasterDataServiceServer
 	truck  *mdv1.Truck
 	others []*mdv1.Truck
+	// unread is left out of the next list only, as a page that shifted does.
+	unread string
 }
 
 func (f *fakeMasterData) ListTrucks(context.Context, *mdv1.ListTrucksRequest) (*mdv1.ListTrucksResponse, error) {
-	return &mdv1.ListTrucksResponse{Trucks: append([]*mdv1.Truck{f.truck}, f.others...)}, nil
+	trucks := append([]*mdv1.Truck{f.truck}, f.others...)
+	if f.unread != "" {
+		trucks = slices.DeleteFunc(trucks, func(t *mdv1.Truck) bool { return t.Id == f.unread })
+		f.unread = ""
+	}
+	return &mdv1.ListTrucksResponse{Trucks: trucks}, nil
 }
 
 func serve(t *testing.T, register func(*grpc.Server)) string {
