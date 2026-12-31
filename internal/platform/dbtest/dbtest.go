@@ -68,6 +68,9 @@ func Tenant(t *testing.T, pool *db.Pool, name string) int64 {
 					return err
 				}
 			}
+			if _, err := tx.Exec(ctx, `DELETE FROM employees`); err != nil {
+				return err
+			}
 			_, err := tx.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, id)
 			return err
 		})

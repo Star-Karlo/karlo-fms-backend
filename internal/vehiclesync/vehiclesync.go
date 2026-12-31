@@ -162,10 +162,10 @@ type Result struct {
 
 // Once reconciles every FMS company's fleet.
 //
-// One transaction PER COMPANY, not one for everything. A customer whose fleet
-// trips a constraint should cost that customer's refresh and nothing else —
-// with a single transaction, one bad row anywhere would roll back the whole
-// platform's projection and the next tick would do it again.
+// One transaction PER COMPANY, not one for everything, so a customer whose
+// pass fails costs that customer's refresh and nothing else. Inside it, a truck
+// whose data the database refuses is skipped and logged: without that, one
+// impossible length would block its company's fleet on every tick.
 func (s *Syncer) Once(ctx context.Context) error {
 	companies, err := s.dir.List(ctx)
 	if err != nil {
@@ -293,27 +293,21 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 
 		live := make([]string, 0, len(vehicles))
 
-		for _, v := range vehicles {
-			plate := strings.TrimSpace(v.LicensePlate)
-			if v.Deleted {
-				continue // handled by the archive sweep below
-			}
-			if plate == "" {
-				r.Skipped++
-				continue
-			}
-			live = append(live, v.ID)
-
+		saveTruck := func(tx pgx.Tx, v mdclient.Vehicle, plate string) error {
 			// 1. Adopt by normalised plate, ONCE. Every vehicle the migration
 			//    moved already exists here; this is what pairs the two without
 			//    a second import. Only rows not yet claimed by another
 			//    ObjectId are eligible.
 			ct, err := tx.Exec(ctx, `
 				UPDATE vehicles SET master_data_id = $1, updated_at = now()
-				 WHERE tenant_id = $2
-				   AND master_data_id IS NULL
-				   AND upper(regexp_replace(license_plate, '[^A-Za-z0-9]', '', 'g'))
-				     = upper(regexp_replace($3,            '[^A-Za-z0-9]', '', 'g'))`,
+				 WHERE id = (SELECT id FROM vehicles
+				              WHERE tenant_id = $2
+				                AND master_data_id IS NULL
+				                AND upper(regexp_replace(license_plate, '[^A-Za-z0-9]', '', 'g'))
+				                  = upper(regexp_replace($3,            '[^A-Za-z0-9]', '', 'g'))
+				              ORDER BY status = 'archive', tracker_id IS NULL, id
+				              LIMIT 1)
+				   AND NOT EXISTS (SELECT 1 FROM vehicles w WHERE w.master_data_id = $1)`,
 				v.ID, c.ID, plate)
 			if err != nil {
 				return fmt.Errorf("link by plate: %w", err)
@@ -564,6 +558,33 @@ func (s *Syncer) company(ctx context.Context, c tenantdir.Tenant) (Result, error
 				return fmt.Errorf("archive or restore: %w", err)
 			}
 			r.Paired += int(ct.RowsAffected())
+			return nil
+		}
+
+		for _, v := range vehicles {
+			plate := strings.TrimSpace(v.LicensePlate)
+			if v.Deleted {
+				continue // handled by the archive sweep below
+			}
+			if plate == "" {
+				r.Skipped++
+				continue
+			}
+			live = append(live, v.ID) // before saving: a skipped truck must not be archived below
+
+			// One savepoint per truck: a value FMS's constraints refuse costs
+			// that truck its refresh, not the whole company.
+			before := r
+			err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return saveTruck(tx, v, plate) })
+			if db.IsDataError(err) {
+				r = before
+				r.Skipped++
+				log.Printf("vehiclesync: %s (tenant %d): truck %s skipped: %v", c.Name, c.ID, v.ID, err)
+				continue
+			}
+			if err != nil {
+				return err
+			}
 		}
 
 		// 4. Anything this company has here, already paired with master data,

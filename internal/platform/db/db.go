@@ -9,9 +9,12 @@ package db
 
 import (
 	"context"
+	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -69,6 +72,13 @@ const DashcamAutosaveLock = 43
 func LockFleetProjection(ctx context.Context, tx pgx.Tx, tenantID int64) error {
 	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, $2)", int32(FleetProjectionLock), int32(tenantID))
 	return err
+}
+
+// IsDataError reports whether Postgres refused the values themselves: SQLSTATE
+// class 22 (data exception) or 23 (constraint violation).
+func IsDataError(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (strings.HasPrefix(pe.Code, "22") || strings.HasPrefix(pe.Code, "23"))
 }
 
 // Tx runs fn inside a tenant-scoped transaction. tenantID is applied via
