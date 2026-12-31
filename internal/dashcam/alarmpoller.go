@@ -32,6 +32,10 @@ type AlarmPoller struct {
 	every time.Duration
 	addr  AddressLookup
 
+	// Alarms from before this are never read. A day back, because telemetry can
+	// store an alarm hours after it happened.
+	from time.Time
+
 	// The last telemetry alarm id turned into an alert. -1 until the first poll
 	// establishes a baseline, so a fresh start does not replay history as a
 	// flood of "new" alerts.
@@ -41,7 +45,7 @@ type AlarmPoller struct {
 // NewAlarmPoller builds the poller. 20s is well inside the browser's own
 // Notifications poll, so an alarm reaches a screen about as fast as any alert.
 func NewAlarmPoller(pool *db.Pool, tel *telemetry.Client, addr AddressLookup) *AlarmPoller {
-	return &AlarmPoller{pool: pool, tel: tel, addr: addr, every: 20 * time.Second, cursor: -1}
+	return &AlarmPoller{pool: pool, tel: tel, addr: addr, every: 20 * time.Second, from: time.Now().Add(-24 * time.Hour), cursor: -1}
 }
 
 // Run polls until ctx is cancelled.
@@ -63,11 +67,10 @@ func (p *AlarmPoller) Run(ctx context.Context) {
 }
 
 func (p *AlarmPoller) tick(ctx context.Context) error {
-	since := p.cursor
-	if since < 0 {
-		since = 0
+	if p.cursor < 0 {
+		return p.baseline(ctx)
 	}
-	alarms, err := p.tel.DashcamAlarms(ctx, since, 500)
+	alarms, err := p.tel.DashcamAlarms(ctx, p.from, p.cursor, alarmPage)
 	if err != nil {
 		return err
 	}
@@ -75,13 +78,6 @@ func (p *AlarmPoller) tick(ctx context.Context) error {
 		return nil
 	}
 	maxID := alarms[len(alarms)-1].ID
-
-	// First poll establishes the baseline without alerting: everything already
-	// in the store predates this process and is not "new".
-	if p.cursor < 0 {
-		p.cursor = maxID
-		return nil
-	}
 
 	// Which vehicle (and tenant) each device belongs to. Built once per tick
 	// across the devices in this batch, rather than per alarm.
@@ -105,6 +101,27 @@ func (p *AlarmPoller) tick(ctx context.Context) error {
 	}
 	p.cursor = maxID
 	return nil
+}
+
+// baseline moves the cursor past every alarm already in the store, without
+// alerting: they predate this process. It reads to the last page, since telemetry
+// answers oldest first and the rest would be raised as new. On an error the
+// cursor stays unset and the next tick starts over.
+func (p *AlarmPoller) baseline(ctx context.Context) error {
+	var last int64
+	for {
+		page, err := p.tel.DashcamAlarms(ctx, p.from, last, alarmPage)
+		if err != nil {
+			return err
+		}
+		if len(page) > 0 {
+			last = page[len(page)-1].ID
+		}
+		if len(page) < alarmPage {
+			p.cursor = last
+			return nil
+		}
+	}
 }
 
 // raise writes one company's alert for a camera alarm and, for a driving

@@ -766,9 +766,11 @@ type DashcamAlarmFile struct {
 	Stop     string `json:"stop"`
 }
 
-// DashcamAlarms returns alarms with id greater than since, id-ascending.
-func (c *Client) DashcamAlarms(ctx context.Context, since int64, limit int) ([]DashcamAlarm, error) {
+// DashcamAlarms returns alarms that happened at or after from, with id greater
+// than since, id-ascending.
+func (c *Client) DashcamAlarms(ctx context.Context, from time.Time, since int64, limit int) ([]DashcamAlarm, error) {
 	q := url.Values{}
+	q.Set("from", from.Format(time.RFC3339))
 	q.Set("since", strconv.FormatInt(since, 10))
 	if limit > 0 {
 		q.Set("limit", strconv.Itoa(limit))
