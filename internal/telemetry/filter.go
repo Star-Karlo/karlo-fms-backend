@@ -13,11 +13,8 @@ const maxPlausibleKmh = 220.0
 // "GPS quality filter" applied before any analytics (trips, behavior, reports).
 // A point is dropped when reaching it from the last kept point would require
 // implausible speed. Points without a fix pass through untouched (they carry
-// time/ignition info).
+// time/ignition info). A tracker without a fix can also send 0,0.
 func FilterTeleports(pos []Position) []Position {
-	if len(pos) < 3 {
-		return pos
-	}
 	out := make([]Position, 0, len(pos))
 	var lastLat, lastLon *float64
 	var lastT time.Time
@@ -26,7 +23,14 @@ func FilterTeleports(pos []Position) []Position {
 			out = append(out, p)
 			continue
 		}
-		if lastLat != nil {
+		if *p.Lat == 0 && *p.Lon == 0 {
+			if lastLat == nil {
+				p.Lat, p.Lon = nil, nil
+				out = append(out, p)
+			}
+			continue
+		}
+		if lastLat != nil && len(pos) >= 3 {
 			dt := p.Time.Sub(lastT).Hours()
 			if dt > 0 {
 				if DistKm(*lastLat, *lastLon, *p.Lat, *p.Lon)/dt > maxPlausibleKmh {
